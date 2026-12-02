@@ -1,11 +1,116 @@
-// Prisma schema. Models, migrations and the client module come in US-3a.
-// The connection URL is set in prisma.config.ts (Prisma 7).
+// Prisma schema (SPEC §4). The connection URL is set in prisma.config.ts
+// (Prisma 7). Seeded tables only; session-bound tables come in later stories.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Partial unique index on event_tickets (one valid ticket per event and seat).
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Role {
+  customer
+  operator
+}
+
+enum EventStatus {
+  scheduled
+  cancelled
+}
+
+enum TicketStatus {
+  valid
+  returned
+}
+
+enum SeatSection {
+  studio
+  stalls
+  balcony
+}
+
+model User {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  role        Role
+  displayName String  @map("display_name")
+  personaKey  String? @unique @map("persona_key")
+
+  eventTickets EventTicket[]
+
+  @@map("users")
+}
+
+model Hall {
+  id     String @id @default(uuid(7)) @db.Uuid
+  key    String @unique
+  name   String
+  // Stage outline, section labels, aisles, viewBox (SPEC §4).
+  layout Json
+
+  seats  Seat[]
+  events Event[]
+
+  @@map("halls")
+}
+
+model Seat {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  hallId          String      @map("hall_id") @db.Uuid
+  section         SeatSection
+  row             Int
+  number          Int
+  // Layout units for the SVG seat map.
+  x               Float
+  y               Float
+  angle           Float
+  priceZone       String      @map("price_zone")
+  // GBP, integer pence.
+  price           Int
+  viewDescription String?     @map("view_description")
+  isWheelchair    Boolean     @default(false) @map("is_wheelchair")
+
+  hall         Hall          @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  eventTickets EventTicket[]
+
+  @@unique([hallId, section, row, number])
+  @@map("seats")
+}
+
+model Event {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  stableKey   String      @unique @map("stable_key")
+  title       String
+  startsAt    DateTime    @map("starts_at") @db.Timestamptz(3)
+  hallId      String      @map("hall_id") @db.Uuid
+  genre       String
+  description String
+  status      EventStatus @default(scheduled)
+
+  hall         Hall          @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  eventTickets EventTicket[]
+
+  @@index([hallId])
+  @@map("events")
+}
+
+model EventTicket {
+  id      String       @id @default(uuid(7)) @db.Uuid
+  userId  String       @map("user_id") @db.Uuid
+  eventId String       @map("event_id") @db.Uuid
+  seatId  String       @map("seat_id") @db.Uuid
+  status  TicketStatus
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  seat  Seat  @relation(fields: [seatId], references: [id], onDelete: Restrict)
+
+  // One valid ticket per event and seat; returned tickets may repeat.
+  @@unique([eventId, seatId], map: "event_tickets_one_valid_per_seat", where: { status: "valid" })
+  @@index([userId])
+  @@index([seatId])
+  @@map("event_tickets")
 }
