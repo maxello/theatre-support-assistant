@@ -1,0 +1,11 @@
+// Prisma schema. Models, migrations and the client module come in US-3a.
+// The connection URL is set in prisma.config.ts (Prisma 7).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
