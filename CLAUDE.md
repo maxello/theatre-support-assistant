@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+Portfolio project: an AI support assistant for a fictional chamber theatre, with an operator panel.
+
+## Source of truth
+- `SPEC.md` is the single source of truth for scope, architecture and decisions. Read the relevant sections before working on a stage.
+- Changing a decision: first add a dated row to SPEC Appendix A (Decision log), then update the affected SPEC sections, then the code.
+- Never add anything listed in SPEC §2 "Out of scope" (booking, payments, seat holds, multilingual UI/content, theme switcher, WebSocket/SSE).
+- If the SPEC does not answer a question, ask. Do not decide silently. Open questions are in SPEC §13.
+- `PROGRESS.md` tracks story status. It is updated by the tech-lead session (`/tech-lead`), not by the implementer.
+
+## Stack
+- Next.js App Router (never Pages Router) + TypeScript, deployed on Vercel Hobby (serverless).
+- Neon Postgres + pgvector. Zod at every boundary. Anthropic TypeScript SDK; demo model Claude Haiku 5.5.
+- Scripts (seed, reindex, evals) in TypeScript. No Python.
+- ESLint (`eslint-config-next`) and Prettier. Vitest for tests. Line endings are LF (`.gitattributes`).
+- Everything in the repo is in English: code, comments, docs, UI copy, commit messages.
+
+## Hard rules
+- `src/agent/` (agent core) must not import `next/*` or the HTTP limits layer. Demo limits live only in the HTTP layer.
+- No "disable limits for tests" flags or bypass headers. Evals and tests call `runAgent` directly.
+- The user id always comes from the server session, never from tool parameters, the model or the client.
+- Customer APIs read only `sess_customer`; operator APIs read only `sess_operator`.
+- Not found, never forbidden: someone else's resource gets the same 404 (API) or "not found" (tool) as a missing one.
+- The agent never computes dates, sums or availability. Code does. Live data comes only from tools, never from RAG.
+- Cards, seat maps and citations are rendered from tool or database data, never from model text.
+- Validate tool inputs and outputs with Zod.
+- Application logs never contain user message text.
+- API keys stay server-side. The browser never calls the model.
+- Escape all user text. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML.
+- No fixed calendar dates in seed data, the knowledge base or docs. Use offsets from `now`, with an injectable clock.
+- Evals run only manually (`npm run evals`). Never add them to CI, hooks or schedules, and never run them (or anything else that calls the paid API) without asking first.
+- `proxy.ts` (Next.js 16, formerly middleware) may do optimistic redirects only. It is never the security check. Auth, role and limit checks run in route handlers and server code.
+- One module is the only source of the current session and `userId`. Do not read session cookies anywhere else.
+
+## Next.js conventions
+- Server Components by default; `"use client"` only for state, effects or browser APIs.
+- `src/app` holds routes and layouts only. Logic lives in `src/agent`, `src/server`, `src/db` and `src/ui` (SPEC §5.8).
+- `redirect()` and `notFound()` throw: keep them outside try/catch.
+- Users see generic error messages only. Real errors go to server logs (without message text).
+- Files: kebab-case; React components: PascalCase.
+
+## Safety rules
+- Never read or edit `.env` files: they hold secrets (`.env.example` is fine).
+- Never run destructive database commands (dropping or resetting a database or Neon branch, mass deletes outside the seed and cleanup code) without asking.
+- Before installing any new package, stop and ask: name the package, why it's needed, and a no-dependency alternative. Install only after an explicit "yes".
+- If unsure about a library API (Next.js, Anthropic SDK, Zod, the DB driver), check the docs for the installed version (see `package.json`) before writing code. Don't guess.
+
+## Workflow
+- Work one SPEC stage (§11.1) at a time, one user story (§11.2) per task. Start each story in plan mode.
+- In a plan, list the assumptions and product decisions you made separately, so they can be confirmed.
+- A stage is done when its "Demo after the stage" works and the relevant SPEC §12 criteria hold.
+- Keep diffs small: one task, one change, no unrelated refactors.
+- Any change beyond what was asked or planned (an extra file, helper, test, removed assertion, a different approach): name it and wait before writing it.
+- Don't change existing tests to make them pass. If a test looks wrong, stop and ask.
+- Tooling follows the stages: don't add CI, workflows or tools before the stage that needs them. Propose them instead.
+- A claim that something works, is covered or is not a defect needs a run, a reproduction or a docs/source check. Otherwise label it as reasoning and offer the check.
+- In code review, report only what affects correctness, security or SPEC requirements. Verify library, browser or database behaviour before reporting it, or label it unverified.
+- Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`). No `Co-Authored-By` trailers. Commit only when asked.
+
+## Commands
+To be filled in after the Next.js project is scaffolded (stage 1): dev, lint, typecheck, format check, test, migrate, seed. A task is done only when lint, typecheck, format check and tests pass.
+- The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).
