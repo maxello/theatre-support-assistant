@@ -1,0 +1,20 @@
+# Build output and dependencies
+.next
+out
+build
+node_modules
+next-env.d.ts
+
+# Test artifacts
+coverage
+playwright-report
+test-results
+blob-report
+
+# Generated or append-only files
+package-lock.json
+prisma/migrations
+src/generated
+
+# Docs are formatted by hand
+*.md
