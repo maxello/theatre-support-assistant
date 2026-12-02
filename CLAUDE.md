@@ -85,5 +85,6 @@ Node 26 (`engines.node: 26.x`). A task is done only when lint, typecheck, format
 - `npm test`: Vitest unit tests (project `unit`; excludes `*.db.test.ts` and `e2e/`).
 - `npm run test:db`: Vitest DB tests (project `db`, `**/*.db.test.ts`, files run serially).
 - `npm run e2e`: Playwright, Chromium, 1 worker; builds and starts the app on port 3100.
-- Migrate and seed: added in US-3a.- Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
+- Migrate and seed: added in US-3a.
+- Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
 - The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).
