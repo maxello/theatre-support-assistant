@@ -53,6 +53,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Work one SPEC stage (§11.1) at a time, one user story (§11.2) per task. Start each story in plan mode.
 - In a plan, list the assumptions and product decisions you made separately, so they can be confirmed.
 - TDD (SPEC §5.9): write the tests first and run them red with `.claude/stop-checks.off` present; stop for test review; then delete the marker and implement until everything passes.
+- Review agents: after all checks pass, write the diff to a file outside the repo and run the `code-reviewer` and `security-reviewer` agents on it, naming the story. Do not fix anything yet. Report their findings verbatim and their "What I checked"; you may add your own assessment of each finding, labelled as such. The user and the tech lead decide which findings to fix; fix only those, after they say so.
 - A stage is done when its "Demo after the stage" works and the relevant SPEC §12 criteria hold.
 - Keep diffs small: one task, one change, no unrelated refactors.
 - Any change beyond what was asked or planned (an extra file, helper, test, removed assertion, a different approach): name it and wait before writing it.
@@ -63,7 +64,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`). No `Co-Authored-By` trailers. Commit only when asked.
 
 ## PR checks
-Contract for the `/raise-pr` skill. Pushes to `main` are blocked; every change goes through a PR.
+Contract for the `/open-pr` skill. The skill is in `.claude/skills/open-pr/`; only the user starts it by typing `/open-pr`. Never push or open a PR any other way. Pushes to `main` are blocked; every change goes through a PR.
 - Branches: `feat/us-<n>-<slug>` for stories, `fix/…`, `docs/…` or `chore/…` otherwise.
 - Blocking marker: `.claude/stop-checks.off` must not exist.
 - Always: `npm run lint`, `npm run typecheck`, `npm run format:check`, and `cd D:/Projects/theatre-support-assistant && npm test` (uppercase drive for Vitest).
