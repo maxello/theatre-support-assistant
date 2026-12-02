@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** US-3a part 2 (the seed), after the part 1 PR is merged
+**Next task:** US-3a part 2 (the seed; prompt sent 2026-12-02, branch `feat/us-3a-seed`; review its plan next)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
