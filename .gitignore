@@ -48,5 +48,8 @@ next-env.d.ts
 # personal Claude Code instructions
 CLAUDE.local.md
 
+# story plans and review reports (implement-story skill)
+/plans/
+
 # local switch for the Stop hook (TDD red phase)
 /.claude/stop-checks.off
