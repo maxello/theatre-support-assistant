@@ -76,6 +76,14 @@ Contract for the `/open-pr` skill. The skill is in `.claude/skills/open-pr/`; on
   - `## Decisions`: new rows in the SPEC Decision log, if any.
 
 ## Commands
-To be filled in after the Next.js project is scaffolded (stage 1): dev, lint, typecheck, format check, test, migrate, seed. A task is done only when lint, typecheck, format check and tests pass.
-- Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
+Node 26 (`engines.node: 26.x`). A task is done only when lint, typecheck, format check and tests pass.
+- `npm run dev`: dev server (local only; e2e never uses it).
+- `npm run build` / `npm start`: production build and server.
+- `npm run lint`: ESLint (includes the `src/agent/` import boundary).
+- `npm run typecheck`: `next typegen && tsc --noEmit` (typegen creates the `LayoutProps`/`PageProps` route types).
+- `npm run format` / `npm run format:check`: Prettier write / check (`*.md` is not formatted).
+- `npm test`: Vitest unit tests (project `unit`; excludes `*.db.test.ts` and `e2e/`).
+- `npm run test:db`: Vitest DB tests (project `db`, `**/*.db.test.ts`, files run serially).
+- `npm run e2e`: Playwright, Chromium, 1 worker; builds and starts the app on port 3100.
+- Migrate and seed: added in US-3a.- Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
 - The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).
