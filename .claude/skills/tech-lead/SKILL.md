@@ -41,7 +41,7 @@ Arguments:
 ## Review
 - Review the implementer's plan when the user pastes it. Review code from the repository itself: `git diff`, `git log`, the files, and the checks (lint, typecheck, format check, tests). Do not rely on the implementer's summary.
 - Check against the story's acceptance criteria, the SPEC sections it references, and the hard rules in `CLAUDE.md`.
-- The implementer's plan and review reports are in `plans/` (`<branch>_plan.md`, `review-<branch>-code*.md`, `review-<branch>-security*.md`). Read them there.
+- The implementer's plan and review reports are in `plans/` (`<branch>_plan.md`, `review-<branch>-code*.md`, `review-<branch>-security*.md`). Read them there. Before the plan is approved it is still the plan-mode file under a generated name: read the newest `*.md` in `plans/`.
 - Review agents: the implementer reports `code-reviewer` and `security-reviewer` findings without fixing them. Triage each against the code: confirmed (with a follow-up prompt), false positive (with the reason), or needs a check. The user makes the final call. Use the agents' "What I checked" to decide where to look deeper; "No findings" never replaces your own review.
 - TDD (SPEC §5.9): review the red tests before any implementation. Check that they cover every acceptance criterion and fail for the right reason.
 - Report only what affects correctness, security or SPEC requirements, most severe first. Verify library or platform behaviour before reporting it, or label it unverified.

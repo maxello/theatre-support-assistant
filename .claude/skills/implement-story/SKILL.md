@@ -36,11 +36,12 @@ Plans and review reports live in `plans/` at the repo root (git-ignored). Create
 
 ## 2. Plan
 
-- Plan in plan mode, then write the plan to the plan file:
+- Plan in plan mode. Plan mode saves its file in `plans/` under a generated name (`plansDirectory` in `.claude/settings.json`); that file is what the tech lead reviews. The plan contains:
   - Tests first: each unit, DB (`*.db.test.ts`) and e2e test, and which acceptance criterion or SPEC requirement it covers.
   - Then the implementation steps, by file.
   - Assumptions and product decisions, listed separately.
 - **STOP** for the tech lead's review. Change the plan only as I approve.
+- After approval, rename the plan-mode file to the plan file (`plans/<branch>_plan.md`) and add the approved decisions to it.
 
 ## 3. Red phase
 
