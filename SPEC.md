@@ -192,7 +192,8 @@ Neon Postgres   Claude API          Embeddings provider (cloud; stage 4b)
 - Zod for every external boundary: request bodies, tool inputs, tool outputs, stream events, env.
 - Anthropic TypeScript SDK (`@anthropic-ai/sdk`) for Claude.
 - Scripts (seed, reindex, evals) in TypeScript, run locally or from GitHub Actions. No Python.
-- Tests: Vitest.
+- DB access: Prisma (schema, migrations, client).
+- Tests: Vitest (unit and DB tests), Playwright (e2e). See §5.9.
 
 ### 5.2 Agent core vs. HTTP layer (accepted)
 - `src/agent/` is a plain TypeScript module. An ESLint `no-restricted-imports` rule forbids `next/*` and `src/server/limits/*` there. It is a folder in the same project, not a separate package or monorepo.
@@ -261,13 +262,30 @@ Cards and citations are produced by the server from tool and database data, neve
 src/app/            UI routes (/, /chat, /operator) and api/ route handlers
 src/agent/          core: runAgent, prompt, tools/, citations, language rules
 src/server/         session, auth guards, limits/, db access
-src/db/             schema, migrations, seed (relative dates)
+prisma/             schema.prisma, migrations/ (append-only)
+src/db/             the single Prisma client instance, seed (relative dates)
 src/ui/             components (cards, seat map, chat, operator table)
 kb/                 FAQ and rules markdown (source of truth for RAG)
 scripts/            reindex.ts, seed.ts
 evals/              cases, runner, reports/
 DESIGN.md           design tokens and component rules (stage 1.5)
 ```
+
+### 5.9 Testing strategy
+| Layer | Tool | Database | Command | Runs |
+|---|---|---|---|---|
+| Unit | Vitest | none | `npm test` | On every change; enforced by the Stop hook |
+| DB / integration | Vitest | Neon branch `test` | `npm run test:db` | Before finishing a story that touches data or authorization |
+| End-to-end | Playwright | Neon branch `test` | `npm run e2e` | Before finishing a story with UI flows |
+| Evals | Custom runner | Neon branch `evals` | `npm run evals` | Manually only (§10) |
+
+- **TDD.** Tests are written first, against the story's acceptance criteria.
+  1. Red: write the tests and run them red. The Stop hook is switched off with the git-ignored marker `.claude/stop-checks.off` for this phase.
+  2. The tech-lead session reviews the tests before the implementation.
+  3. Green: delete the marker and implement until all checks pass. Existing tests are never edited to make them pass.
+- **Test data.** DB tests and e2e reseed the `test` branch from a fixed `now`. `test:db` and `e2e` share that branch, so they never run at the same time.
+- **No real model calls in tests.** Unit, DB and e2e tests use a stub model injected through `runAgent` dependencies. For e2e, the test server selects the stub through an environment variable, and the app refuses to start with the stub in production (`VERCEL_ENV=production`). The stub replaces only the model: limits, sessions and authorization run unchanged. Only evals call the real API.
+- Required tests named in this SPEC: data isolation (§8.1), limits (§8.3), reindex "one paragraph changed = one chunk" (§7.5), idempotency (§6.3).
 
 ---
 
@@ -691,7 +709,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 8 | Effort level and `max_tokens` for Haiku 5.5 | Tune with evals |
 | 9 | Answer-correctness judge: code-only vs model judge, and which model | Stage 6 |
 | 10 | Hall sizes and seat layout (needed for 100-200 tickets) | Stage 1 |
-| 11 | DB access layer (ORM such as Drizzle vs plain SQL) | Stage 1 |
+| 11 | ~~DB access layer~~ | Resolved: Prisma (Decision log) |
 | 12 | Multilinguality as a product | Only after the MVP |
 | 13 | "Both sides" demo page (customer chat and operator panel side by side) | Idea only, after the MVP; would help the README GIF |
 | 14 | Styling approach: Tailwind vs CSS Modules (tokens stay CSS variables either way); component libraries or not | Stage 1.5, with `DESIGN.md` |
@@ -727,4 +745,6 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | Operator reply delivery | Polling with stop conditions; no WebSocket or SSE (§5.6) |
 | 2026-12-02 | Access to other users' resources | Not found, never forbidden: 404 from APIs and "not found" from tools; 401 only for a missing or wrong-role session (§8.1) |
 | 2026-12-02 | Test runner | Vitest (§5.1) |
+| 2026-12-02 | DB access layer | Prisma; migrations are append-only (an applied migration is never edited) (§5.1, §13 #11) |
+| 2026-12-02 | Testing strategy | TDD; Vitest unit and DB tests, Playwright e2e; DB tests and e2e on Neon branch `test`; stub model in all tests, refused in production (§5.9) |
 | 2026-12-02 | User stories | Added US-1…US-20 in §11.2, derived from existing requirements; stages serve as milestones, so there is no separate milestone layer |

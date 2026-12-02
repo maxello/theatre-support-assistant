@@ -33,9 +33,9 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 Statuses: `todo`, `in progress`, `review`, `done`.
 
 ## Before stage 1
-- [ ] Project scaffold: Next.js (App Router), TypeScript, ESLint, Prettier, Vitest, `.editorconfig`; fill in the Commands section of `CLAUDE.md`.
-- [ ] Accounts: Anthropic Console workspaces `demo` and `evals` with spend limits; Neon project (and later an `evals` branch); Vercel project; GitHub repository.
-- [ ] Open questions needed in stage 1 (SPEC §13): #3 persona names and persona D, #10 hall sizes and seat layout, #11 DB access layer, #15 Server Actions vs route handlers.
+- [ ] Project scaffold: Next.js (App Router), TypeScript, ESLint, Prettier, Vitest, Playwright, Prisma, `.editorconfig`; npm scripts `lint`, `typecheck`, `format:check`, `test`, `test:db`, `e2e`; fill in the Commands section of `CLAUDE.md`. The Stop hook starts checking once `typecheck` and `test` scripts exist.
+- [ ] Accounts: Anthropic Console workspaces `demo` and `evals` with spend limits; Neon project with branches `test` (and later `evals`); Vercel project; GitHub repository.
+- [ ] Open questions needed in stage 1 (SPEC §13): #3 persona names and persona D, #10 hall sizes and seat layout, #15 Server Actions vs route handlers.
 
 ## Notes for the next session
 - SPEC, CLAUDE.md and the user stories are in place. No code yet.

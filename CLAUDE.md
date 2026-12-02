@@ -13,7 +13,8 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Next.js App Router (never Pages Router) + TypeScript, deployed on Vercel Hobby (serverless).
 - Neon Postgres + pgvector. Zod at every boundary. Anthropic TypeScript SDK; demo model Claude Haiku 5.5.
 - Scripts (seed, reindex, evals) in TypeScript. No Python.
-- ESLint (`eslint-config-next`) and Prettier. Vitest for tests. Line endings are LF (`.gitattributes`).
+- Prisma for schema, migrations and DB access.
+- ESLint (`eslint-config-next`) and Prettier. Vitest (unit, DB tests) and Playwright (e2e); see SPEC §5.9. Line endings are LF (`.gitattributes`).
 - Everything in the repo is in English: code, comments, docs, UI copy, commit messages.
 
 ## Hard rules
@@ -29,6 +30,8 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - API keys stay server-side. The browser never calls the model.
 - Escape all user text. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML.
 - No fixed calendar dates in seed data, the knowledge base or docs. Use offsets from `now`, with an injectable clock.
+- Prisma migrations are append-only: change `prisma/schema.prisma` and create a new migration; never edit files in `prisma/migrations/` (a hook enforces this). If Prisma reports drift or asks to reset a database, stop and ask.
+- Tests never call the real Claude API: they use the stub model. The app must refuse the stub in production.
 - Evals run only manually (`npm run evals`). Never add them to CI, hooks or schedules, and never run them (or anything else that calls the paid API) without asking first.
 - `proxy.ts` (Next.js 16, formerly middleware) may do optimistic redirects only. It is never the security check. Auth, role and limit checks run in route handlers and server code.
 - One module is the only source of the current session and `userId`. Do not read session cookies anywhere else.
@@ -49,6 +52,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 ## Workflow
 - Work one SPEC stage (§11.1) at a time, one user story (§11.2) per task. Start each story in plan mode.
 - In a plan, list the assumptions and product decisions you made separately, so they can be confirmed.
+- TDD (SPEC §5.9): write the tests first and run them red with `.claude/stop-checks.off` present; stop for test review; then delete the marker and implement until everything passes.
 - A stage is done when its "Demo after the stage" works and the relevant SPEC §12 criteria hold.
 - Keep diffs small: one task, one change, no unrelated refactors.
 - Any change beyond what was asked or planned (an extra file, helper, test, removed assertion, a different approach): name it and wait before writing it.
@@ -60,4 +64,5 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 
 ## Commands
 To be filled in after the Next.js project is scaffolded (stage 1): dev, lint, typecheck, format check, test, migrate, seed. A task is done only when lint, typecheck, format check and tests pass.
+- Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
 - The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).
