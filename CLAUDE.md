@@ -13,8 +13,12 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Next.js App Router (never Pages Router) + TypeScript, deployed on Vercel Hobby (serverless).
 - Neon Postgres + pgvector. Zod at every boundary. Anthropic TypeScript SDK; demo model Claude Haiku 5.5.
 - Scripts (seed, reindex, evals) in TypeScript. No Python.
-- Prisma for schema, migrations and DB access.
+- Prisma 7 for schema, migrations and DB access. The connection URL lives in `prisma.config.ts`, not in `schema.prisma`.
 - ESLint (`eslint-config-next`) and Prettier. Vitest (unit, DB tests) and Playwright (e2e); see SPEC §5.9. Line endings are LF (`.gitattributes`).
+- Pinned versions; change them only in a dedicated `chore:` task:
+  - `next` and `eslint-config-next` exactly `16.4.6`: the 16.5.0 SWC binary is blocked by Windows Smart App Control on the dev machine.
+  - `prisma` and `@prisma/client` exactly `7.10.1`: npm's `latest` tag for `prisma` is an 8.0 release candidate.
+  - `typescript` `^5`: typescript-eslint (via `eslint-config-next`) does not support 6+.
 - Everything in the repo is in English: code, comments, docs, UI copy, commit messages.
 
 ## Hard rules
@@ -47,7 +51,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Never read or edit `.env` files: they hold secrets (`.env.example` is fine).
 - Never run destructive database commands (dropping or resetting a database or Neon branch, mass deletes outside the seed and cleanup code) without asking.
 - Before installing any new package, stop and ask: name the package, why it's needed, and a no-dependency alternative. Install only after an explicit "yes".
-- If unsure about a library API (Next.js, Anthropic SDK, Zod, the DB driver), check the docs for the installed version (see `package.json`) before writing code. Don't guess.
+- If unsure about a library API (Next.js, Anthropic SDK, Zod, Prisma), check the docs for the installed version (see `package.json`) before writing code. Don't guess.
 
 ## Workflow
 - Work one SPEC stage (§11.1) at a time, one user story (§11.2) per task. Start each story in plan mode.
@@ -86,5 +90,6 @@ Node 26 (`engines.node: 26.x`). A task is done only when lint, typecheck, format
 - `npm run test:db`: Vitest DB tests (project `db`, `**/*.db.test.ts`, files run serially).
 - `npm run e2e`: Playwright, Chromium, 1 worker; builds and starts the app on port 3100.
 - Migrate and seed: added in US-3a.
+- The Stop hook runs `typecheck` and `npm test` at the end of a turn in which this session changed the working tree (skipped while `.claude/stop-checks.off` exists). Another session's uncommitted work is part of the same tree, so it can fail these checks too: if a failure is not in your files, report it instead of fixing it.
 - Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
 - The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).

@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** Stop hook turn scope (chore), CLAUDE.md hygiene, `e2e` skill, then US-3a
+**Next task:** `e2e` skill, then US-3a
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -41,8 +41,8 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [ ] Vercel project (before US-3b). Vercel supports Node 26.x (checked 2026-12-02).
 - [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
-- [ ] Stop hook scoped to changes made in the current turn (two sessions share one working tree).
-- [ ] CLAUDE.md hygiene after the scaffold (tech lead), including the Next 16.4.6 pin note.
+- [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
+- [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
 - [ ] `e2e` skill, adapted from the job-tracker project (before US-3a/US-1).
 
 ## Notes for the next session
