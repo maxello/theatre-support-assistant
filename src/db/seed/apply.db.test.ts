@@ -275,9 +275,32 @@ describe("applySeed (US-3a part 2)", { timeout: TIMEOUT }, () => {
         price: 2200,
       },
     });
+    const operator = before.users.find((u) => u.personaKey === "operator")!;
+    await db.user.update({
+      where: { id: operator.id },
+      data: { role: "customer", displayName: "Tampered Name" },
+    });
+    const personaA = before.users.find((u) => u.personaKey === "a")!;
+    const aTicket = before.tickets.find((t) => t.userId === personaA.id)!;
+    await db.eventTicket.update({
+      where: { id: aTicket.id },
+      data: { status: "returned" },
+    });
 
     const summary = await applySeed(db, NOW1);
     const after = await snapshot();
+
+    // Users: the operator is restored in place.
+    expect(summary.users.updated).toBeGreaterThanOrEqual(1);
+    expect(after.users.find((u) => u.id === operator.id)).toEqual(operator);
+    expect(operator).toMatchObject({
+      role: "operator",
+      displayName: "Sam Reed",
+    });
+    // Tickets: A's returned ticket is deleted and a valid one created.
+    expect(summary.eventTickets.created).toBeGreaterThanOrEqual(1);
+    expect(summary.eventTickets.deleted).toBeGreaterThanOrEqual(1);
+    expect(ticketFacts(after)).toEqual(ticketFacts(before));
 
     expect(summary.seats.updated).toBeGreaterThanOrEqual(1);
     expect(summary.seats.deleted).toBeGreaterThanOrEqual(1);
@@ -293,7 +316,12 @@ describe("applySeed (US-3a part 2)", { timeout: TIMEOUT }, () => {
     );
     // The extra seat is gone; the rest is back to the plan.
     expect(await db.seat.findUnique({ where: { id: extra.id } })).toBeNull();
-    expect(after).toEqual(before);
+    // Users, halls, seats and events with their ids; tickets by facts (above),
+    // since A's restored ticket has a new id.
+    expect({ ...after, tickets: undefined }).toEqual({
+      ...before,
+      tickets: undefined,
+    });
   });
 
   it("never deletes or changes users, halls, seats or events it does not own (AC2, AC8)", async () => {
