@@ -1,7 +1,7 @@
 // `npm run seed`: applies the seed (SPEC §3.5) to the database in .env (the
 // Neon `dev` branch while developing). The clock defaults to the current
 // time; `npm run seed -- --now <ISO instant>` overrides it for manual checks.
-// Prints only counts, never connection details.
+// Prints the counts on success and the full error on failure.
 
 import { parseArgs } from "node:util";
 import { z } from "zod";
