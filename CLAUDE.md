@@ -13,7 +13,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Next.js App Router (never Pages Router) + TypeScript, deployed on Vercel Hobby (serverless).
 - Neon Postgres + pgvector. Zod at every boundary. Anthropic TypeScript SDK; demo model Claude Haiku 5.5.
 - Scripts (seed, reindex, evals) in TypeScript. No Python.
-- Prisma 7 for schema, migrations and DB access. The connection URL lives in `prisma.config.ts`, not in `schema.prisma`.
+- Prisma 7 for schema, migrations and DB access. The CLI's connection URL (direct, `DATABASE_URL_UNPOOLED`) lives in `prisma.config.ts`, not in `schema.prisma`. The runtime client is `getDb()` in `src/db/client.ts` (Neon adapter, pooled `DATABASE_URL`); nothing else creates a `PrismaClient`. `postinstall` runs `prisma generate` (output `src/generated/`, git-ignored).
 - ESLint (`eslint-config-next`) and Prettier. Vitest (unit, DB tests) and Playwright (e2e); see SPEC §5.9. Line endings are LF (`.gitattributes`).
 - Pinned versions; change them only in a dedicated `chore:` task:
   - `next` and `eslint-config-next` exactly `16.4.6`: the 16.5.0 SWC binary is blocked by Windows Smart App Control on the dev machine.
@@ -89,7 +89,10 @@ Node 26 (`engines.node: 26.x`). A task is done only when lint, typecheck, format
 - `npm test`: Vitest unit tests (project `unit`; excludes `*.db.test.ts` and `e2e/`).
 - `npm run test:db`: Vitest DB tests (project `db`, `**/*.db.test.ts`, files run serially).
 - `npm run e2e`: Playwright, Chromium, 1 worker; builds and starts the app on port 3100.
-- Migrate and seed: added in US-3a.
+- `npm run db:migrate`: `prisma migrate dev` against the Neon `dev` branch (`.env`); creates and applies a new migration after a schema change (`-- --name <change>`).
+- `npm run db:migrate:deploy`: `prisma migrate deploy` (applies pending migrations only; deploy-style).
+- `npm run test:db` loads `.env.test`, refuses any database but `theatre_test`, and runs `migrate deploy` on it before the tests (`src/db/test-env.ts`, `src/db/test-global-setup.ts`).
+- Seed: added in US-3a part 2.
 - The Stop hook runs `typecheck` and `npm test` at the end of a turn in which this session changed the working tree (skipped while `.claude/stop-checks.off` exists). Another session's uncommitted work is part of the same tree, so it can fail these checks too: if a failure is not in your files, report it instead of fixing it.
 - Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
 - The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).

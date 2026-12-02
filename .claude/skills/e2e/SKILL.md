@@ -10,9 +10,13 @@ Reference specs: none yet. When a spec becomes a good example of a convention be
 
 ## Environment
 
-- e2e and `test:db` run only against the Neon branch `test` (SPEC §5.9). The guard that refuses any other database, and the env file it loads, are added in US-3a; this section is completed then. Until then, no spec may touch the database.
+- e2e and `test:db` run only against the Neon branch `test`, database `theatre_test` (SPEC §5.9).
+- Test env file: `.env.test` (git-ignored) with `DATABASE_URL` (pooled, runtime client) and `DATABASE_URL_UNPOOLED` (direct, Prisma CLI), both for `theatre_test`.
+- Loader and guard: `src/db/test-env.ts`. `prepareTestDatabaseEnv()` loads the file (its values override the shell; a missing file is an error) and throws unless both URLs target `theatre_test`. Its messages name only the variable and the reason.
+- Before tests, migrations are applied with `prisma migrate deploy` over the direct URL, guarding the exact env passed to the child process: see `src/db/test-global-setup.ts` (used by `test:db`). `prisma.config.ts` loads `.env` with `process.loadEnvFile`, which does not override variables that are already set, so the child keeps the test values.
+- e2e is not wired to the database yet: in US-1, the Playwright global setup and the `webServer` env reuse `prepareTestDatabaseEnv()` and the same migrate step. Until then, no spec may touch the database.
 - Never read the env files; if a guard throws, report its message. Keep env file names out of commands and commit messages: `block-env-access` matches command text.
-- The Prisma CLI needs the Neon **direct** URL, not `-pooler`: `migrate deploy` takes an advisory lock that hangs through PgBouncer (`P1002`).
+- The Prisma CLI needs the Neon **direct** URL (`DATABASE_URL_UNPOOLED`), not `-pooler`: `migrate deploy` takes an advisory lock that hangs through PgBouncer (`P1002`).
 
 ## Server and model
 

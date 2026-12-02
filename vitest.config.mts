@@ -26,6 +26,10 @@ export default defineConfig({
           include: ["**/*.db.test.ts"],
           exclude: ["e2e/**", "**/node_modules/**"],
           fileParallelism: false,
+          // Test env loader and `theatre_test` guard (SPEC §5.9); the global
+          // setup also applies migrations with `prisma migrate deploy`.
+          globalSetup: ["src/db/test-global-setup.ts"],
+          setupFiles: ["src/db/test-setup.ts"],
         },
       },
     ],
