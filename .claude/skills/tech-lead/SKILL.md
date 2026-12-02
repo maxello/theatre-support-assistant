@@ -50,6 +50,8 @@ Arguments:
 ## Progress and decisions
 - When a story is accepted, update `PROGRESS.md` (status, date, notes for the next session) after the user agrees.
 - New or changed decisions go to the SPEC Decision log first, then into the affected SPEC sections.
+- One PR per story: commit `PROGRESS.md` and SPEC updates to the story's branch (after the review, before the user runs `/open-pr`), not to a separate docs branch. Planning changes made between stories wait for the next story's branch. A separate `docs/…` PR only when no story branch is coming soon or a change can't wait.
+- Never leave tech-lead edits uncommitted in the shared working tree: the implementer works in the same tree, and uncommitted files travel with branch switches.
 
 ## Boundaries
 - Do not write implementation code or tests. Small edits to `SPEC.md`, `PROGRESS.md`, `CLAUDE.md` and prompts are fine.
