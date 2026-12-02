@@ -1,0 +1,104 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run format:check)",
+      "Bash(npm test)",
+      "Bash(npm test *)",
+      "Bash(npm run test:*)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(npm run e2e)",
+      "Bash(npm run e2e *)",
+      "Bash(npx playwright test *)",
+      "PowerShell(npm run lint)",
+      "PowerShell(npm run typecheck)",
+      "PowerShell(npm run format:check)",
+      "PowerShell(npm test)",
+      "PowerShell(npm test *)",
+      "PowerShell(npm run test:*)",
+      "PowerShell(npm run e2e)",
+      "PowerShell(npm run e2e *)",
+      "PowerShell(npx playwright test *)"
+    ],
+    "ask": [
+      "Bash(npm run evals*)",
+      "Bash(npm run reindex*)",
+      "PowerShell(npm run evals*)",
+      "PowerShell(npm run reindex*)"
+    ],
+    "deny": [
+      "Read(./**/.env)",
+      "Read(./**/.env.local)",
+      "Read(./**/.env.*.local)",
+      "Read(./**/.env.development)",
+      "Read(./**/.env.production)",
+      "Read(./**/.env.test)",
+      "Edit(./**/.env)",
+      "Edit(./**/.env.local)",
+      "Edit(./**/.env.*.local)",
+      "Edit(./**/.env.development)",
+      "Edit(./**/.env.production)",
+      "Edit(./**/.env.test)",
+      "Bash(rm -rf *)",
+      "Bash(*migrate reset*)",
+      "Bash(*--force-reset*)",
+      "PowerShell(*migrate reset*)",
+      "PowerShell(*--force-reset*)",
+      "Bash(git push * main*)",
+      "PowerShell(git push * main*)",
+      "Bash(gh pr merge*)",
+      "PowerShell(gh pr merge*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Edit|Write|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-env-access.mjs\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-migration-writes.mjs\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-lint.mjs\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-checks.mjs\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  }
+}
