@@ -782,4 +782,6 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | Seed date arithmetic | A small helper on `Date` and `Intl.DateTimeFormat` (`Europe/London`) turns calendar days and local times into instants; no date library, and no `Temporal` (available in Node 26, but TypeScript 5.9 has no types for it) (§3.5) |
 | 2026-12-02 | Seed runner | `tsx` (devDependency) runs `scripts/seed.ts`; plain Node type stripping can't resolve the generated Prisma client's extensionless imports or the `@/` alias (§5.8) |
 | 2026-12-02 | Persona A's show | Persona A's two tickets are for the nearest event that starts at least 24 hours after `now`, so it is still upcoming until the next daily reseed (§3.3, §3.5) |
+| 2026-12-02 | Seed user keys | Every seeded user has a `persona_key`: `a`, `b`, `c` (personas), `operator`, `filler`; the seed finds users by it. The filler is a `customer`, so the login screen and `demo-login` select personas by the keys `a`/`b`/`c`, never by role (§3.3, §4) |
+| 2026-12-02 | Persona B's show | Persona B's returned ticket is for the nearest scheduled event that starts at least 7 days after `now` (§3.3, §3.5) |
 | 2026-12-02 | Prisma client generation | `postinstall: prisma generate` (npm 11 does not run dependency install scripts); scripts `db:migrate` (`migrate dev`, dev branch) and `db:migrate:deploy` |

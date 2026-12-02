@@ -61,5 +61,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Use `getDb()`; DB tests reuse the existing `db` project setup (guard and `migrate deploy`) and must clean up after themselves the way `schema.db.test.ts` does, or reseed `theatre_test` from a fixed `now` (SPEC §5.9).
   - The database does not check that a ticket's seat is in its event's hall: the seed must guarantee it, and a seed test should assert it.
   - The seed relies on the delete rules: deleting past events removes their tickets (cascade); users, halls and seats are restrict.
+- For US-1: the seed's filler user is a `customer` with `persona_key = filler`, and the operator has `persona_key = operator`. Persona cards and `POST /api/demo-login` accept only the keys `a`/`b`/`c` for customers (Decision log "Seed user keys").
+- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
