@@ -132,6 +132,8 @@ There are three personas; there is no persona D. The demo operator is a separate
 - No fixed dates anywhere: seed data, FAQ and docs.
 - Seed events are defined as offsets from "today" (+2, +9, +16 days, …) with a horizon of 60-90 days. Tickets are bound to events, not to calendar dates.
 - The seed is idempotent and deterministic for a given `now`. It removes past events, adds new ones up to the horizon, and keeps personas linked to the nearest events.
+- Events come from a repertoire rule over calendar days (e.g. weekday patterns), not from a list of dates. The same calendar day always yields the same events with the same `stable_key`, whichever day the seed runs on, so an event and its tickets survive the daily reseed until the event is in the past.
+- The theatre is in London: show times are local times in `Europe/London` (stored as `timestamptz`), and prices are in GBP, stored as integer pence.
 - The seed never touches session-bound data. Cleanup of that data is separate (§8.3).
 
 ---
@@ -296,6 +298,8 @@ DESIGN.md           design tokens and component rules (stage 1.5)
   2. The tech-lead session reviews the tests before the implementation.
   3. Green: delete the marker and implement until all checks pass. Existing tests are never edited to make them pass.
 - **Test data.** DB tests and e2e reseed the `test` branch from a fixed `now`. `test:db` and `e2e` share that branch, so they never run at the same time.
+- **Neon branches** (one project, Frankfurt): `production` (the deployed demo; default branch), `dev` (local `npm run dev`, migrations and seed while developing), `test` (DB tests and e2e). `dev` and `test` are children of `production`. Preview deployments and a separate production project are decided in US-3b.
+- **Test database guard.** Tests use the database `theatre_test`, which exists only on the `test` branch. One loader reads the test env file (its values override the shell) and refuses to run unless the database name is `theatre_test`, so tests can never touch `dev` or `production`.
 - **No real model calls in tests.** Unit, DB and e2e tests use a stub model injected through `runAgent` dependencies. For e2e, the test server selects the stub through an environment variable, and the app refuses to start with the stub in production (`VERCEL_ENV=production`). The stub replaces only the model: limits, sessions and authorization run unchanged. Only evals call the real API.
 - Required tests named in this SPEC: data isolation (§8.1), limits (§8.3), reindex "one paragraph changed = one chunk" (§7.5), idempotency (§6.3).
 
@@ -765,3 +769,7 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | Halls and seat layout | Studio ~60 seats (curved amphitheatre rows around a thrust stage) and Main Hall ~120 (curved stalls in 3 blocks plus a balcony, 2 wheelchair spaces). Seats carry section and x/y/angle computed by the seed; the seat map is a plain React SVG; seat identity is (hall, section, row, number) (§4, §5.6, §6.1, §13 #10) |
 | 2026-12-02 | Mutations | Route handlers only; no Server Actions (§5.6, §13 #15) |
 | 2026-12-02 | Stage 1 order | US-3 split: US-3a (schema and seed) before US-1, US-3b (cron and deploy) after US-2. Order: scaffold, US-3a, US-1, US-2, US-3b (§11.2) |
+| 2026-12-02 | Neon branches | One project in Frankfurt with branches `production` (default, deployed demo), `dev` (local development) and `test` (DB tests and e2e); preview deployments and a separate production project are decided in US-3b (§5.9) |
+| 2026-12-02 | Test database guard | Tests use a database named `theatre_test` that exists only on the `test` branch; the test env loader refuses any other database name (§5.9) |
+| 2026-12-02 | Theatre locale | London: show times in `Europe/London`, prices in GBP as integer pence (§3.5) |
+| 2026-12-02 | Event identity across reseeds | Events come from a repertoire rule over calendar days; the same day yields the same events and `stable_key` on any seed run, so events and tickets survive the daily reseed (§3.5) |

@@ -1,0 +1,61 @@
+---
+name: e2e
+description: "Playwright e2e conventions for this project (test database, personas and visitors, stub model, navigation, locators, proving assertions can fail, which specs to run). Use when writing or changing a spec or helper in e2e/, changing playwright.config.ts, or debugging an e2e failure. Not for unit tests, DB tests (*.db.test.ts, npm run test:db), or app code changes that don't touch an e2e test."
+user-invocable: false
+---
+
+# E2E (Playwright)
+
+Reference specs: none yet. When a spec becomes a good example of a convention below (two visitors, operator and customer in one browser, waiting on a streamed reply), name it here.
+
+## Environment
+
+- e2e and `test:db` run only against the Neon branch `test` (SPEC §5.9). The guard that refuses any other database, and the env file it loads, are added in US-3a; this section is completed then. Until then, no spec may touch the database.
+- Never read the env files; if a guard throws, report its message. Keep env file names out of commands and commit messages: `block-env-access` matches command text.
+- The Prisma CLI needs the Neon **direct** URL, not `-pooler`: `migrate deploy` takes an advisory lock that hangs through PgBouncer (`P1002`).
+
+## Server and model
+
+- `webServer` runs `next build` and `next start` on port 3100 and never reuses a server: the production build is what users get (cookies, static pages, error pages). Don't switch to `next dev`.
+- With no specs, Playwright doesn't start `webServer`, so a green `npm run e2e` on an empty `e2e/` builds nothing.
+- `next build` type-checks spec files too: in a red phase add the stubs the plan names, so tests fail on assertions, not on "build failed".
+- The test server uses the **stub model**, selected by an environment variable (SPEC §5.9). Specs never call the real Claude API, and nothing adds a bypass for limits, sessions or authorization: the stub replaces only the model.
+- Serial (`workers: 1`, `fullyParallel: false`): parallel runs haven't been verified; don't change it in a spec task.
+- Never run alongside `npm run test:db`: both use the `test` branch, and one reseed wipes the other's data mid-run.
+
+## Personas, visitors and data
+
+- The `test` branch is seeded from a fixed `now`. Read dates, event titles and seat labels from the seed's data or helpers, never as calendar dates written into the spec (CLAUDE.md: no fixed calendar dates).
+- Sign in the way a visitor does: the persona card or "Sign in as operator" on the login screen, which calls the real `POST /api/demo-login`. No cookie injection and no direct session inserts.
+- Each Playwright browser context is a new **visitor** (`demo_visitor_id`). Conversations and non-seed support tickets belong to (persona, visitor), so a fresh context gives a test clean data. Tests must not depend on order or on each other.
+- One visitor with a customer and the operator signed in at once (SPEC §3.4) = two pages in the **same** context. Two visitors = `browser.newContext()` for the second, closed in `afterEach`/`finally`.
+- Isolation checks (another persona's or visitor's data): check "nothing leaked or changed" from the owner's side, and use the same 404 / "not found" result for someone else's id as for a missing one.
+
+## Navigation and waiting
+
+- Reach pages as a user does, through links and buttons after one `page.goto` for the first load. Use `page.goto` only when the URL is the point (deep link such as `/operator?ticket=<id>`, a foreign or missing id, the first load); `page.reload()` only to check persistence.
+- No `waitForTimeout`: wait on a visible result (URL, message, card, button state).
+- Streamed replies: wait for the end of the reply (the element or state the UI shows on `done`), not for the first text chunk.
+- Operator replies arrive by polling (~4 s, only while the tab is visible): wait with an `expect` timeout longer than the poll interval, never with a sleep.
+
+## Locators
+
+- `getByRole` with `{ exact: true }` for fixed names: substring matching hits neighbours ("Sign in" matches "Sign in as operator"). Generated unique names can stay non-exact.
+- `exact` matches the whole accessible name or text: check the rendered text first, or the locator matches nothing.
+- Scope to `main`, a named `region` or a `dialog` when the name also appears elsewhere (header vs page, chat vs card).
+- Seat map: seats are labelled SVG elements (SPEC §9.1); find them by role and accessible name, not by coordinates or CSS.
+- Text with `aria-hidden` parts: match accessible text (`toMatchAriaSnapshot`, `toHaveAccessibleDescription`), not `textContent`.
+- CSS `locator()` only for what has no role.
+
+## Proving the test
+
+- A test green on its first run proves nothing until it fails: break the code, or write the wrong implementation it guards against, and report a table "breakage → which tests failed, on which assertion".
+- Prove every assertion can fail, not only the first: a test that fails early never reaches later checks. Break one thing at a time until each assertion has failed once.
+- Negative assertions (`toHaveCount(0)`, `not.toBeVisible`, `not.toBeFocused`) pass for free when the locator is wrong or the page isn't ready: pair each with a positive check of the same locator elsewhere in the test.
+- `not.toBeFocused()` passes before hydration: wait for hydration first.
+- Name tests after what they cover: `US-n: <criterion>`.
+
+## Running
+
+- While working, run only the changed specs: `npm run e2e -- e2e/<name>.spec.ts` (or `--grep`). Every run builds the app, so batch changes. Traces are kept only on failure (`--trace on` for a green run).
+- The full suite runs once, in `/open-pr`; don't also run it in the working session.
