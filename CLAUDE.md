@@ -64,7 +64,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`). No `Co-Authored-By` trailers. Commit only when asked.
 
 ## PR checks
-Contract for the `/raise-pr` skill. Pushes to `main` are blocked; every change goes through a PR.
+Contract for the `/open-pr` skill. The skill is in `.claude/skills/open-pr/`; only the user starts it by typing `/open-pr`. Never push or open a PR any other way. Pushes to `main` are blocked; every change goes through a PR.
 - Branches: `feat/us-<n>-<slug>` for stories, `fix/…`, `docs/…` or `chore/…` otherwise.
 - Blocking marker: `.claude/stop-checks.off` must not exist.
 - Always: `npm run lint`, `npm run typecheck`, `npm run format:check`, and `cd D:/Projects/theatre-support-assistant && npm test` (uppercase drive for Vitest).
