@@ -192,6 +192,7 @@ Neon Postgres   Claude API          Embeddings provider (cloud; stage 4b)
 - Zod for every external boundary: request bodies, tool inputs, tool outputs, stream events, env.
 - Anthropic TypeScript SDK (`@anthropic-ai/sdk`) for Claude.
 - Scripts (seed, reindex, evals) in TypeScript, run locally or from GitHub Actions. No Python.
+- Tests: Vitest.
 
 ### 5.2 Agent core vs. HTTP layer (accepted)
 - `src/agent/` is a plain TypeScript module. An ESLint `no-restricted-imports` rule forbids `next/*` and `src/server/limits/*` there. It is a folder in the same project, not a separate package or monorepo.
@@ -368,6 +369,7 @@ Handoff flow:
 - The user id always comes from the server session. Tools have no user parameters.
 - Ownership checks live in code, never in the prompt. Event tickets are scoped by `userId`. Conversations are scoped by (`userId`, `visitor_id`). The demo operator queue is scoped by `visitor_id` plus seed tickets.
 - Customer APIs accept only `sess_customer`; operator APIs accept only `sess_operator`.
+- **Not found, never forbidden.** A resource that exists but belongs to someone else (another persona's ticket or conversation, another visitor's support ticket) gets the same response as one that does not exist: HTTP 404 from APIs, and a "not found" result from tools. The response never confirms that someone else's resource exists. A missing or wrong-role session still gets 401.
 - Operator routes check `role = operator` on the server. The demo operator scope is described in §3.4.
 - Tests: persona A cannot get persona B's tickets or conversations through chat (asking directly, id substitution, prompt injection) or through the direct API. The demo operator cannot see another visitor's tickets.
 
@@ -486,7 +488,9 @@ Categories:
 
 ## 11. Stage plan
 
-Each stage ends with something working that can be shown.
+Each stage ends with something working that can be shown. Stages are the project's milestones. Each stage is delivered through the user stories in §11.2, usually one story per working session.
+
+### 11.1 Stages
 
 | # | Stage | Contents | Demo after the stage |
 |---|---|---|---|
@@ -498,6 +502,162 @@ Each stage ends with something working that can be shown.
 | 5 | **Support tickets and operator** | `create_support_ticket`, `handoff_to_human` (idempotent), handed-off blocking, polling, operator panel with tool-call log, scoped demo queue and banner, seed support tickets, reply as operator, visitor guidance ("Open operator panel ↗" button, return hint, "Try the full flow" block, handoff suggestion) | Full loop in two tabs: complaint → handoff → operator in the second tab → reply → customer tab shows it |
 | 6 | **Evals** | Case set, runner with cost confirmation, Neon `evals` branch, report, retrieval variant comparisons, Haiku vs Sonnet | Report with ✅/❌ table and comparison numbers |
 | 7 | **Finalization and README** | Polish (responsiveness, accessibility, contrast), README (architecture, decisions, limitations, eval numbers, "Demo login is simplified; authorization checks are real"), 30-60 s GIF or video including the operator flow, screenshots | Final README and public demo |
+
+### 11.2 User stories
+
+Actors: **visitor** (someone trying the public demo, typically a recruiter), **customer** (a signed-in persona), **operator**, **author** (the developer maintaining the project).
+Stories add no requirements beyond the sections they reference. Where a story and a section differ, the section wins, and the story is fixed.
+
+#### Stage 1: Base, API, auth, demo login
+
+**US-1. Persona login**
+As a visitor, I want to sign in as a fictional persona with one click, so that I can try the assistant without registering.
+- The login screen lists 3-4 personas with descriptions generated from seed data, plus an operator button.
+- `POST /api/demo-login` creates a real session in `sess_customer` (or `sess_operator`) and sets a `demo_visitor_id` cookie if missing.
+- Signing in as another persona replaces `sess_customer`; the operator session is untouched, and the reverse also holds.
+- Active sessions are shown as "Continue as <persona>" and "Open operator panel". Sign-out is per role.
+- The fictional-data disclaimer and suggested questions (relative dates only) are shown.
+- Refs: §3.2, §3.3, §3.4, §5.6.
+
+**US-2. Data isolation**
+As a customer, I want to see only my own tickets, so that no one else's data is exposed.
+- `GET /api/me/tickets` returns only the session user's tickets.
+- Another persona's ticket or conversation id returns 404, the same as a missing one. A missing or wrong-role session returns 401.
+- Tests: persona A cannot read persona B's data through the direct API; the operator cookie is not accepted by customer APIs, and the reverse also holds.
+- Refs: §8.1.
+
+**US-3. Always-fresh demo data**
+As a visitor, I want the playbill and persona tickets to always be in the future, so that the demo never looks stale.
+- The seed creates 30-50 events at offsets from `now` (horizon 60-90 days), halls, seats and 100-200 tickets. It is idempotent and deterministic for a given `now`.
+- Personas stay linked to the nearest events; their login descriptions update with the data.
+- The daily cron (`/api/cron/daily`, `CRON_SECRET`) reseeds and cleans up. It never touches visitor-owned data that has not expired.
+- The skeleton is deployed to Vercel + Neon.
+- Refs: §3.5, §4, §5.7.
+
+#### Stage 1.5: Design prototype
+
+**US-4. Programme-style design system**
+As a visitor, I want a consistent, theatre-programme look across the app, so that the demo feels like a real product.
+- Artifact prototype of the event card, ticket card and seat map.
+- `DESIGN.md` with tokens (CSS variables), type scale, component rules; the single theme chosen; Cyrillic checked in the chosen fonts; gold-on-burgundy contrast checked.
+- Styling approach decided (§13 #14).
+- Refs: §9.
+
+#### Stage 2: Chat with tools
+
+**US-5. Streaming chat with an agent core**
+As a customer, I want replies to stream as they are written, so that the assistant feels responsive.
+- `runAgent` lives in `src/agent/` without `next/*` imports and takes `{ userId, conversationId, messages, now, model }`.
+- `POST /api/chat` streams the typed events from §5.5; messages are saved idempotently by `client_message_id`.
+- Iteration limit, tool timeouts, `max_tokens`, refusal and `max_tokens` stop reasons all end in a friendly fallback.
+- Prompt caching is set up for tools and the system prompt; the current date goes after the cache breakpoint.
+- Refs: §5.2-§5.5.
+
+**US-6. Ask about the playbill**
+As a customer, I want to ask what's on (e.g. "this weekend", "10 September"), so that I can find a show.
+- The agent calls `search_events` with full ISO dates resolved from the current date; it never computes dates itself.
+- Results appear as event cards built from tool data; free-seat counts come from `get_availability`.
+- Refs: §6.1, §6.2.
+
+**US-7. Ask about my tickets**
+As a customer, I want to ask about my tickets, so that I know when and where I'm sitting.
+- The agent calls `get_my_tickets`; ticket cards and a seat map with my seat in gold are built from tool data.
+- A persona with no tickets gets an honest answer with nothing invented.
+- Refs: §6.1, §3.3.
+
+**US-8. Explore a seat**
+As a customer, I want to click a seat on the map, so that I can see its view and price.
+- Clicking a seat shows `get_seat_info` data. Nothing is booked or held.
+- Seats are labelled and keyboard-accessible.
+- Refs: §2, §9.
+
+#### Stage 3: Demo limits
+
+**US-9. Fair demo limits**
+As the author, I want per-visitor, per-IP and budget limits, so that one visitor or bot can't use up the demo for everyone.
+- Limits from §8.3 (20 per visitor per day, 60 per IP per day, 30 logins per IP per day, 1000 characters, daily budget) live only in the HTTP layer, with counters in `usage_counters` and cost from API `usage`.
+- Every limit hit shows a clear in-chat message; an exhausted daily budget disables chat until the next UTC day.
+- HTTP integration tests with a stubbed model cover each limit.
+- Refs: §5.2, §8.3.
+
+**US-10. Conversation data expiry**
+As a visitor, I want my conversation data to disappear after I leave, so that nothing I typed stays around.
+- Conversations expire 1 hour after their last activity: filtered on read, deleted lazily, and removed by the daily cron.
+- Application logs contain no message text.
+- Refs: §4, §8.3, §8.4.
+
+#### Stage 4: RAG
+
+**US-11. FAQ answers with verbatim quotes**
+As a customer, I want answers about the theatre's rules with the exact source text, so that I can trust them.
+- The knowledge base (`kb/*.md`) is chunked structurally with stable ids; `search_faq` uses Postgres FTS.
+- The model cites `[[cite:<chunk_id>]]`; the server replaces markers with the verbatim quote and section; unknown ids give no quote and mark the message `unsourced`.
+- With no answer in the knowledge base, the assistant says so and offers a support ticket or a handoff.
+- Refs: §7.1-§7.4.
+
+**US-12. Questions in other languages**
+As a customer writing in another language, I want an answer in my language with an honest note about rule accuracy, so that I understand the answer and know where to check it.
+- All §6.4 rules: reply language, one disclaimer per conversation for rule answers only, English `search_faq` queries, English verbatim quote, short-message handling.
+- Refs: §6.4.
+
+**US-13. Incremental knowledge-base reindex**
+As the author, I want to update the FAQ files and reindex only what changed, so that the bot never runs on a broken index.
+- `npm run reindex` diffs by `content_hash`, builds a new `index_version`, runs the retrieval check and switches the active version only if it passes.
+- Test: changing one paragraph changes exactly one chunk.
+- Refs: §7.2, §7.5.
+
+**US-14. Hybrid retrieval**
+As the author, I want vector plus keyword search, so that retrieval holds up on paraphrased questions.
+- A cloud embedding model embeds both chunks and queries; hybrid ranking combines it with FTS.
+- The retrieval backend can be selected, so evals can compare FTS, hybrid and local embeddings.
+- Refs: §7.3, §13 #4.
+
+#### Stage 5: Support tickets and operator
+
+**US-15. Create a support ticket**
+As a customer, I want the assistant to log a request for staff, so that someone follows up later while I keep chatting.
+- `create_support_ticket` is idempotent (§6.3); the conversation stays with the bot.
+- Persona B sees their open support ticket (a per-visitor copy of the seed ticket).
+- Refs: §6.1, §6.3, §3.4.
+
+**US-16. Handoff to a human**
+As a customer with a complaint or an unusual request, I want to be passed to a person, so that I'm not stuck with a bot.
+- The full handoff flow from §6.3: one open handoff per conversation, the bot stops replying, an English summary is stored.
+- The customer sees the handoff notice, the demo hint with "Open operator panel ↗", and operator replies through polling with the stop conditions in §5.6.
+- An honest waiting message is shown while no operator has replied.
+- Refs: §6.3, §5.6.
+
+**US-17. Operator panel**
+As an operator, I want a queue with full context for each ticket, so that I can reply without starting from scratch.
+- The demo queue shows only per-visitor copies of seed tickets and this visitor's tickets, with the demo banner.
+- The conversation view shows history, summary, reason, tool-call log and FAQ sources; the operator can reply and change status.
+- `?ticket=<id>` opens a ticket directly (with auto demo-login); after a reply, the return hint and "Back to chat" link are shown.
+- All user text is escaped.
+- Refs: §3.4, §6.3, §8.4, §9.2.
+
+**US-18. Guided full-flow demo**
+As a visitor, I want to be guided through the customer-to-operator loop, so that I see both sides without reading instructions.
+- The "Try the full flow" block and a handoff-triggering suggested question are on the login screen.
+- The handoff suggestion is covered by an eval case (it must lead to `handoff_to_human`).
+- Refs: §3.2, §3.4, §10.1.
+
+#### Stage 6: Evals
+
+**US-19. Manual eval runner and report**
+As the author, I want to measure the assistant's quality with one command, so that every change is backed by numbers.
+- 40-60 cases across the §10.1 categories, with a fixed `now`, on the Neon `evals` branch, through `runAgent` directly.
+- The runner shows the request count and estimated cost and asks for confirmation; it supports category and id filters, model choice and a retrieval-only mode.
+- The report (Markdown + JSON) has a ✅/❌ table, the §10.4 metrics including retrieval per question language, and the comparisons (FTS vs hybrid, cloud vs local embeddings, Haiku vs Sonnet).
+- Refs: §10.
+
+#### Stage 7: Finalization and README
+
+**US-20. Portfolio README**
+As a recruiter, I want a README that shows what was built and how well it works, so that I can judge the project in a few minutes without opening the demo.
+- Architecture, key decisions, limitations, eval numbers, "Demo login is simplified; authorization checks are real", polling trade-off and its upgrade path.
+- A 30-60 s GIF or video including the operator flow, and screenshots.
+- Final polish: responsiveness, accessibility, contrast.
+- Refs: §11.1 stage 7, §12.
 
 ---
 
@@ -534,6 +694,8 @@ Each stage ends with something working that can be shown.
 | 11 | DB access layer (ORM such as Drizzle vs plain SQL) | Stage 1 |
 | 12 | Multilinguality as a product | Only after the MVP |
 | 13 | "Both sides" demo page (customer chat and operator panel side by side) | Idea only, after the MVP; would help the README GIF |
+| 14 | Styling approach: Tailwind vs CSS Modules (tokens stay CSS variables either way); component libraries or not | Stage 1.5, with `DESIGN.md` |
+| 15 | Server Actions for simple mutations (operator reply, status change) vs route handlers only | Stage 1 or stage 5; chat and polling stay route handlers |
 
 ---
 
@@ -563,3 +725,6 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | SPEC language | English in the repo root; an optional Ukrainian copy lives in a git-ignored folder |
 | 2026-12-02 | Seed support tickets | Copied per visitor on first use (operator sign-in, or persona B sign-in) with the visitor TTL; seed originals are never modified (§3.4) |
 | 2026-12-02 | Operator reply delivery | Polling with stop conditions; no WebSocket or SSE (§5.6) |
+| 2026-12-02 | Access to other users' resources | Not found, never forbidden: 404 from APIs and "not found" from tools; 401 only for a missing or wrong-role session (§8.1) |
+| 2026-12-02 | Test runner | Vitest (§5.1) |
+| 2026-12-02 | User stories | Added US-1…US-20 in §11.2, derived from existing requirements; stages serve as milestones, so there is no separate milestone layer |
