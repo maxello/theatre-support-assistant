@@ -3,14 +3,14 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** US-3a part 2 (the seed; prompt sent 2026-12-02, branch `feat/us-3a-seed`; review its plan next)
+**Next task:** US-1 Persona login (after the US-3a part 2 PR is merged)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
 
 | Story | Title | Stage | Status | Done on |
 |---|---|---|---|---|
-| US-3a | Always-fresh demo data: schema and seed (part 1: schema, DB client, test guard; part 2: seed) | 1 | in progress (part 1 done 2026-12-02) | |
+| US-3a | Always-fresh demo data: schema and seed (part 1: schema, DB client, test guard; part 2: seed) | 1 | done | 2026-12-03 |
 | US-1 | Persona login | 1 | todo | |
 | US-2 | Data isolation | 1 | todo | |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | todo | |
@@ -56,12 +56,18 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - `process.loadEnvFile` does not override variables that are already set (checked on Node 26.13), so `prisma.config.ts` can't redirect the test `migrate deploy` to `dev`.
     - `effect` (npm audit, 3 high) comes only through the `prisma` CLI (`@prisma/config`); the runtime client and the Neon adapter don't import it. No action.
     - Prisma prints the database host on every `migrate` run; it is not a secret, but keep raw check output out of PRs and issues.
-  - **Part 2** (prompt after part 1 is merged): the seed. A pure, deterministic plan from `now` (unit-tested) applied idempotently to the database (DB-tested); `scripts/seed.ts` and `npm run seed`. Contents: personas A Emma Carter (2 valid adjacent tickets for the nearest show), B James Whitaker (one returned ticket; his open support ticket is stage 5), C Olivia Bennett (no tickets), operator Sam Reed, a filler user; both halls from parametric geometry (§4 "Halls and seat layout"); 30-50 events over a 60-90 day horizon from a repertoire rule over calendar days (same day = same events and `stable_key`), local times in `Europe/London` (test the DST change); 100-200 tickets; prices in pence per zone. Reseed at a later `now` drops past events and their tickets, adds new ones, keeps same-day events and ids, and relinks persona A to the nearest show. Open points for its plan: no date library without asking (check whether `Temporal` is available in Node 26); run the seed script without a new dependency if possible (Node 26 type stripping), otherwise ask before adding `tsx`. Persona descriptions on the login screen are US-1, not part 2.
-- For US-3a part 2:
-  - Use `getDb()`; DB tests reuse the existing `db` project setup (guard and `migrate deploy`) and must clean up after themselves the way `schema.db.test.ts` does, or reseed `theatre_test` from a fixed `now` (SPEC §5.9).
-  - The database does not check that a ticket's seat is in its event's hall: the seed must guarantee it, and a seed test should assert it.
-  - The seed relies on the delete rules: deleting past events removes their tickets (cascade); users, halls and seats are restrict.
+  - **Part 2** (done 2026-12-03, branch `feat/us-3a-seed`): pure plan `planSeed(now)` and `applySeed(db, now)` in `src/db/seed/` (one transaction with `pg_advisory_xact_lock`, structural change detection, owns only keyed users, halls `small`/`large`, their seats, events and those events' tickets; never deletes users or halls); `scripts/seed.ts` and `npm run seed` (`tsx`, `-- --now <ISO>`). Studio 60 seats, Main Hall 100 stalls + 20 balcony; 63-day horizon, 5 shows a week (43-45 events, 132-183 tickets); `HallLayout` Zod contract in `src/db/seed/halls.ts` for US-8. Manual checks on `dev` passed (idempotent; a reseed at a later `now` and back). Review notes:
+    - The first `npm run seed` on `dev` failed with P2028 (no transaction within `maxWait` 10 s), most likely a Neon cold start; the retry passed.
+    - Review findings fixed: the tamper test also covers user and ticket restore; the script comment states it prints the full error on failure.
+    - Not fixed (low): a seat dropped from the plan that still has a ticket on a non-seeded event makes the final seat delete fail and the whole reseed roll back. Only reachable with hand-made inconsistent data.
 - For US-1: the seed's filler user is a `customer` with `persona_key = filler`, and the operator has `persona_key = operator`. Persona cards and `POST /api/demo-login` accept only the keys `a`/`b`/`c` for customers (Decision log "Seed user keys").
+- For US-3b:
+  - Measure how long the `production` compute takes to wake; if a cold start can exceed the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
+  - `/api/cron/daily` must return an error status and log when `applySeed` fails (rollback leaves past events in place), without message text or connection details.
+  - Check the Vercel Hobby function duration against the seed transaction (`timeout` 30 s; about 2 s per run on the test branch).
+- For stage 5 and later:
+  - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).
+  - The seed deletes every ticket on a seeded-hall event that is not in its plan, whoever owns it. Any feature that writes `event_tickets` must account for that.
 - Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.

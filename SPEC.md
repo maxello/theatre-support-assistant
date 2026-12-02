@@ -165,7 +165,7 @@ Rules:
 - Visitor-owned rows (a conversation with its messages, tool_calls and non-seed support_tickets) expire 1 hour after **the conversation's** last activity. An operator reply counts as activity (§8.3).
 
 ### Halls and seat layout
-The seat maps should look like real halls, not a grid. Exact row lengths are fixed in the US-3a plan, within these targets.
+The seat maps should look like real halls, not a grid. Exact row lengths are fixed in the seed code (`src/db/seed/halls.ts`), within these targets.
 
 | Hall | Key | Shape | Seats |
 |---|---|---|---|
