@@ -3,15 +3,17 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (not started)
-**Next story:** US-1 Persona login
+**Next task:** project scaffold (chore), then US-3a
+**Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
 
 | Story | Title | Stage | Status | Done on |
 |---|---|---|---|---|
+| US-3a | Always-fresh demo data: schema and seed | 1 | todo | |
 | US-1 | Persona login | 1 | todo | |
 | US-2 | Data isolation | 1 | todo | |
-| US-3 | Always-fresh demo data | 1 | todo | |
+| US-3b | Always-fresh demo data: cron and deploy | 1 | todo | |
 | US-4 | Programme-style design system | 1.5 | todo | |
 | US-5 | Streaming chat with an agent core | 2 | todo | |
 | US-6 | Ask about the playbill | 2 | todo | |
@@ -34,8 +36,12 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 
 ## Before stage 1
 - [ ] Project scaffold: Next.js (App Router), TypeScript, ESLint, Prettier, Vitest, Playwright, Prisma, `.editorconfig`; npm scripts `lint`, `typecheck`, `format:check`, `test`, `test:db`, `e2e`; fill in the Commands section of `CLAUDE.md`. The Stop hook starts checking once `typecheck` and `test` scripts exist.
-- [ ] Accounts: Anthropic Console workspaces `demo` and `evals` with spend limits; Neon project with branches `test` (and later `evals`); Vercel project; GitHub repository.
-- [ ] Open questions needed in stage 1 (SPEC §13): #3 persona names and persona D, #10 hall sizes and seat layout, #15 Server Actions vs route handlers.
+- [x] GitHub repository.
+- [ ] Neon project with branch `test` (before US-3a).
+- [ ] Vercel project (before US-3b).
+- [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
+- [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
+- [ ] `e2e` skill, adapted from the job-tracker project after the scaffold (before US-3a/US-1).
 
 ## Notes for the next session
 - SPEC, CLAUDE.md and the user stories are in place. No code yet.

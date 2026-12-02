@@ -76,14 +76,13 @@
 ### 3.3 Personas
 Each persona is a scenario. Persona descriptions on the login screen are **generated from seed data** (e.g. "2 tickets for the next show, Small Hall, Oct 14").
 
-| Persona | Scenario | Demonstrates |
-|---|---|---|
-| A | 2 valid tickets for the nearest show | `get_my_tickets`, ticket card, seat map |
-| B | One returned ticket and one open support ticket | `create_support_ticket`, support-ticket status |
-| C | No tickets | Correct "you have no tickets" answer with nothing invented |
-| D (optional) | See §13 | — |
+| Persona | Display name | Scenario | Demonstrates |
+|---|---|---|---|
+| A | Emma Carter | 2 valid tickets for the nearest show | `get_my_tickets`, ticket card, seat map |
+| B | James Whitaker | One returned ticket and one open support ticket | `create_support_ticket`, support-ticket status |
+| C | Olivia Bennett | No tickets | Correct "you have no tickets" answer with nothing invented |
 
-Persona display names are an open question (§13).
+There are three personas; there is no persona D. The demo operator is a separate `operator` user, display name "Sam Reed" (duty manager), and is not a persona.
 
 ### 3.4 Demo visitor, sessions per role, operator scoping
 
@@ -144,8 +143,8 @@ Postgres on Neon with the `pgvector` extension. Field names are indicative.
 | Table | Fields | Notes |
 |---|---|---|
 | `users` | id, role (`customer`/`operator`), display_name, persona_key (unique, nullable) | Seeded |
-| `halls` | id, key (`small`/`large`), name, layout metadata for the SVG | Seeded |
-| `seats` | id, hall_id, row, number, section, view_description, price | Seeded; unique (hall_id, row, number) |
+| `halls` | id, key (`small`/`large`), name, layout (jsonb: stage outline, section labels, aisles, viewBox) | Seeded |
+| `seats` | id, hall_id, section, row, number, x, y, angle, price_zone, price, view_description, is_wheelchair | Seeded; unique (hall_id, section, row, number); x, y, angle in layout units for the SVG |
 | `events` | id, stable_key, title, starts_at (timestamptz), hall_id, genre, description, status (`scheduled`/`cancelled`) | 30-50 events; `stable_key` makes the seed idempotent |
 | `event_tickets` | id, user_id, event_id, seat_id, status (`valid`/`returned`) | 100-200 tickets; non-persona tickets belong to a filler user to make availability realistic; unique (event_id, seat_id) where status = valid |
 | `demo_visitors` | id, created_at, last_active_at | Browser identity across persona/role switches |
@@ -162,6 +161,18 @@ Rules:
 - Playbill tickets are `event_tickets`; staff requests are `support_tickets`. The tool is named `create_support_ticket`.
 - IP addresses are stored only as an HMAC (secret salt), never raw.
 - Visitor-owned rows (a conversation with its messages, tool_calls and non-seed support_tickets) expire 1 hour after **the conversation's** last activity. An operator reply counts as activity (§8.3).
+
+### Halls and seat layout
+The seat maps should look like real halls, not a grid. Exact row lengths are fixed in the US-3a plan, within these targets.
+
+| Hall | Key | Shape | Seats |
+|---|---|---|---|
+| Studio (Small Hall) | `small` | Amphitheatre around a thrust stage: 6 concentric curved rows, longer towards the back, split by a centre aisle | ~60 |
+| Main Hall | `large` | Stalls: ~7 fan-shaped curved rows in 3 blocks split by 2 aisles. Balcony: 2-3 curved rows behind and above the stalls. 2 wheelchair spaces in the stalls | ~120 |
+
+- `section` is the level: `studio`, `stalls` or `balcony`. Row and seat numbers restart in each section. Blocks and aisles are geometry only.
+- Price zones follow the section and row (e.g. front stalls, rear stalls, balcony). Prices are fixed per zone.
+- Seat coordinates are computed **in seed code** from a parametric definition (arc radius, row spacing, angle range, aisle gaps) and stored in the database. The seat map is an SVG rendered by React from those coordinates and `halls.layout`, with no extra library. It never computes the layout from model text.
 
 ---
 
@@ -241,7 +252,8 @@ Cards and citations are produced by the server from tool and database data, neve
 | `GET /api/personas` | Persona cards generated from data |
 | `POST /api/chat` | Send a message (with `client_message_id`), stream the reply |
 | `GET /api/conversations/:id/messages?after=` | Polling for operator replies (see "Operator reply delivery" below) |
-| `GET /api/events`, `GET /api/me/tickets`, `GET /api/halls/:key/seats/:row/:n` | Direct read APIs; same authorization as tools |
+| `GET /api/events`, `GET /api/me/tickets`, `GET /api/halls/:key/seats/:section/:row/:n` | Direct read APIs; same authorization as tools |
+| (all mutations) | Route handlers only; no Server Actions (Decision log) |
 | `GET /api/operator/tickets`, `GET /api/operator/conversations/:id`, `POST /api/operator/tickets/:id/reply`, `POST /api/operator/tickets/:id/status` | Operator panel; role and scope checked on the server |
 | `GET /api/cron/daily` | Reseed plus cleanup; protected by `CRON_SECRET` |
 
@@ -297,7 +309,7 @@ DESIGN.md           design tokens and component rules (stage 1.5)
 | `search_events(date_from, date_to, genre?, hall?)` | Search the playbill | Full ISO dates only; the agent resolves relative dates using the current date in the prompt |
 | `get_my_tickets(date?)` | The current user's tickets with hall and seat | `userId` from the session only; there is no user parameter |
 | `get_availability(event_id)` | Number of free seats | Read only; computed in code |
-| `get_seat_info(hall, row, seat)` | Seat info (view, price) | For the read-only seat map |
+| `get_seat_info(hall, section, row, seat)` | Seat info (view, price) | For the read-only seat map |
 | `create_support_ticket(subject, text, category)` | Ticket for staff; the conversation with the bot continues | Idempotent |
 | `handoff_to_human(reason, summary)` | A human takes over; the bot stops replying | Idempotent; summary in English |
 | `search_faq(query)` | RAG search | Query must be **self-contained and in English**, whatever language the user writes in |
@@ -546,10 +558,11 @@ As a customer, I want to see only my own tickets, so that no one else's data is 
 
 **US-3. Always-fresh demo data**
 As a visitor, I want the playbill and persona tickets to always be in the future, so that the demo never looks stale.
-- The seed creates 30-50 events at offsets from `now` (horizon 60-90 days), halls, seats and 100-200 tickets. It is idempotent and deterministic for a given `now`.
-- Personas stay linked to the nearest events; their login descriptions update with the data.
-- The daily cron (`/api/cron/daily`, `CRON_SECRET`) reseeds and cleans up. It never touches visitor-owned data that has not expired.
-- The skeleton is deployed to Vercel + Neon.
+Delivered in two parts: **US-3a** comes before US-1 (personas need seed data), **US-3b** after US-2.
+- US-3a: schema and migrations for the seeded tables (§4: users, halls, seats, events, event_tickets). The seed creates the three personas and the operator, both halls with their seat geometry (§4 "Halls and seat layout"), 30-50 events at offsets from `now` (horizon 60-90 days) and 100-200 tickets. It is idempotent and deterministic for a given `now`, with an injectable clock.
+- US-3a: personas stay linked to the nearest events.
+- US-3b: their login descriptions update with the data. The daily cron (`/api/cron/daily`, `CRON_SECRET`) reseeds and cleans up. It never touches visitor-owned data that has not expired.
+- US-3b: the skeleton is deployed to Vercel + Neon.
 - Refs: §3.5, §4, §5.7.
 
 #### Stage 1.5: Design prototype
@@ -701,19 +714,19 @@ As a recruiter, I want a README that shows what was built and how well it works,
 |---|---|---|
 | 1 | Theatre name and copy tone | Needed by stage 1.5 |
 | 2 | Single theme: light or dark | Decided at the prototype (stage 1.5) |
-| 3 | Persona display names; whether to add persona D and its scenario | Stage 1 |
+| 3 | ~~Persona display names; persona D~~ | Resolved: three personas, no D (§3.3, Decision log) |
 | 4 | Cloud embedding provider and model (e.g. Voyage AI, OpenAI) | Stage 4b; compare on evals |
 | 5 | Local embedding model for the eval comparison | Stage 6 |
 | 6 | Final limit values and daily budget | Defaults in §8.3; recalibrate after stage 2 with real `usage` |
 | 7 | Retrieval check pass threshold for reindex (e.g. all must-pass questions in top-5) | Stage 4 |
 | 8 | Effort level and `max_tokens` for Haiku 5.5 | Tune with evals |
 | 9 | Answer-correctness judge: code-only vs model judge, and which model | Stage 6 |
-| 10 | Hall sizes and seat layout (needed for 100-200 tickets) | Stage 1 |
+| 10 | ~~Hall sizes and seat layout~~ | Resolved: §4 "Halls and seat layout" (Decision log) |
 | 11 | ~~DB access layer~~ | Resolved: Prisma (Decision log) |
 | 12 | Multilinguality as a product | Only after the MVP |
 | 13 | "Both sides" demo page (customer chat and operator panel side by side) | Idea only, after the MVP; would help the README GIF |
 | 14 | Styling approach: Tailwind vs CSS Modules (tokens stay CSS variables either way); component libraries or not | Stage 1.5, with `DESIGN.md` |
-| 15 | Server Actions for simple mutations (operator reply, status change) vs route handlers only | Stage 1 or stage 5; chat and polling stay route handlers |
+| 15 | ~~Server Actions vs route handlers~~ | Resolved: route handlers only (Decision log) |
 
 ---
 
@@ -748,3 +761,7 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | DB access layer | Prisma; migrations are append-only (an applied migration is never edited) (§5.1, §13 #11) |
 | 2026-12-02 | Testing strategy | TDD; Vitest unit and DB tests, Playwright e2e; DB tests and e2e on Neon branch `test`; stub model in all tests, refused in production (§5.9) |
 | 2026-12-02 | User stories | Added US-1…US-20 in §11.2, derived from existing requirements; stages serve as milestones, so there is no separate milestone layer |
+| 2026-12-02 | Personas | Three personas: A Emma Carter, B James Whitaker, C Olivia Bennett; no persona D. The demo operator is a separate user, Sam Reed (§3.3, §13 #3) |
+| 2026-12-02 | Halls and seat layout | Studio ~60 seats (curved amphitheatre rows around a thrust stage) and Main Hall ~120 (curved stalls in 3 blocks plus a balcony, 2 wheelchair spaces). Seats carry section and x/y/angle computed by the seed; the seat map is a plain React SVG; seat identity is (hall, section, row, number) (§4, §5.6, §6.1, §13 #10) |
+| 2026-12-02 | Mutations | Route handlers only; no Server Actions (§5.6, §13 #15) |
+| 2026-12-02 | Stage 1 order | US-3 split: US-3a (schema and seed) before US-1, US-3b (cron and deploy) after US-2. Order: scaffold, US-3a, US-1, US-2, US-3b (§11.2) |
