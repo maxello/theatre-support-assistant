@@ -1,4 +1,4 @@
-// The seed plan (SPEC В§3.5, US-3a): a pure function from `now` to the full
+// The seed plan (SPEC §3.5, US-3a): a pure function from `now` to the full
 // desired state of the seeded tables. No I/O, no Date.now, no Math.random.
 
 import {
@@ -53,7 +53,7 @@ export interface SeedPlan {
 // London calendar days covered by the plan: today .. today + 62.
 export const HORIZON_DAYS = 63;
 
-// SPEC В§3.3. Persona keys are stable; the operator and the filler user (who
+// SPEC §3.3. Persona keys are stable; the operator and the filler user (who
 // owns all non-persona tickets) are keyed the same way so reseeds find them.
 export const USERS: PlanUser[] = [
   { personaKey: "a", role: "customer", displayName: "Emma Carter" },
