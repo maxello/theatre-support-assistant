@@ -62,6 +62,18 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - In code review, report only what affects correctness, security or SPEC requirements. Verify library, browser or database behaviour before reporting it, or label it unverified.
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`). No `Co-Authored-By` trailers. Commit only when asked.
 
+## PR checks
+Contract for the `/raise-pr` skill. Pushes to `main` are blocked; every change goes through a PR.
+- Branches: `feat/us-<n>-<slug>` for stories, `fix/…`, `docs/…` or `chore/…` otherwise.
+- Blocking marker: `.claude/stop-checks.off` must not exist.
+- Always: `npm run lint`, `npm run typecheck`, `npm run format:check`, and `cd D:/Projects/theatre-support-assistant && npm test` (uppercase drive for Vitest).
+- If the changes touch `prisma/`, `src/db/`, `src/server/` or `*.db.test.ts`: `cd D:/Projects/theatre-support-assistant && npm run test:db`.
+- If the changes touch `src/app/`, `src/ui/` or `e2e/`: `npm run e2e`. Never together with `test:db`.
+- Never: `npm run evals`, `npm run reindex` (paid APIs).
+- Extra PR body sections:
+  - `## Story`: the story id with a link to SPEC §11.2, and its acceptance criteria as a checklist. Tick only the criteria a check above verified; mark the others "manual" or leave them unticked.
+  - `## Decisions`: new rows in the SPEC Decision log, if any.
+
 ## Commands
 To be filled in after the Next.js project is scaffolded (stage 1): dev, lint, typecheck, format check, test, migrate, seed. A task is done only when lint, typecheck, format check and tests pass.
 - Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
