@@ -131,7 +131,7 @@ There are three personas; there is no persona D. The demo operator is a separate
 ### 3.5 Data freshness
 - No fixed dates anywhere: seed data, FAQ and docs.
 - Seed events are defined as offsets from "today" (+2, +9, +16 days, …) with a horizon of 60-90 days. Tickets are bound to events, not to calendar dates.
-- The seed is idempotent and deterministic for a given `now`. It removes past events, adds new ones up to the horizon, and keeps personas linked to the nearest events.
+- The seed is idempotent and deterministic for a given `now`. It removes past events, adds new ones up to the horizon, and keeps personas linked to the nearest events (persona A: the nearest event starting at least 24 hours after `now`).
 - Events come from a repertoire rule over calendar days (e.g. weekday patterns), not from a list of dates. The same calendar day always yields the same events with the same `stable_key`, whichever day the seed runs on, so an event and its tickets survive the daily reseed until the event is in the past.
 - The theatre is in London: show times are local times in `Europe/London` (stored as `timestamptz`), and prices are in GBP, stored as integer pence.
 - The seed never touches session-bound data. Cleanup of that data is separate (§8.3).
@@ -165,7 +165,7 @@ Rules:
 - Visitor-owned rows (a conversation with its messages, tool_calls and non-seed support_tickets) expire 1 hour after **the conversation's** last activity. An operator reply counts as activity (§8.3).
 
 ### Halls and seat layout
-The seat maps should look like real halls, not a grid. Exact row lengths are fixed in the US-3a plan, within these targets.
+The seat maps should look like real halls, not a grid. Exact row lengths are fixed in the seed code (`src/db/seed/halls.ts`), within these targets.
 
 | Hall | Key | Shape | Seats |
 |---|---|---|---|
@@ -779,4 +779,9 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | Partial unique index on tickets | Prisma preview feature `partialIndexes` expresses "one `valid` ticket per event and seat" in the schema, so the migration is generated, never hand-edited (§4) |
 | 2026-12-02 | Delete rules for seeded tables | Event tickets are deleted with their event (cascade, used by the reseed); every other foreign key is restrict (§4) |
 | 2026-12-02 | Test env file | `.env.test`; a missing file is an error; the guard checks both database URLs and never prints them; `test:db` runs `prisma migrate deploy` on the guarded environment first (§5.9) |
+| 2026-12-02 | Seed date arithmetic | A small helper on `Date` and `Intl.DateTimeFormat` (`Europe/London`) turns calendar days and local times into instants; no date library, and no `Temporal` (available in Node 26, but TypeScript 5.9 has no types for it) (§3.5) |
+| 2026-12-02 | Seed runner | `tsx` (devDependency) runs `scripts/seed.ts`; plain Node type stripping can't resolve the generated Prisma client's extensionless imports or the `@/` alias (§5.8) |
+| 2026-12-02 | Persona A's show | Persona A's two tickets are for the nearest event that starts at least 24 hours after `now`, so it is still upcoming until the next daily reseed (§3.3, §3.5) |
+| 2026-12-02 | Seed user keys | Every seeded user has a `persona_key`: `a`, `b`, `c` (personas), `operator`, `filler`; the seed finds users by it. The filler is a `customer`, so the login screen and `demo-login` select personas by the keys `a`/`b`/`c`, never by role (§3.3, §4) |
+| 2026-12-02 | Persona B's show | Persona B's returned ticket is for the nearest scheduled event that starts at least 7 days after `now` (§3.3, §3.5) |
 | 2026-12-02 | Prisma client generation | `postinstall: prisma generate` (npm 11 does not run dependency install scripts); scripts `db:migrate` (`migrate dev`, dev branch) and `db:migrate:deploy` |

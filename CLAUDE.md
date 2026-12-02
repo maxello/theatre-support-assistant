@@ -92,7 +92,7 @@ Node 26 (`engines.node: 26.x`). A task is done only when lint, typecheck, format
 - `npm run db:migrate`: `prisma migrate dev` against the Neon `dev` branch (`.env`); creates and applies a new migration after a schema change (`-- --name <change>`).
 - `npm run db:migrate:deploy`: `prisma migrate deploy` (applies pending migrations only; deploy-style).
 - `npm run test:db` loads `.env.test`, refuses any database but `theatre_test`, and runs `migrate deploy` on it before the tests (`src/db/test-env.ts`, `src/db/test-global-setup.ts`).
-- Seed: added in US-3a part 2.
+- `npm run seed`: runs `scripts/seed.ts` (tsx) against the database in `.env` (Neon `dev`); `-- --now <ISO>` overrides the clock. Deterministic and idempotent for a given `now`.
 - The Stop hook runs `typecheck` and `npm test` at the end of a turn in which this session changed the working tree (skipped while `.claude/stop-checks.off` exists). Another session's uncommitted work is part of the same tree, so it can fail these checks too: if a failure is not in your files, report it instead of fixing it.
 - Never run `npm run test:db` and `npm run e2e` at the same time: both use the Neon `test` branch.
 - The project path starts with a lowercase drive (`d:\`). If Vitest reports "no tests" in every file, run it from the uppercase path (`D:\Projects\theatre-support-assistant`).
