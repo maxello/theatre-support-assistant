@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** `e2e` skill, then US-3a
+**Next task:** US-3a
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -37,13 +37,14 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 ## Before stage 1
 - [x] Project scaffold (PR #5, 2026-12-02): Next.js (App Router), TypeScript, ESLint, Prettier, Vitest, Playwright, Prisma, `.editorconfig`; npm scripts `lint`, `typecheck`, `format:check`, `test`, `test:db`, `e2e`; fill in the Commands section of `CLAUDE.md`. The Stop hook starts checking once `typecheck` and `test` scripts exist.
 - [x] GitHub repository.
-- [ ] Neon project with branch `test` (before US-3a).
+- [x] Neon project (Frankfurt) with branches `production`, `dev`, `test` (2026-12-02).
+- [ ] Database `theatre_test` on the Neon `test` branch (before US-3a; the test guard requires it).
 - [ ] Vercel project (before US-3b). Vercel supports Node 26.x (checked 2026-12-02).
 - [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
 - [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
-- [ ] `e2e` skill, adapted from the job-tracker project (before US-3a/US-1).
+- [x] `e2e` skill, adapted from the job-tracker project. Its Environment section is completed in US-3a (test env loader and guard).
 
 ## Notes for the next session
 - Scaffold is merged: Next 16.4.6 (pinned exactly: the 16.5.0 SWC binary is blocked by Windows Smart App Control on the dev machine; upgrade later as a separate chore), Node 26, TypeScript 5.9, ESLint 10, Vitest 5 (projects `unit` and `db`), Playwright 1.65, Prisma 7.10.1 (pinned), Zod 4.
