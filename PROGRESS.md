@@ -72,6 +72,10 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - For US-7:
   - `get_my_tickets` reuses `listMyTickets`/`MyTicket` from `src/server/my-tickets.ts`. Keep that module free of `next/*`: the `src/agent/` lint rule sees only direct imports, not imports reached through it.
   - `startsAt` is a UTC ISO string; London local formatting belongs to the tool output or the UI.
+- Daily reseed moves persona A's tickets (accepted limitation, 2026-12-03): the "nearest event at least 24 h after `now`" rule moves Emma's two tickets to the next show at almost every nightly reseed, and a moved ticket is a new row with a new id (tickets are identified by event, seat, user and status). The cron runs at 03:00-04:00 UTC, evening in the Americas, so a visitor can see the dates change between two questions. Not fixed in code (no global quiet hour; "sticky" tickets would show past shows as upcoming). Requirements for later stories:
+  - US-5/US-7: the agent calls `get_my_tickets` for every question about tickets and never answers from earlier tool results in the conversation.
+  - US-7/US-8: a ticket card or seat map whose ticket no longer exists shows a normal "ticket not found" state, not an error.
+  - US-20: the README says demo data refreshes nightly at 03:00 UTC.
 - For US-17: the reverse direction (a customer session gets 401 from operator APIs) is so far tested only at the session level (`readSession`, `getRequestSession`); add route-level tests with the first operator API.
 - US-3b (done 2026-12-03, branch `feat/us-3b-cron-deploy`, PR #16): `GET /api/cron/daily` through `src/server/cron-handlers.ts` (deps `{ getDb, now, secret, seed, cleanup }`; bearer secret hashed and compared with `timingSafeEqual` before any DB access; seed and cleanup independent; generic 500, `no-store`); `cleanupExpired` in `src/server/cleanup.ts`; `vercel.json` (`fra1`, `buildCommand: npm run vercel-build`, cron `0 3 * * *`); `vercel-build` = `prisma migrate deploy && npm run seed && next build`; `.github/workflows/cron-fallback.yml` (manual, `PRODUCTION_URL` variable, `CRON_SECRET` secret). Decision log rows dated 2026-12-03 from "Deployments and Neon branches" to "Migration compatibility". Notes:
   - The project's first deployment was production, built from the PR branch (Vercel: "The first deployment of a new project is always a production deployment"); it migrated and seeded Neon `production`. Later pushes to PR branches create previews.
@@ -79,10 +83,10 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Review findings: "migrations run before `next build`" became the Decision log rule "Migration compatibility"; the cleanup/sign-in race is unreachable (the visitor cookie's Max-Age is set once at creation, so a browser never sends a visitor id older than 30 days); full seed errors in build logs were accepted (build logs are visible only to team members).
   - Accepted: HEAD on `/api/cron/daily` runs GET (auth applies).
 - Open US-3b checks (post-merge, not blocking stage 1.5):
-  - [ ] First preview deployment builds against Neon `preview` (migrate, seed) and its login page lists personas.
-  - [ ] Add the GitHub repository variable `PRODUCTION_URL` (`https://theatre-support-assistant.vercel.app`), run the "Cron fallback" workflow → 200.
+  - [x] First preview deployment builds against Neon `preview` (migrate, seed) and its login page lists personas (2026-12-03).
+  - [x] Add the GitHub repository variable `PRODUCTION_URL` (`https://theatre-support-assistant.vercel.app`), run the "Cron fallback" workflow → 200 (2026-12-03; a `workflow_dispatch` workflow is listed only once its file is on `main`).
   - [ ] A scheduled cron run (03:00 UTC ±59 min) shows 200 in Vercel logs.
-  - [ ] Cold start: time the first request after the `production` compute has been idle; if it can approach the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
+  - [x] Cold start: first request after the `production` compute was idle waited 2.15 s for the server (2.26 s total), well under the seed's `maxWait` (10 s); no change (2026-12-03).
   - [ ] A misconfigured deploy (no `DATABASE_URL`) still fails in the US-1/US-2 route files before the handlers' try/catch (Next's default 500); the cron route handles it. Low; revisit with US-9.
 - For stage 5 and later:
   - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).
