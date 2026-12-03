@@ -465,11 +465,12 @@ Handoff flow:
 ## 9. UI
 
 ### 9.1 Visual concept
-A printed theatre programme and playbill: bold type and solid colour bands, with no literal decoration.
-- **Dark theme.** Palette of 3: deep burgundy, near black, as the background (the curtain), warm cream for text (the programme paper), gold as the accent (highlighted seat).
-- Type: a serif display face (Playfair Display or Cormorant) and Inter for text. Check Cyrillic glyphs, since replies may be in other languages.
-- Rules, solid bands and frames instead of shadows and gradients. Cards can be cream "programme paper" with curtain-coloured text. Lots of whitespace.
-- Event card as a playbill. Ticket card with a perforated edge (CSS). Seat map as clean SVG with a stage silhouette and the customer's seat in gold.
+An evening at the theatre: a velvet curtain, punched tickets, a gilt flourish. No literal decoration (no drawings of curtains, masks or the like).
+- **Dark theme.** Three hues: the burgundy hue (the near-black curtain as the page background, and a saturated crimson for card surfaces), warm cream for text, gold as the accent (large numerals, the script word, the flourish, the highlighted seat).
+- Card surfaces (event card, ticket card, seat map, notices) are one family: a crimson velvet pinstripe of two close crimson shades, drawn in CSS as a hard-stop pattern (no colour fades). Contrast is checked against both stripe shades.
+- Type: Prata (didone, one weight) for titles, dates and large numerals; Great Vibes (script) only for fixed short English UI words, never for titles, user text or model text; tracked uppercase Inter for labels; Inter for body text. Both display faces carry Cyrillic. No synthesised bold or italic.
+- Dividers are rows of punched holes (perforation) and thin rules; a small ornamental flourish at most once per card. No shadows, except a thin light rim on perforation holes and notches. Lots of whitespace.
+- Event card as a playbill. Ticket card with a perforated tear line and the seat stub below it. Seat map as clean SVG with a stage silhouette and the customer's seat in gold.
 - The "assistant is replying" state gets one small themed detail. No animation for its own sake.
 - Copy reads like a warm theatre box office: courteous and brief, British English (theatre, colour), a little theatre vocabulary ("curtain up at 19:30", "your seats"), no puns, no emoji. Errors are plain and never blame the visitor ("Something went wrong on our side. Please try again."). Examples: empty chat "Good evening. Ask me about the playbill, your tickets or house rules."; handoff "I've passed this to our duty manager. They'll reply here shortly."
 - Operator panel uses the same tokens and fonts, kept minimal: ticket table, filters, tool-call log, demo banner (§3.4).
@@ -837,3 +838,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Seat states | Seat map states: available, sold, yours, wheelchair (shape modifier), selected (the seat whose info is shown), focus; precedence yours > sold > available; selected and focus are overlays (§9.1, §9.2) |
 | 2026-12-03 | US-4 base styles | Extends "US-4 scope": besides the body, the base layer styles headings, buttons, links and `:focus-visible` in `@layer base`, because Tailwind's Preflight strips their defaults. No per-page classes, markup or copy changes; the only layout markup change is the `next/font` variable classes on `<html>` (§11.2 US-4) |
 | 2026-12-03 | Visual direction | The bold prototype set replaces "restrained": event card D (cream programme-paper card, curtain bands, very large time) and ticket card F (curtain band with the time across the top, seat stub below). Still three hues, no shadows, gradients or literal decoration. A subtle paper texture is compared in the prototype before it is decided (§9.1) |
+| 2026-12-03 | Visual direction 2 | Replaces "Visual direction": the prototype's direction 2. Curtain (near black) page; crimson velvet pinstripe card surfaces (CSS hard-stop pattern, contrast checked against both stripe shades); Prata + Great Vibes (fixed English UI words only) + Inter; punched-hole perforation with a light rim (the only shadow-like effect); a flourish at most once per card; ticket 1 (stub below, gold time); no index numbers ("01/"); no paper texture and no cream cards. "Palette" still holds: crimson is a shade of the burgundy hue (§9.1) |
