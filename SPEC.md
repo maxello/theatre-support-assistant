@@ -274,11 +274,11 @@ Cards and citations are produced by the server from tool and database data, neve
 
 ### 5.7 Scheduled job
 - Vercel Cron, once a day at `0 3 * * *` UTC (declared in `vercel.json`), calls `GET /api/cron/daily` on the production deployment. It runs the reseed (§3.5) and the cleanup of expired session data: expired `sessions` and stale `demo_visitors` (§3.4). Conversation data (US-10) and stale seed support tickets (stage 5) join the cleanup later.
-- Auth: Vercel sends `Authorization: Bearer <CRON_SECRET>`. The endpoint compares it in constant time and returns 401 on any mismatch; with `CRON_SECRET` unset it refuses every request. Only GET is served.
+- Auth: Vercel sends `Authorization: Bearer <CRON_SECRET>`. The endpoint compares it in constant time and returns 401 on any mismatch; with `CRON_SECRET` unset it refuses every request. The route exports only GET; Next.js answers HEAD by running GET (auth still applies), and other methods get 405.
 - The reseed and the cleanup run independently: a failure in one does not skip the other. Any failure returns 500 with a generic body and a server log without connection details; success returns counts only. Responses send `Cache-Control: no-store`.
 - A GitHub Actions `workflow_dispatch` job calling the same endpoint on production is the manual fallback (repository secret `CRON_SECRET`, the production URL as a repository variable).
 - Vercel Hobby limits (checked 2026-12-03): cron at most once a day, invoked within the scheduled hour (±59 min), production deployments only, no retries, redirects not followed, a run may occasionally be delivered twice (the seed's advisory lock and idempotency cover it); function duration up to 300 s.
-- Freshness on deploy: every Vercel build (production and preview) runs `prisma migrate deploy`, then the seed with the real time, then `next build` (§5.9), so a new deployment never starts with stale or missing data. Preview deployments get no cron; their data is as fresh as their last build.
+- Freshness on deploy: every Vercel build (production and preview) runs `prisma migrate deploy`, then the seed with the real time, then `next build` (the `vercel-build` script, set as `buildCommand` in `vercel.json`; §5.9), so a new deployment never starts with stale or missing data. Preview deployments get no cron; their data is as fresh as their last build.
 
 ### 5.8 Proposed repository layout
 ```
@@ -820,3 +820,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Daily cron endpoint | `GET /api/cron/daily` at `0 3 * * *` UTC; `Authorization: Bearer <CRON_SECRET>` compared in constant time, refused when the secret is unset; reseed and cleanup run independently; 500 with a generic body on any failure, counts only on success (§5.7) |
 | 2026-12-03 | Visitor cleanup | The cron deletes expired `sessions` (`expires_at <= now`) and `demo_visitors` whose `last_active_at` is more than 30 days before `now` and who have no unexpired session (the cookie's Max-Age; keeps per-visitor daily limits meaningful) (§3.4, §8.3) |
 | 2026-12-03 | Cron fallback | The GitHub Actions `workflow_dispatch` fallback is part of US-3b and targets production only (§5.7) |
+| 2026-12-03 | Vercel build command | `vercel.json` sets `buildCommand: "npm run vercel-build"`: Vercel's docs do not say that a `vercel-build` script replaces `build` for a Next.js project. A GET-only route also answers HEAD (Next.js runs GET for it; checked in `next@16.4.6` source), accepted for the cron route (§5.7) |
