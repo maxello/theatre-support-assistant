@@ -95,6 +95,21 @@ export async function readSession(
   };
 }
 
+// The session of `role` behind this request's cookie for that role, with the
+// client and clock injected (route handlers that take SessionDeps).
+export async function getRequestSession(
+  request: NextRequest,
+  role: SessionRole,
+  { db, now }: SessionDeps,
+): Promise<CurrentSession | null> {
+  return readSession(
+    db,
+    role,
+    request.cookies.get(SESSION_COOKIE[role])?.value,
+    now,
+  );
+}
+
 // Creates a session for the seeded user with this persona key and sets its
 // cookie (and the visitor cookie for a new visitor) on `response`.
 export async function signIn(
