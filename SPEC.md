@@ -450,6 +450,7 @@ Handoff flow:
 - API keys stay server-side; the browser never calls the model.
 - Application logs (errors, metrics, limit hits) never contain message text. Conversation content exists only in the database, with automatic expiry.
 - Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin, built from the request scheme and the `Host` header the browser sent (not `request.nextUrl.origin`, which carries the server's own hostname under `next start`), with no env variable; a missing or foreign `Origin` gets 403.
+- Customer APIs that return per-user data send `Cache-Control: private, no-store`, errors included.
 - The cron endpoint requires `CRON_SECRET`.
 
 ---
@@ -803,6 +804,8 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | US-2 scope | US-2 covers event tickets only. Conversation isolation (another persona's or visitor's conversation id gets 404) is an acceptance criterion of US-5, and of US-16 for the polling route (§8.1, §11.2) |
 | 2026-12-03 | Own ticket by id | Added `GET /api/me/tickets/:id`: the session user's ticket, or 404 for a ticket of another user and for a missing or malformed id alike, so "not found, never forbidden" is testable through the direct API (§5.6, §8.1) |
 | 2026-12-03 | My tickets content | `GET /api/me/tickets` returns all of the session user's tickets, `valid` and `returned`, each with its status, event, hall and seat, ordered by start time. `get_my_tickets` (US-7) reuses the same query (§5.6, §6.1) |
+| 2026-12-03 | Session in route handlers | The session module also exports `getRequestSession(request, role, { db, now })`, which reads the role's cookie from the request and calls `readSession`; route handlers use it so DB tests can inject the clock. `getSession(role)` stays for pages. Cookies are still read only in that module (§3.4) |
+| 2026-12-03 | No caching of per-user responses | Customer APIs that return per-user data send `Cache-Control: private, no-store` on every response, errors included (§8.4) |
 | 2026-12-03 | E2E clock | E2E seeds `theatre_test` with the real time captured once per run and passes it to the specs, which read expectations from the seed plan; the server has no clock override. DB tests keep a fixed `now` (§5.9) |
 | 2026-12-03 | Returned tickets in descriptions | Persona descriptions also list returned upcoming tickets, so persona B differs from C before stage 5 (§3.3) |
 | 2026-12-03 | Origin source | The same-origin check compares `Origin` with the request scheme plus the `Host` header (falling back to the URL host only when there is no `Host` header), with no env variable; `request.nextUrl.origin` is not used because under `next start` it carries the server's own hostname; to be rechecked on Vercel in US-3b (§8.4) |
