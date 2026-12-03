@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** US-1 Persona login (after the US-3a part 2 PR is merged)
+**Next task:** US-2 Data isolation (after the US-1 PR is merged)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -11,7 +11,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | Story | Title | Stage | Status | Done on |
 |---|---|---|---|---|
 | US-3a | Always-fresh demo data: schema and seed (part 1: schema, DB client, test guard; part 2: seed) | 1 | done | 2026-12-03 |
-| US-1 | Persona login | 1 | todo | |
+| US-1 | Persona login | 1 | done | 2026-12-03 |
 | US-2 | Data isolation | 1 | todo | |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | todo | |
 | US-4 | Programme-style design system | 1.5 | todo | |
@@ -61,12 +61,19 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Review findings fixed: the tamper test also covers user and ticket restore; the script comment states it prints the full error on failure.
     - Not fixed (low): a seat dropped from the plan that still has a ticket on a non-seeded event makes the final seat delete fail and the whole reseed roll back. Only reachable with hand-made inconsistent data.
 - For US-1: the seed's filler user is a `customer` with `persona_key = filler`, and the operator has `persona_key = operator`. Persona cards and `POST /api/demo-login` accept only the keys `a`/`b`/`c` for customers (Decision log "Seed user keys").
+- US-1 (done 2026-12-03, branch `feat/us-1-persona-login`): tables `demo_visitors` and `sessions` (migration `add_sessions`); `src/server/session.ts` is the only reader of session and visitor cookies (`readSession`, `signIn`, `signOut`, `getSession(role)`); `POST /api/demo-login` and `POST /api/logout` through `src/server/auth-handlers.ts` (Origin 403, then Zod 400); login screen with cards from `loadPersonaCards`; placeholder `/chat` and `/operator`. E2E is wired to `theatre_test` (`e2e/global-setup.ts`: migrate, then seed with the real time passed to specs as `E2E_SEED_NOW`). Review notes:
+  - Accepted: two simultaneous logins of one visitor and role can leave an extra, unreachable session row (Decision log "One session per visitor and role").
+  - False positive: the e2e seed child loads the dev env file after the guard, but `process.loadEnvFile` keeps variables that are already set (re-checked on Node v26.13.0).
+- For US-2: customer APIs get the session only through `getSession("customer")` (`readSession` with an injected clock in tests); no session or a wrong-role session gives 401. `GET /api/me/tickets` is the first protected route.
 - For US-3b:
   - Measure how long the `production` compute takes to wake; if a cold start can exceed the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
   - `/api/cron/daily` must return an error status and log when `applySeed` fails (rollback leaves past events in place), without message text or connection details.
+  - Recheck the same-origin check on Vercel: the request-derived origin must match the browser's `https://` `Origin`, or legitimate `demo-login` and `logout` calls get 403 (Decision log "Origin source").
+  - Cleanup must delete expired `sessions` and old `demo_visitors` rows: `signIn` reuses any visitor row that still exists, whatever its age.
   - Check the Vercel Hobby function duration against the seed transaction (`timeout` 30 s; about 2 s per run on the test branch).
 - For stage 5 and later:
   - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).
+  - `demo_visitor_id` is a bearer credential: whoever holds it acts as that visitor. Never return it from an API or render it on a page (operator panel, US-17).
   - The seed deletes every ticket on a seeded-hall event that is not in its plan, whoever owns it. Any feature that writes `event_tickets` must account for that.
 - Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.

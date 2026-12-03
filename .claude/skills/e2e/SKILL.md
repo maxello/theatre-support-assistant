@@ -29,7 +29,7 @@ Reference specs: none yet. When a spec becomes a good example of a convention be
 
 ## Personas, visitors and data
 
-- The `test` branch is seeded from a fixed `now`. Read dates, event titles and seat labels from the seed's data or helpers, never as calendar dates written into the spec (CLAUDE.md: no fixed calendar dates).
+- The global setup seeds the `test` branch with the real time captured once per run (the server runs on the real clock and has no clock override) and passes that instant to the specs. Read dates, event titles and seat labels from the seed's data or helpers, never as calendar dates written into the spec (CLAUDE.md: no fixed calendar dates).
 - Sign in the way a visitor does: the persona card or "Sign in as operator" on the login screen, which calls the real `POST /api/demo-login`. No cookie injection and no direct session inserts.
 - Each Playwright browser context is a new **visitor** (`demo_visitor_id`). Conversations and non-seed support tickets belong to (persona, visitor), so a fresh context gives a test clean data. Tests must not depend on order or on each other.
 - One visitor with a customer and the operator signed in at once (SPEC §3.4) = two pages in the **same** context. Two visitors = `browser.newContext()` for the second, closed in `afterEach`/`finally`.
