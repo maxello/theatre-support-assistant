@@ -43,6 +43,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Vercel project `theatre-support-assistant` (2026-12-03): Function Region `fra1` and Node.js 26.x set in the dashboard; no integrations; not deployed yet.
 - [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
 - [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
+- [ ] When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
 - [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
