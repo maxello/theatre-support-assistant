@@ -449,7 +449,7 @@ Handoff flow:
 - All user text is escaped in both the chat and the operator panel. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML and is sanitized. A Content-Security-Policy is set.
 - API keys stay server-side; the browser never calls the model.
 - Application logs (errors, metrics, limit hits) never contain message text. Conversation content exists only in the database, with automatic expiry.
-- Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin, derived from the request (the host the browser used), with no env variable; a missing or foreign `Origin` gets 403.
+- Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin, built from the request scheme and the `Host` header the browser sent (not `request.nextUrl.origin`, which carries the server's own hostname under `next start`), with no env variable; a missing or foreign `Origin` gets 403.
 - The cron endpoint requires `CRON_SECRET`.
 
 ---
@@ -799,5 +799,5 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Persona descriptions and suggestions | Descriptions are computed in code from event tickets; the login page reads them through a server module, so `GET /api/personas` and `GET /api/me` wait until a client needs them (`/api/me` in US-5). Suggested questions are a fixed list of 3-4 relative-wording strings, one a complaint that leads to a handoff (§3.2, §3.3, §5.6) |
 | 2026-12-03 | E2E clock | E2E seeds `theatre_test` with the real time captured once per run and passes it to the specs, which read expectations from the seed plan; the server has no clock override. DB tests keep a fixed `now` (§5.9) |
 | 2026-12-03 | Returned tickets in descriptions | Persona descriptions also list returned upcoming tickets, so persona B differs from C before stage 5 (§3.3) |
-| 2026-12-03 | Origin source | The same-origin check derives the app's origin from the request, with no env variable; to be rechecked on Vercel in US-3b (§8.4) |
+| 2026-12-03 | Origin source | The same-origin check compares `Origin` with the request scheme plus the `Host` header (falling back to the URL host only when there is no `Host` header), with no env variable; `request.nextUrl.origin` is not used because under `next start` it carries the server's own hostname; to be rechecked on Vercel in US-3b (§8.4) |
 | 2026-12-03 | One session per visitor and role | Signing in deletes the visitor's other sessions of that role in the same transaction; no unique index on (visitor, role) (§4) |
