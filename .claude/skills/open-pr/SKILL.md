@@ -3,7 +3,7 @@ name: open-pr
 description: "Open or update a pull request for the current branch: run the project's checks, commit, push the branch and create the PR with gh. Project-specific checks come from the project's CLAUDE.md. Never pushes to the default branch or merges."
 argument-hint: "[issue number] [plan file path]"
 disable-model-invocation: true
-allowed-tools: Bash(git branch *) Bash(git status *) Bash(git log *) Bash(git diff *) Bash(git add *) Bash(git commit *) Bash(git push -u origin *) Bash(gh repo view *) Bash(gh issue view *) Bash(gh pr view *) Bash(gh pr create *) Bash(gh pr comment *) Bash(npm run *) Bash(npm test*) Bash(cd * && npm run *) Bash(cd * && npm test*) Read(~/.claude/plans/**) Read(plans/**)
+allowed-tools: Bash(git branch *) Bash(git status *) Bash(git fetch origin *) Bash(git log *) Bash(git diff *) Bash(git add *) Bash(git commit *) Bash(git push -u origin *) Bash(gh repo view *) Bash(gh issue view *) Bash(gh pr view *) Bash(gh pr create *) Bash(gh pr comment *) Bash(npm run *) Bash(npm test*) Bash(cd * && npm run *) Bash(cd * && npm test*) Read(~/.claude/plans/**) Read(plans/**)
 ---
 
 # Open a pull request for the current branch
@@ -17,7 +17,7 @@ Arguments: $ARGUMENTS (may be empty). A bare number is an issue number; anything
 - Uncommitted: !`git status --short`
 - Existing PR: !`gh pr view --json url,state || true`
 
-Below, `<base>` is the default branch above. Get the commits and changed files with `git log --oneline <base>..HEAD` and `git diff --stat <base>...HEAD`.
+Below, `<base>` is the default branch above. First run `git fetch origin <base>`. Then get the commits and changed files with `git log --oneline origin/<base>..HEAD` and `git diff --stat origin/<base>...HEAD`. Always compare with `origin/<base>`, never the local `<base>`: it can lag behind merged PRs and pull their changes into the diff.
 
 Run the whole flow in one turn. Stop only on a failure or a question below; don't stop between steps for approval. Run every command with the Bash tool, never PowerShell: `allowed-tools` lists Bash commands only.
 
@@ -30,7 +30,7 @@ Read the project's `CLAUDE.md`, including its `## PR checks` section if there is
 Stop and tell me if:
 - the branch is `<base>` or empty (detached HEAD): ask me to create a branch (use the project's branch naming if it has one);
 - a blocking marker named in `## PR checks` exists;
-- there is nothing to ship (no uncommitted changes and no commits ahead of `<base>`).
+- there is nothing to ship (no uncommitted changes and no commits ahead of `origin/<base>`).
 
 ## 2. Issue
 

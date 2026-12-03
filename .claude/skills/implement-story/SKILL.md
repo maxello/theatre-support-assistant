@@ -29,7 +29,7 @@ Plans and review reports live in `plans/` at the repo root (git-ignored). Create
 
 ## 1. Understand
 
-- If the current branch is `main`, create `feat/us-<n>-<slug>` for the story.
+- If the current branch is `main`, run `git fetch origin main` and create `feat/us-<n>-<slug>` for the story from `origin/main`: the local `main` can lag behind merged PRs.
 - Read the SPEC sections the task names, the story in §11.2 and its stage in §11.1, open questions (§13) and the Decision log (Appendix A). Read the existing code the story touches.
 - List every ambiguity or conflict with SPEC.md, the task or existing code as questions. Don't decide them, and don't edit SPEC.md: the tech lead records decisions.
 - **STOP.**
@@ -67,8 +67,8 @@ Plans and review reports live in `plans/` at the repo root (git-ignored). Create
 
 ## 6. Review
 
-- Write the diff outside the repo: `git diff main...HEAD --output="$env:TEMP\review-<branch>.diff"`.
-- Run `code-reviewer` and `security-reviewer` in parallel: one message, two Agent calls. Give each only the diff path, the base (`main...HEAD`) and the story id. Don't explain the change.
+- Run `git fetch origin main`, then write the diff outside the repo: `git diff origin/main...HEAD --output="$env:TEMP\review-<branch>.diff"`. Compare with `origin/main`, never the local `main`, which can lag behind merged PRs and pull their changes into the diff.
+- Run `code-reviewer` and `security-reviewer` in parallel: one message, two Agent calls. Give each only the diff path, the base (`origin/main...HEAD`) and the story id. Don't explain the change.
 - Save both reports verbatim to the report files and show them to me verbatim.
 - Don't fix anything yet. You may add your own assessment of a finding, labelled as yours, with its basis: measured, docs-verified or reasoning.
 - **STOP.** The tech lead and I decide which findings to fix.

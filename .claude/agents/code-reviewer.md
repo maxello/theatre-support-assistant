@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Read-only correctness review of a change against SPEC.md and CLAUDE.md (story acceptance criteria, agent-core boundaries, tool and data invariants, edge cases, test coverage). Pass the path of a diff written outside the repo with `git diff main...HEAD --output="$env:TEMP\review-<branch>.diff"` for committed work or `git diff main --output="$env:TEMP\review-<branch>.diff"` for uncommitted work (working tree), say which one you used as the base, and name the story (US-N); or pass a list of files to review as a whole. Never edits files.
+description: Read-only correctness review of a change against SPEC.md and CLAUDE.md (story acceptance criteria, agent-core boundaries, tool and data invariants, edge cases, test coverage). Pass the path of a diff written outside the repo, after `git fetch origin main`, with `git diff origin/main...HEAD --output="$env:TEMP\review-<branch>.diff"` for committed work or `git diff origin/main --output="$env:TEMP\review-<branch>.diff"` for uncommitted work (working tree); never diff against the local `main`, which can lag behind merged PRs. Say which one you used as the base, and name the story (US-N); or pass a list of files to review as a whole. Never edits files.
 tools: Read, Grep, Glob
 ---
 
