@@ -19,6 +19,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
   - `next` and `eslint-config-next` exactly `16.4.6`: the 16.5.0 SWC binary is blocked by Windows Smart App Control on the dev machine.
   - `prisma` and `@prisma/client` exactly `7.10.1`: npm's `latest` tag for `prisma` is an 8.0 release candidate.
   - `typescript` `^5`: typescript-eslint (via `eslint-config-next`) does not support 6+.
+  - `tailwindcss` and `@tailwindcss/postcss` exactly `4.3.5`: Tailwind's engine (`@tailwindcss/oxide`) is a native binary; check that a new version loads under Windows Smart App Control before upgrading.
 - Everything in the repo is in English: code, comments, docs, UI copy, commit messages.
 
 ## Hard rules

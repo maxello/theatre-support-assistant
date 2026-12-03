@@ -2,8 +2,8 @@
 
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
-**Current stage:** 1.5. Design prototype (stage 1 done 2026-12-03, pending the US-3b post-merge checks below)
-**Next task:** US-4 Programme-style design system (needs SPEC §13 #1 theatre name, #2 theme, #14 styling approach)
+**Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
+**Next task:** `frontend-design` skill (applies `DESIGN.md`), a separate chore task on `chore/frontend-design-skill` (agreed 2026-12-03); then US-5
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -14,7 +14,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-1 | Persona login | 1 | done | 2026-12-03 |
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
-| US-4 | Programme-style design system | 1.5 | todo | |
+| US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
 | US-5 | Streaming chat with an agent core | 2 | todo | |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
@@ -43,6 +43,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Vercel project `theatre-support-assistant` (2026-12-03): Function Region `fra1` and Node.js 26.x set in the dashboard; no integrations; not deployed yet.
 - [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
 - [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
+- [ ] When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
 - [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
@@ -72,6 +73,10 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - For US-7:
   - `get_my_tickets` reuses `listMyTickets`/`MyTicket` from `src/server/my-tickets.ts`. Keep that module free of `next/*`: the `src/agent/` lint rule sees only direct imports, not imports reached through it.
   - `startsAt` is a UTC ISO string; London local formatting belongs to the tool output or the UI.
+- Daily reseed moves persona A's tickets (accepted limitation, 2026-12-03): the "nearest event at least 24 h after `now`" rule moves Emma's two tickets to the next show at almost every nightly reseed, and a moved ticket is a new row with a new id (tickets are identified by event, seat, user and status). The cron runs at 03:00-04:00 UTC, evening in the Americas, so a visitor can see the dates change between two questions. Not fixed in code (no global quiet hour; "sticky" tickets would show past shows as upcoming). Requirements for later stories:
+  - US-5/US-7: the agent calls `get_my_tickets` for every question about tickets and never answers from earlier tool results in the conversation.
+  - US-7/US-8: a ticket card or seat map whose ticket no longer exists shows a normal "ticket not found" state, not an error.
+  - US-20: the README says demo data refreshes nightly at 03:00 UTC.
 - For US-17: the reverse direction (a customer session gets 401 from operator APIs) is so far tested only at the session level (`readSession`, `getRequestSession`); add route-level tests with the first operator API.
 - US-3b (done 2026-12-03, branch `feat/us-3b-cron-deploy`, PR #16): `GET /api/cron/daily` through `src/server/cron-handlers.ts` (deps `{ getDb, now, secret, seed, cleanup }`; bearer secret hashed and compared with `timingSafeEqual` before any DB access; seed and cleanup independent; generic 500, `no-store`); `cleanupExpired` in `src/server/cleanup.ts`; `vercel.json` (`fra1`, `buildCommand: npm run vercel-build`, cron `0 3 * * *`); `vercel-build` = `prisma migrate deploy && npm run seed && next build`; `.github/workflows/cron-fallback.yml` (manual, `PRODUCTION_URL` variable, `CRON_SECRET` secret). Decision log rows dated 2026-12-03 from "Deployments and Neon branches" to "Migration compatibility". Notes:
   - The project's first deployment was production, built from the PR branch (Vercel: "The first deployment of a new project is always a production deployment"); it migrated and seeded Neon `production`. Later pushes to PR branches create previews.
@@ -79,15 +84,21 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Review findings: "migrations run before `next build`" became the Decision log rule "Migration compatibility"; the cleanup/sign-in race is unreachable (the visitor cookie's Max-Age is set once at creation, so a browser never sends a visitor id older than 30 days); full seed errors in build logs were accepted (build logs are visible only to team members).
   - Accepted: HEAD on `/api/cron/daily` runs GET (auth applies).
 - Open US-3b checks (post-merge, not blocking stage 1.5):
-  - [ ] First preview deployment builds against Neon `preview` (migrate, seed) and its login page lists personas.
-  - [ ] Add the GitHub repository variable `PRODUCTION_URL` (`https://theatre-support-assistant.vercel.app`), run the "Cron fallback" workflow → 200.
+  - [x] First preview deployment builds against Neon `preview` (migrate, seed) and its login page lists personas (2026-12-03).
+  - [x] Add the GitHub repository variable `PRODUCTION_URL` (`https://theatre-support-assistant.vercel.app`), run the "Cron fallback" workflow → 200 (2026-12-03; a `workflow_dispatch` workflow is listed only once its file is on `main`).
   - [ ] A scheduled cron run (03:00 UTC ±59 min) shows 200 in Vercel logs.
-  - [ ] Cold start: time the first request after the `production` compute has been idle; if it can approach the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
+  - [x] Cold start: first request after the `production` compute was idle waited 2.15 s for the server (2.26 s total), well under the seed's `maxWait` (10 s); no change (2026-12-03).
   - [ ] A misconfigured deploy (no `DATABASE_URL`) still fails in the US-1/US-2 route files before the handlers' try/catch (Next's default 500); the cron route handles it. Low; revisit with US-9.
 - For stage 5 and later:
   - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).
   - `demo_visitor_id` is a bearer credential: whoever holds it acts as that visitor. Never return it from an API or render it on a page (operator panel, US-17).
   - The seed deletes every ticket on a seeded-hall event that is not in its plan, whoever owns it. Any feature that writes `event_tickets` must account for that.
-- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
+- US-4 (done 2026-12-03, branch `feat/us-4-design-system`): Tailwind CSS 4.3.5 (pinned, `@tailwindcss/postcss`); tokens and type scale in `src/app/globals.css` `@theme` (curtain, crimson, crimson-deep, crimson-light, paper, paper-muted, gold, seat-sold); Prata, Great Vibes and Inter through `next/font` (latin + cyrillic) in the root layout; base layer for the page, headings, links, buttons (including disabled), focus ring, reduced motion; contrast unit test `src/ui/design-tokens.test.ts` (17 pairs, both pinstripe shades); `DESIGN.md`. Decision log rows 2026-12-03 from "US-4 scope" to "Visual direction 2". Notes:
+  - Final prototype (private artifact): direction 2, https://claude.ai/artifact/EcQJ6Gk4B1wMYGB4U5Ufvy. Direction 1 (cream programme-paper cards) was explored and rejected: https://claude.ai/artifact/RgGaJVBEUbK3XvrdAn5aR3.
+  - The pinstripe surface, perforation and flourish are not in `globals.css` yet (no consumer). The first story with a card (US-6/7/8) adds them from the `DESIGN.md` recipes.
+  - Tailwind emits only theme variables that something uses: `--color-crimson-light` is absent from the built CSS until the perforation lands.
+  - Prata has lining but no tabular figures: tabular numbers (prices, rows, seats in lists) use Inter (`DESIGN.md` §3).
+  - Great Vibes only for fixed short English UI words, never titles, user or model text (§9.1).
+  - Rejected during the prototype: paper texture and wear marks (generated noise looks artificial; only a real scan would work), a wine "your seat" (red reads as "taken"), gold bands on cream.- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.

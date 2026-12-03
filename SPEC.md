@@ -7,7 +7,7 @@
 
 ## 1. Goals
 
-**Product.** A chat support assistant for a fictional chamber theatre, plus an operator panel. The assistant:
+**Product.** A chat support assistant for a fictional chamber theatre in London, **The Candlewick Theatre**, plus an operator panel. The assistant:
 - answers questions about rules and services from a knowledge base (RAG), with a verbatim source quote inserted by the server;
 - gets live data (playbill, the user's tickets, seats) only through tools, never from memory or RAG;
 - creates support tickets for staff (`create_support_ticket`);
@@ -213,6 +213,7 @@ Neon Postgres   Claude API          Embeddings provider (cloud; stage 4b)
 - Scripts (seed, reindex, evals) in TypeScript, run locally or from GitHub Actions. No Python.
 - DB access: Prisma (schema, migrations, client).
 - Tests: Vitest (unit and DB tests), Playwright (e2e). See §5.9.
+- Styling: Tailwind CSS v4; design tokens declared in its CSS `@theme`, so they are CSS variables. No component library; native elements (e.g. `<dialog>`) where a primitive is needed (§9.1).
 
 ### 5.2 Agent core vs. HTTP layer (accepted)
 - `src/agent/` is a plain TypeScript module. An ESLint `no-restricted-imports` rule forbids `next/*` and `src/server/limits/*` there. It is a folder in the same project, not a separate package or monorepo.
@@ -464,15 +465,17 @@ Handoff flow:
 ## 9. UI
 
 ### 9.1 Visual concept
-A printed theatre programme and playbill. Restrained, with no literal decoration.
-- Palette of 3: deep burgundy, warm cream, gold accent (highlighted seat).
-- Type: a serif display face (Playfair Display or Cormorant) and Inter for text. Check Cyrillic glyphs, since replies may be in other languages.
-- Thin rules and frames instead of shadows and gradients. Lots of whitespace.
-- Event card as a playbill. Ticket card with a perforated edge (CSS). Seat map as clean SVG with a stage silhouette and the customer's seat in gold.
+An evening at the theatre: a velvet curtain, punched tickets, a gilt flourish. No literal decoration (no drawings of curtains, masks or the like).
+- **Dark theme.** Three hues: the burgundy hue (the near-black curtain as the page background, and a saturated crimson for card surfaces), warm cream for text, gold as the accent (large numerals, the script word, the flourish, the highlighted seat).
+- Card surfaces (event card, ticket card, seat map, notices) are one family: a crimson velvet pinstripe of two close crimson shades, drawn in CSS as a hard-stop pattern (no colour fades). Contrast is checked against both stripe shades.
+- Type: Prata (didone, one weight) for titles, dates and large numerals; Great Vibes (script) only for fixed short English UI words, never for titles, user text or model text; tracked uppercase Inter for labels; Inter for body text. Both display faces carry Cyrillic. No synthesised bold or italic.
+- Dividers are rows of punched holes (perforation) and thin rules; a small ornamental flourish at most once per card. No shadows, except a thin light rim on perforation holes and notches. Lots of whitespace.
+- Event card as a playbill. Ticket card with a perforated tear line and the seat stub below it. Seat map as clean SVG with a stage silhouette and the customer's seat in gold.
 - The "assistant is replying" state gets one small themed detail. No animation for its own sake.
-- Copy reads like a theatre box office.
+- Copy reads like a warm theatre box office: courteous and brief, British English (theatre, colour), a little theatre vocabulary ("curtain up at 19:30", "your seats"), no puns, no emoji. Errors are plain and never blame the visitor ("Something went wrong on our side. Please try again."). Examples: empty chat "Good evening. Ask me about the playbill, your tickets or house rules."; handoff "I've passed this to our duty manager. They'll reply here shortly."
 - Operator panel uses the same tokens and fonts, kept minimal: ticket table, filters, tool-call log, demo banner (§3.4).
-- Design tokens are CSS variables (`--curtain`, `--paper`, `--gold`, …). **One theme in v1.** Light or dark is chosen at the prototype stage.
+- Design tokens are CSS variables in Tailwind's `--color-*` namespace (`--color-curtain`, `--color-paper`, `--color-gold`, …), declared in its `@theme` (§5.1), as `#rrggbb` hex with no alpha. Every token is derived from the three hues; there is no separate error colour (errors and notices are marked by a rule or frame and their wording). No state relies on colour alone. **One theme in v1: dark.**
+- Seat map states: available, sold, yours (gold), wheelchair (a shape modifier on any state), selected (the seat whose info is shown), focus. Precedence: yours > sold > available; selected and focus are overlays on any state and stay distinguishable from each other.
 - Responsive (recruiters will likely open it on a phone). Contrast is checked, especially gold on burgundy. Accessible: keyboard navigation and labelled SVG seats.
 - Avoid: curtain or mask drawings, 3D, excessive animation.
 
@@ -590,6 +593,8 @@ As a visitor, I want a consistent, theatre-programme look across the app, so tha
 - Artifact prototype of the event card, ticket card and seat map.
 - `DESIGN.md` with tokens (CSS variables), type scale, component rules; the single theme chosen; Cyrillic checked in the chosen fonts; gold-on-burgundy contrast checked.
 - Styling approach decided (§13 #14).
+- Base layer in the app: Tailwind v4 installed, tokens in `@theme`, fonts and base body styles in the root layout. No component restyling (Decision log "US-4 scope").
+- Contrast is checked by a unit test over the token values (Decision log "Contrast check").
 - Refs: §9.
 
 #### Stage 2: Chat with tools
@@ -732,8 +737,8 @@ As a recruiter, I want a README that shows what was built and how well it works,
 
 | # | Question | Notes |
 |---|---|---|
-| 1 | Theatre name and copy tone | Needed by stage 1.5 |
-| 2 | Single theme: light or dark | Decided at the prototype (stage 1.5) |
+| 1 | ~~Theatre name and copy tone~~ | Resolved: The Candlewick Theatre; warm box-office tone (§1, §9.1, Decision log) |
+| 2 | ~~Single theme: light or dark~~ | Resolved: dark (§9.1, Decision log) |
 | 3 | ~~Persona display names; persona D~~ | Resolved: three personas, no D (§3.3, Decision log) |
 | 4 | Cloud embedding provider and model (e.g. Voyage AI, OpenAI) | Stage 4b; compare on evals |
 | 5 | Local embedding model for the eval comparison | Stage 6 |
@@ -745,7 +750,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 11 | ~~DB access layer~~ | Resolved: Prisma (Decision log) |
 | 12 | Multilinguality as a product | Only after the MVP |
 | 13 | "Both sides" demo page (customer chat and operator panel side by side) | Idea only, after the MVP; would help the README GIF |
-| 14 | Styling approach: Tailwind vs CSS Modules (tokens stay CSS variables either way); component libraries or not | Stage 1.5, with `DESIGN.md` |
+| 14 | ~~Styling approach; component libraries~~ | Resolved: Tailwind CSS v4, no component library (§5.1, Decision log) |
 | 15 | ~~Server Actions vs route handlers~~ | Resolved: route handlers only (Decision log) |
 
 ---
@@ -823,3 +828,14 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Cron fallback | The GitHub Actions `workflow_dispatch` fallback is part of US-3b and targets production only (§5.7) |
 | 2026-12-03 | Vercel build command | `vercel.json` sets `buildCommand: "npm run vercel-build"`: Vercel's docs do not say that a `vercel-build` script replaces `build` for a Next.js project. A GET-only route also answers HEAD (Next.js runs GET for it; checked in `next@16.4.6` source), accepted for the cron route (§5.7) |
 | 2026-12-03 | Migration compatibility | Every migration must work with the previous deployment, because `vercel-build` migrates before `next build` and a failed build leaves the database migrated: additive changes first; drops, renames and new NOT NULL columns without a default in a later PR (expand/contract) (§5.9) |
+| 2026-12-03 | Theatre name and copy tone | The fictional theatre is The Candlewick Theatre, London (a web search found no real theatre of that name; Candlewick is a historic City of London ward). Copy tone: warm box office, British English, no puns or emoji (§1, §9.1, §13 #1) |
+| 2026-12-03 | Theme | One dark theme: burgundy-black background, cream text, gold accent; contrast checked in the US-4 prototype (§9.1, §13 #2) |
+| 2026-12-03 | Styling | Tailwind CSS v4 with tokens in `@theme` (CSS variables); no component library, native elements such as `<dialog>`. Installing the packages and checking compatibility with Next 16.4.6 is part of US-4 and needs the usual package approval (§5.1, §13 #14) |
+| 2026-12-03 | US-4 scope | US-4 delivers the artifact prototype, `DESIGN.md` and a base layer in the app: Tailwind v4, tokens in `globals.css` `@theme`, fonts through `next/font` (self-hosted, no runtime requests to Google), base body styles in the root layout. Existing screens only inherit the base; the login screen is not restyled; the real cards and seat map come with US-6/7/8 (§9.3, §11.2) |
+| 2026-12-03 | Contrast check | WCAG contrast of token pairs is asserted by a unit test that reads the token values from `globals.css` (4.5:1 for text, 3:1 for non-text such as the gold seat), with no new package (§9.1) |
+| 2026-12-03 | Token names | Tokens use Tailwind's `--color-*` namespace (`--color-curtain`, not `--curtain`) and are `#rrggbb` hex with no alpha, so the contrast test can read them (§9.1) |
+| 2026-12-03 | Palette | "Palette of 3" means three hues: every token (muted text, rules, raised surface, seat states, focus ring) is derived from burgundy/near black, cream and gold. No red or other error hue; errors and notices are marked by a rule or frame and wording. No state relies on colour alone (§9.1) |
+| 2026-12-03 | Seat states | Seat map states: available, sold, yours, wheelchair (shape modifier), selected (the seat whose info is shown), focus; precedence yours > sold > available; selected and focus are overlays (§9.1, §9.2) |
+| 2026-12-03 | US-4 base styles | Extends "US-4 scope": besides the body, the base layer styles headings, buttons, links and `:focus-visible` in `@layer base`, because Tailwind's Preflight strips their defaults. No per-page classes, markup or copy changes; the only layout markup change is the `next/font` variable classes on `<html>` (§11.2 US-4) |
+| 2026-12-03 | Visual direction | The bold prototype set replaces "restrained": event card D (cream programme-paper card, curtain bands, very large time) and ticket card F (curtain band with the time across the top, seat stub below). Still three hues, no shadows, gradients or literal decoration. A subtle paper texture is compared in the prototype before it is decided (§9.1) |
+| 2026-12-03 | Visual direction 2 | Replaces "Visual direction": the prototype's direction 2. Curtain (near black) page; crimson velvet pinstripe card surfaces (CSS hard-stop pattern, contrast checked against both stripe shades); Prata + Great Vibes (fixed English UI words only) + Inter; punched-hole perforation with a light rim (the only shadow-like effect); a flourish at most once per card; ticket 1 (stub below, gold time); no index numbers ("01/"); no paper texture and no cream cards. "Palette" still holds: crimson is a shade of the burgundy hue (§9.1) |

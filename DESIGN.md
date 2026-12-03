@@ -1,0 +1,283 @@
+# DESIGN.md: The Candlewick Theatre
+
+The visual system for the support assistant (SPEC §9.1, Decision log "Visual direction 2"). One dark theme. The look is an evening at the theatre: a velvet house curtain, punched tickets, a gilt flourish.
+
+Everything here is implemented with Tailwind CSS v4 tokens in [`src/app/globals.css`](src/app/globals.css) and plain CSS. No component library, no image files for decoration, no animation library.
+
+## 1. Principles
+
+- **One surface family.** Cards (event, ticket) and the seat map sit on the crimson pinstripe. The page around them is the near-black curtain.
+- **Gold is the accent.** It marks the large time numerals, the script word, the flourish, the customer's seat and the selected-seat ring. Nothing else is gold.
+- **No shadows.** The only highlight in the design is the thin light rim on punched holes and notches.
+- **No colour fades.** Gradients are used only as hard-stop patterns (the pinstripe, the holes), never as a fade from one colour to another.
+- **Colour never carries meaning alone.** Seat states differ by shape and fill; notices and errors by frame and wording.
+- **Restraint.** At most one flourish and one script word per card. No curtain or mask drawings, no 3D, no motion for its own sake.
+
+## 2. Colour tokens
+
+Declared in `@theme` in `globals.css`, in Tailwind's `--color-*` namespace, so each is a CSS variable (`var(--color-curtain)`) and a utility (`bg-curtain`, `text-paper`, `border-paper-muted`, …). `--color-*: initial` removes Tailwind's default palette: only these colours exist. Values are `#rrggbb` only (no `oklch()`, `rgb()` or alpha); the contrast test reads them from the file.
+
+| Token | Value | Use |
+|---|---|---|
+| `--color-curtain` | `#1c0d12` | Page background; the stage on the seat map; punched holes and notches (the page showing through) |
+| `--color-crimson` | `#7a0e16` | Pinstripe, wide (lighter) stripe; available-seat fill |
+| `--color-crimson-deep` | `#5e0a11` | Pinstripe, narrow (darker) stripe; button hover |
+| `--color-crimson-light` | `#cf5560` | Light rim of holes and notches (decorative only) |
+| `--color-paper` | `#f3e9d7` | Text, titles, focus ring |
+| `--color-paper-muted` | `#c9b9a3` | Labels and secondary text; seat and stage outlines; button and error frames |
+| `--color-gold` | `#d4a84b` | Large numerals, script word, flourish, your seat, selected ring |
+| `--color-seat-sold` | `#a8958a` | Sold-seat fill on crimson |
+
+All colours are shades of four hues: curtain (burgundy black), crimson (the burgundy hue, saturated), paper (cream) and gold. No red, no new hue.
+
+Tailwind 4 drops theme variables that nothing uses from the built CSS; a token appears in the output once a component (or the base layer) references it.
+
+## 3. Type
+
+Fonts load through `next/font/google` in [`src/app/layout.tsx`](src/app/layout.tsx): downloaded at build time and self-hosted, so the browser makes no request to Google. Each gets a CSS variable on `<html>`; `@theme inline` maps them to `--font-display`, `--font-script` and `--font-sans` (utilities `font-display`, `font-script`, `font-sans`).
+
+| Role | Face | Where |
+|---|---|---|
+| Display | Prata 400 | Titles, dates, large numerals (times, row and seat, price on the stub), headings |
+| Script | Great Vibes 400 | Only fixed, short English UI words ("Admit one", "Now showing", "Good evening"). Never titles, user text, model text or anything from data |
+| Label | Inter 600, upper case, tracking 0.14em | Small labels above values and on bands ("MAIN HALL", "TOMORROW · CURTAIN UP", "ROW") |
+| Body | Inter 400/600 | Running text, values, chat messages, buttons |
+
+- **One weight only.** Prata and Great Vibes ship a single weight (400). `font-synthesis: none` is set on `html`, so the browser never fakes bold or italic. Never set `font-weight` above 400 on Prata or Great Vibes text.
+- **Figures.** Prata's figures are lining by default (all digits at cap height on the baseline) but proportional: it has no `tnum` (and no `lnum` feature, which it doesn't need). Large single numbers (a time, a seat) are set in Prata. Numbers that must line up in columns (tables, seat details, the legend) are set in Inter with `font-variant-numeric: lining-nums tabular-nums`. Prata's figure one has a flag and no foot serif, close to a lower-case l; keep times large enough that this reads as a digit.
+- **Lining figures everywhere.** `body` sets `font-variant-numeric: lining-nums`. A `font` shorthand resets `font-variant-numeric`: set it again after any shorthand.
+
+### Scale (`--text-*` tokens)
+
+| Token | Size / line-height | Use |
+|---|---|---|
+| `numeral` | 3.5rem / 0.85 | Gold time on cards and the map header |
+| `numeral-sm` | 2.75rem / 0.9 | Row and seat on the ticket stub |
+| `display` | 2.625rem / 0.95 | Card titles, `h1` |
+| `title` | 2rem / 1.05 | Ticket title, `h2` |
+| `heading` | 1.625rem / 1.1 | `h3`, seat-details heading, price on the stub |
+| `script` | 2rem / 1 | The script word |
+| `body` | 1rem / 1.55 | Body text |
+| `small` | 0.875rem / 1.45 | Secondary text |
+| `label` | 0.8125rem / 1.4, tracking 0.14em, weight 600 | Labels (used upper case) |
+
+No text below 0.8125rem.
+
+### Cyrillic check
+
+Replies may be in other languages (SPEC §6.4), so every face must cover Cyrillic. Checked:
+
+- next/font's font data lists a `cyrillic` subset for Prata (cyrillic, cyrillic-ext, latin, vietnamese), Great Vibes (cyrillic, cyrillic-ext, greek-ext, latin, latin-ext, vietnamese) and Inter (cyrillic, cyrillic-ext, greek, greek-ext, latin, latin-ext, vietnamese). The layout requests `latin` and `cyrillic` for each.
+- In Chromium all three render a Ukrainian sample line with their own glyphs (the browser reports the face's Cyrillic subset as loaded), and the production build ships an `@font-face` with the Cyrillic range (U+0400–045F) for each face.
+- The script face is still only for fixed English words; its Cyrillic coverage is a safety net, not a licence to set user text in it.
+
+## 4. Space and layout
+
+- Spacing uses Tailwind's default 0.25rem step. Card padding is 20–22px; gaps inside a card 8–14px; between stacked cards in a chat reply 12px.
+- **Label-to-value gap: 10px.** A label above its value (stub, facts, seat details) keeps 10px; a label above a large numeral keeps 12px (the numeral's line-height is tight).
+- Content width: chat cards are fluid and switch layout with a container query on the card itself (§5.1), never with a viewport media query.
+
+## 5. Components
+
+The cards and the seat map are built in US-6/7/8. The recipes below are the reference; they are not in `globals.css` until the first card needs them.
+
+### 5.1 Header rule (event card, ticket, seat map)
+
+Every card header has two groups: the **title group** (hall label, optional script word, title) and the **when group** (the "Tomorrow · Curtain up" label above the gold time).
+
+- **Wide card** (the card's own width ≥ 480px): two columns. The title group on the left, the when group on the right, right-aligned. Both groups align at the top (`align-items: start`), so their two labels sit on one line. The labels use the same class (size, line-height, no top margin), so the alignment is by their text.
+- **Narrow card**: one column. The when group sits under the title, left-aligned: label, then time.
+- Switch with a container query:
+
+```css
+.card { container-type: inline-size; }
+.hdr { display: grid; gap: 12px; }
+.hdr-l, .hdr-r { display: grid; justify-items: start; }
+.hdr-l { gap: 8px; }
+.hdr-r { gap: 12px; }
+@container (min-width: 480px) {
+  .hdr { grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; align-items: start; }
+  .hdr-r { justify-items: end; text-align: right; }
+}
+```
+
+### 5.2 Pinstripe surface
+
+A velvet-curtain pattern of two close crimson shades: a 5px wide stripe and a 2px darker stripe (7px period), vertical, hard stops.
+
+```css
+.surface {
+  background: repeating-linear-gradient(90deg,
+    var(--color-crimson) 0 5px, var(--color-crimson-deep) 5px 7px);
+  color: var(--color-paper);
+}
+```
+
+All text and marks on the surface are checked against both stripe shades (§8).
+
+### 5.3 Perforation (punched holes)
+
+Rows of punched holes replace rules: dividers inside cards, the ticket's tear line, the seat-map legend separator, the top and bottom of notices and the page separator. Holes show the page colour; a 0.7px light rim on the lower edge reads as the cut catching the light.
+
+- Holes: 4px diameter, 9px pitch (centre to centre), row height 8px.
+- Rim: `--color-crimson-light`, the same circle offset 0.7px down, under the hole.
+- Decorative only (§8): nothing relies on seeing them.
+
+```css
+.holes {
+  height: 8px;
+  background:
+    radial-gradient(circle at 4.5px 3.5px, var(--color-curtain) 0 2px, transparent 2.35px),
+    radial-gradient(circle at 4.5px 4.2px, var(--color-crimson-light) 0 2px, transparent 2.35px);
+  background-size: 9px 8px;
+  background-repeat: repeat-x;
+}
+```
+
+A divider row spans the full width of its card (cancel the card's horizontal padding with negative margins).
+
+### 5.4 Ticket tear line and notches
+
+The tear line is a `.holes` row (offset 12px so the first hole clears the notch) with a half-round notch at each end. Notches: 14px circles in the page colour with a 0.8px rim, clipped to the half inside the card.
+
+```css
+.tear { position: relative; /* plus the .holes background */ background-position: 12px 0; }
+.tear::before, .tear::after {
+  content: ""; position: absolute; top: -3px; width: 14px; height: 14px; border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% calc(50% - 0.8px), var(--color-curtain) 0 6.5px, transparent 6.9px),
+    var(--color-crimson-light);
+}
+.tear::before { left: -7px; clip-path: inset(0 0 0 50%); }
+.tear::after { right: -7px; clip-path: inset(0 50% 0 0); }
+```
+
+### 5.5 Flourish
+
+A short gold rule with a small flourish in the middle, inline SVG (150 × 14), `aria-hidden="true"`, colour `currentColor` set to gold. **At most once per card**, under the title.
+
+```html
+<svg class="orn" viewBox="0 0 150 14" aria-hidden="true">
+  <g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+    <path d="M4 7H58M92 7H146"/>
+    <path d="M58 7c4 0 6-5 10-5s5 5 7 5s3-5 7-5s6 5 10 5"/>
+    <path d="M58 7c4 0 6 5 10 5s5-5 7-5s3 5 7 5s6-5 10-5"/>
+  </g>
+  <circle cx="75" cy="7" r="1.6" fill="currentColor"/>
+</svg>
+```
+
+### 5.6 Event card
+
+On the pinstripe. Header (§5.1): hall and genre label, script word "Now showing", Prata title; when group with the gold time. Then the flourish, the description (Inter), a divider row, and a footer: "Seats from" label and the price in Prata. All data comes from the tool result; times and dates are formatted by code (relative wording such as "Tomorrow", London time).
+
+### 5.7 Ticket card
+
+On the pinstripe. Header (§5.1): hall label, script word "Admit one", Prata title; when group with the gold time. Then facts (Holder, Status as label/value pairs; Status in a 1px frame) and, for a returned ticket, the sentence "This ticket has been returned and is no longer valid." Then the tear line (§5.4) and the stub.
+
+**Stub rule.** The stub is a two-row grid: row 1 holds the three labels (Row, Seat, price zone), row 2 the three values (row, seat in `numeral-sm`, price in `heading`). Each row shares a baseline, so the labels sit on one line and the values on one baseline although their sizes differ.
+
+```css
+.stub { display: grid; grid-template-columns: auto auto 1fr; gap: 10px 28px; align-items: last baseline; }
+```
+
+**Returned ticket**: the word "Returned" in the status frame, the explanatory sentence, and the time, row, seat and price struck through (2px). Not colour alone.
+
+### 5.8 Seat map
+
+Inside its own card, on the pinstripe, stacked under the ticket when both are in a reply. Header (§5.1): hall label and the show title; when group with the gold time. A divider row under the header; a tools row (a label such as "Emma Carter's seats in gold" and the "Expand map" button); the SVG; the seat details panel; a divider row; the legend.
+
+- The SVG is drawn from `halls.layout` and seat coordinates from the database (SPEC §4), no library. The stage outline is a smooth curve through the seed points: vertices where the outline turns by less than 20° are drawn as Catmull-Rom curves (cubic Béziers), sharper vertices stay corners. The points themselves are never changed.
+- Stage: `curtain` fill, 1.5px `paper-muted` outline, "Stage" in Prata. Aisles: dotted `paper-muted` lines. Section labels in Prata, row numbers (Inter, 11px) at the left end of each row.
+
+**Seat states** (precedence: yours > sold > available):
+
+| State | Shape |
+|---|---|
+| Available | Circle r=10, `crimson` fill, 1.75px `paper-muted` outline |
+| Sold | Small filled circle r=5.5, `seat-sold`, no outline |
+| Yours | Circle r=10.5, `gold` fill, a `curtain` dot in the centre |
+| Wheelchair | The same state drawn as a square (rotated with the seat), on any state |
+
+**Overlays**, combinable with any state and with each other:
+
+| Overlay | Mark |
+|---|---|
+| Selected (the seat whose details are shown) | Dashed gold ring, r=14.5, 2px |
+| Focus | Solid `paper` ring, r=18.5, 2px |
+
+States differ by shape and fill (outline vs small fill vs gold with a dot; circle vs square), never by colour alone.
+
+**Labels.** Each seat has an accessible name: "Stalls, row 7, seat 16, wheelchair space, sold". Seat numbers are drawn inside seats only in the expanded map.
+
+**Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat. Clicking a seat selects it. The details panel shows section, row, seat, status, zone, price, access and view, from `get_seat_info` data (US-8).
+
+**Expand.** "Expand map" widens the map to the card's full width and shows seat numbers; the button's `aria-expanded` follows.
+
+### 5.9 "Assistant is replying"
+
+One small themed detail: a gold candle flame (inline SVG, 12 × 18) with a wick, beside "One moment, please." in an `aria-live="polite"` region. The flame flickers (scale, 1.6s, alternate). Under reduced motion it stays still.
+
+### 5.10 Notices and errors
+
+- **Notice** (handoff, limits): on the pinstripe between two divider rows, a "Notice" label and the message in Prata.
+- **Error**: a double frame (1px `paper-muted` border plus a 1px outline 3px outside), a plain sentence in Inter 600 and a "Try again" button. Errors never blame the visitor (copy: SPEC §9.1).
+
+## 6. Base layer (in `globals.css` now)
+
+What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.
+
+**Disabled buttons** (e.g. before hydration, or while a request is in flight): a dashed `paper-muted` frame, `paper-muted` text, `cursor: not-allowed`, and no hover change (the hover rule applies to `button:not(:disabled)` only). Tailwind's Preflight removes the browser's own disabled look, so this rule is required. The cue is the cursor and the dashed frame, not colour alone. Screens are not restyled beyond this.
+
+## 7. Motion
+
+Allowed only for:
+
+| What | Property | Duration | Easing |
+|---|---|---|---|
+| Button and seat state changes (hover of enabled buttons, selected, focus rings; disabled buttons have no hover) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
+| Expanding the seat map | `max-width` | 240ms | the same |
+| The replying flame | scale | 1.6s, alternate, infinite | the same |
+
+No motion anywhere else. Under `prefers-reduced-motion: reduce`, every transition and animation is off (base layer rule).
+
+## 8. Contrast
+
+WCAG 2 contrast, asserted by [`src/ui/design-tokens.test.ts`](src/ui/design-tokens.test.ts) from the tokens in `globals.css`: 4.5:1 for text, 3:1 for non-text marks. On cards every pair is checked against both pinstripe shades.
+
+| Foreground | Background | Use | Kind | Ratio |
+|---|---|---|---|---|
+| paper | curtain | Text on the page | text | 15.64 |
+| paper-muted | curtain | Secondary text on the page | text | 9.82 |
+| paper | crimson | Text on cards, wide stripe | text | 9.17 |
+| paper | crimson-deep | Text on cards, narrow stripe | text | 11.42 |
+| paper-muted | crimson | Labels on cards, wide stripe | text | 5.76 |
+| paper-muted | crimson-deep | Labels on cards, narrow stripe | text | 7.17 |
+| gold | crimson | Script word, numerals, wide stripe | text | 5.00 |
+| gold | crimson-deep | Script word, numerals, narrow stripe | text | 6.22 |
+| gold | crimson | Your seat, flourish, selected ring | non-text | 5.00 |
+| gold | crimson-deep | The same, narrow stripe | non-text | 6.22 |
+| paper-muted | crimson | Seat and stage outlines, frames | non-text | 5.76 |
+| paper-muted | crimson-deep | The same, narrow stripe | non-text | 7.17 |
+| seat-sold | crimson | Sold seat | non-text | 3.85 |
+| seat-sold | crimson-deep | Sold seat, narrow stripe | non-text | 4.80 |
+| paper | crimson | Focus ring on cards | non-text | 9.17 |
+| paper | crimson-deep | Focus ring, narrow stripe | non-text | 11.42 |
+| paper | curtain | Focus ring on the page | non-text | 15.64 |
+
+**Not asserted (decorative, nothing relies on them):** punched holes and notches (curtain on crimson, 1.70; on crimson-deep, 1.37), their light rims (crimson-light against the hole, 4.59), and the edge of a card against the page. Information is never carried by a hole, a rim or a card edge.
+
+Keep this table in step with the test's pair list when either changes.
+
+## 9. Responsive and accessible
+
+- Chat cards are fluid; their header switches with a container query (§5.1). The seat map scales to the card width; the expanded view gives the larger map.
+- Touch targets at least 44px (buttons). Inputs 16px.
+- Focus is always visible (`:focus-visible` ring, 2px `paper`, offset 3px; on seats the focus ring overlay).
+- Every SVG either has an accessible name (seat map, seats) or is `aria-hidden` (flourish, flame, holes).
+- `prefers-reduced-motion` is respected (§7).
+- Colour never carries meaning alone (§1).
+
+## 10. Copy
+
+Tone, vocabulary and the example strings are in SPEC §9.1 (warm box office, British English, no puns, no emoji). Dates and times are worded relative to today ("Tomorrow", "This Saturday") and set by code, never by the model. All data is fictional.
