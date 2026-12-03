@@ -112,9 +112,17 @@
       border-color 120ms var(--ease-theatre);
   }
 
-  button:hover {
+  button:not(:disabled):hover {
     border-color: var(--color-paper);
     background-color: var(--color-crimson-deep);
+  }
+
+  /* Preflight resets the browser's disabled look; restore a clear one.
+     The cue is the cursor and the dashed frame, not colour alone. */
+  button:disabled {
+    border-style: dashed;
+    color: var(--color-paper-muted);
+    cursor: not-allowed;
   }
 
   :focus-visible {

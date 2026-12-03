@@ -225,7 +225,9 @@ One small themed detail: a gold candle flame (inline SVG, 12 × 18) with a wick,
 
 ## 6. Base layer (in `globals.css` now)
 
-What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring. Screens are not restyled beyond this.
+What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.
+
+**Disabled buttons** (e.g. before hydration, or while a request is in flight): a dashed `paper-muted` frame, `paper-muted` text, `cursor: not-allowed`, and no hover change (the hover rule applies to `button:not(:disabled)` only). Tailwind's Preflight removes the browser's own disabled look, so this rule is required. The cue is the cursor and the dashed frame, not colour alone. Screens are not restyled beyond this.
 
 ## 7. Motion
 
@@ -233,7 +235,7 @@ Allowed only for:
 
 | What | Property | Duration | Easing |
 |---|---|---|---|
-| Button and seat state changes (hover, selected, focus rings) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
+| Button and seat state changes (hover of enabled buttons, selected, focus rings; disabled buttons have no hover) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
 | Expanding the seat map | `max-width` | 240ms | the same |
 | The replying flame | scale | 1.6s, alternate, infinite | the same |
 
