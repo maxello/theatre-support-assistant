@@ -67,14 +67,14 @@
 - Principle: **login is simplified; authorization is real.** After login, every check behaves as it would in a non-demo deployment. The user id always comes from the server session, never from model or client parameters.
 - README states it directly: "Demo login is simplified; authorization checks are real."
 - On-screen disclaimer: "All data is fictional. Do not enter personal information."
-- 3-4 suggested questions below the persona list. They are also shown as clickable chips in the empty chat. They are generated from relative dates ("What's on this weekend?") and contain no concrete dates. **One of them reliably leads to a handoff** (e.g. a complaint: "I want to complain about the staff at yesterday's show"), so visitors don't have to invent a hard case.
+- 3-4 suggested questions below the persona list. They are also shown as clickable chips in the empty chat. They are a fixed list in code with relative wording only ("What's on this weekend?") and contain no concrete dates. **One of them reliably leads to a handoff** (e.g. a complaint: "I want to complain about the staff at yesterday's show"), so visitors don't have to invent a hard case.
 - A **"Try the full flow"** block below the personas, in three steps:
   1. Sign in as a customer and ask something the assistant can't solve.
   2. Open the operator panel (a button will appear) and reply.
   3. Watch the reply arrive in the chat.
 
 ### 3.3 Personas
-Each persona is a scenario. Persona descriptions on the login screen are **generated from seed data** (e.g. "2 tickets for the next show, Small Hall, Oct 14").
+Each persona is a scenario. Persona descriptions on the login screen are **generated from seed data** (e.g. "2 tickets for the next show, Small Hall, Oct 14"). Code computes them from the persona's event tickets: the number of valid upcoming tickets, the nearest show's title, hall and date/time (`Europe/London`), and returned tickets. The support-ticket part of persona B's description is added in stage 5. The login page (a Server Component) calls a server module directly.
 
 | Persona | Display name | Scenario | Demonstrates |
 |---|---|---|---|
@@ -86,7 +86,9 @@ There are three personas; there is no persona D. The demo operator is a separate
 
 ### 3.4 Demo visitor, sessions per role, operator scoping
 
-**Visitor.** Every browser gets a `demo_visitor_id` cookie, created on first visit. It survives persona and role switches and identifies "this browser" for data ownership.
+**Visitor.** Every browser gets a `demo_visitor_id` cookie, created on its first demo login. It survives persona and role switches and identifies "this browser" for data ownership.
+- The cookie holds a random UUID (httpOnly, Secure, SameSite=Lax, Max-Age 30 days). Only `POST /api/demo-login` creates or checks it: a missing cookie, or an id with no `demo_visitors` row, gets a new visitor; a known id is reused.
+- Data ownership uses the `visitor_id` stored on the session row, never the cookie value directly.
 
 **One session cookie per role.**
 | Cookie | Holds | Read by |
@@ -95,7 +97,10 @@ There are three personas; there is no persona D. The demo operator is a separate
 | `sess_operator` | The operator session | Operator pages and operator APIs only |
 
 - A browser can have one customer **and** the operator signed in at the same time, for example in two tabs. Signing in as the operator never touches `sess_customer`, and the reverse is also true.
-- Only one customer persona is active per browser. Signing in as another persona replaces `sess_customer`. Several customers at once are not supported.
+- Only one customer persona is active per browser. Signing in as another persona replaces `sess_customer` (the old session row is deleted). Several customers at once are not supported.
+- Session cookies hold a random 32-byte token (base64url), are httpOnly, Secure, SameSite=Lax, Path=/, and have no Max-Age: the database decides expiry. Only the token's SHA-256 is stored (`sessions.token_hash`), so database contents never grant a live session.
+- A session expires after 1 hour of inactivity (§8.3). Expiry is sliding: each successful read sets `last_active_at` and moves `expires_at` to one hour later. An expired session is treated as no session. Deleting expired rows belongs to the cleanup (§8.3).
+- One server module is the only reader of session cookies and the only source of the current session, `userId` and visitor id.
 - Sign-out is per role. Signing out as a customer clears `sess_customer`, and signing out as the operator clears `sess_operator`. The visitor cookie and the visitor's data stay until they expire.
 - If a chat tab still shows persona 1 after another tab switched to persona 2, the next request returns the current persona. The tab then shows "You switched to <persona 2> in another tab" and reloads. It never silently mixes two personas.
 
@@ -150,7 +155,7 @@ Postgres on Neon with the `pgvector` extension. Field names are indicative.
 | `events` | id, stable_key, title, starts_at (timestamptz), hall_id, genre, description, status (`scheduled`/`cancelled`) | 30-50 events; `stable_key` makes the seed idempotent |
 | `event_tickets` | id, user_id, event_id, seat_id, status (`valid`/`returned`) | 100-200 tickets; non-persona tickets belong to a filler user to make availability realistic; unique (event_id, seat_id) where status = valid |
 | `demo_visitors` | id, created_at, last_active_at | Browser identity across persona/role switches |
-| `sessions` | id, visitor_id, user_id, role, created_at, last_active_at, expires_at | Server sessions; one active customer session and one operator session per visitor |
+| `sessions` | id, token_hash (unique), visitor_id, user_id, role, created_at, last_active_at, expires_at | Server sessions; one active customer session and one operator session per visitor; the cookie token is stored only as its SHA-256. Deleted with its visitor (cascade); a user with sessions cannot be deleted (restrict) |
 | `conversations` | id, user_id, visitor_id, created_in_session_id, status (`bot`/`handed_off`/`closed`), created_at, last_active_at | Owned by (user_id, visitor_id) so they can be restored after a persona switch |
 | `messages` | id, conversation_id, client_message_id (unique per conversation), role (`user`/`assistant`/`operator`/`notice`), text, citations (jsonb), unsourced (bool), created_at | `notice` covers system lines like "Transferring you to the duty manager" |
 | `tool_calls` | id, message_id, tool, input (jsonb), result (jsonb), is_error, started_at, duration_ms | Shown in the operator log |
@@ -444,7 +449,7 @@ Handoff flow:
 - All user text is escaped in both the chat and the operator panel. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML and is sanitized. A Content-Security-Policy is set.
 - API keys stay server-side; the browser never calls the model.
 - Application logs (errors, metrics, limit hits) never contain message text. Conversation content exists only in the database, with automatic expiry.
-- Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin.
+- Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin; a missing or foreign `Origin` gets 403.
 - The cron endpoint requires `CRON_SECRET`.
 
 ---
@@ -785,3 +790,10 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-02 | Seed user keys | Every seeded user has a `persona_key`: `a`, `b`, `c` (personas), `operator`, `filler`; the seed finds users by it. The filler is a `customer`, so the login screen and `demo-login` select personas by the keys `a`/`b`/`c`, never by role (§3.3, §4) |
 | 2026-12-02 | Persona B's show | Persona B's returned ticket is for the nearest scheduled event that starts at least 7 days after `now` (§3.3, §3.5) |
 | 2026-12-02 | Prisma client generation | `postinstall: prisma generate` (npm 11 does not run dependency install scripts); scripts `db:migrate` (`migrate dev`, dev branch) and `db:migrate:deploy` |
+| 2026-12-03 | Session tokens | Session cookies hold a random 32-byte token; only its SHA-256 is stored (`sessions.token_hash`). Cookies have no Max-Age; the database decides expiry (§3.4, §4) |
+| 2026-12-03 | Session expiry | Sliding 1 hour of inactivity: each successful read refreshes `last_active_at` and `expires_at`; an expired session counts as none. Deleting expired rows is cleanup (US-10, US-3b) (§3.4, §8.3) |
+| 2026-12-03 | Visitor cookie | `demo_visitor_id` is a random UUID with Max-Age 30 days, created or checked only by `demo-login` (an unknown id gets a new visitor). Ownership uses the session row's `visitor_id` (§3.4) |
+| 2026-12-03 | Same-origin check | Mutating routes require an `Origin` header equal to the app's origin; missing or foreign gets 403 (§8.4) |
+| 2026-12-03 | Session delete rules | `sessions` → `demo_visitors` cascade; `sessions` → `users` restrict (§4) |
+| 2026-12-03 | US-1 placeholder pages | `/chat` and `/operator` are placeholders in US-1: a server-side session check for their own role, who is signed in, sign-out, and `redirect('/')` without a session. Replaced in US-5 and US-17 |
+| 2026-12-03 | Persona descriptions and suggestions | Descriptions are computed in code from event tickets; the login page reads them through a server module, so `GET /api/personas` and `GET /api/me` wait until a client needs them (`/api/me` in US-5). Suggested questions are a fixed list of 3-4 relative-wording strings, one a complaint that leads to a handoff (§3.2, §3.3, §5.6) |
