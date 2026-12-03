@@ -64,6 +64,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - For US-3b:
   - Measure how long the `production` compute takes to wake; if a cold start can exceed the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
   - `/api/cron/daily` must return an error status and log when `applySeed` fails (rollback leaves past events in place), without message text or connection details.
+  - Recheck the same-origin check on Vercel: the request-derived origin must match the browser's `https://` `Origin`, or legitimate `demo-login` and `logout` calls get 403 (Decision log "Origin source").
   - Check the Vercel Hobby function duration against the seed transaction (`timeout` 30 s; about 2 s per run on the test branch).
 - For stage 5 and later:
   - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).

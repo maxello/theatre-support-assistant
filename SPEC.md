@@ -155,7 +155,7 @@ Postgres on Neon with the `pgvector` extension. Field names are indicative.
 | `events` | id, stable_key, title, starts_at (timestamptz), hall_id, genre, description, status (`scheduled`/`cancelled`) | 30-50 events; `stable_key` makes the seed idempotent |
 | `event_tickets` | id, user_id, event_id, seat_id, status (`valid`/`returned`) | 100-200 tickets; non-persona tickets belong to a filler user to make availability realistic; unique (event_id, seat_id) where status = valid |
 | `demo_visitors` | id, created_at, last_active_at | Browser identity across persona/role switches |
-| `sessions` | id, token_hash (unique), visitor_id, user_id, role, created_at, last_active_at, expires_at | Server sessions; one active customer session and one operator session per visitor; the cookie token is stored only as its SHA-256. Deleted with its visitor (cascade); a user with sessions cannot be deleted (restrict) |
+| `sessions` | id, token_hash (unique), visitor_id, user_id, role, created_at, last_active_at, expires_at | Server sessions; one active customer session and one operator session per visitor (signing in deletes the visitor's other sessions of that role in the same transaction; no unique index, so a double click does not fail); the cookie token is stored only as its SHA-256. Deleted with its visitor (cascade); a user with sessions cannot be deleted (restrict) |
 | `conversations` | id, user_id, visitor_id, created_in_session_id, status (`bot`/`handed_off`/`closed`), created_at, last_active_at | Owned by (user_id, visitor_id) so they can be restored after a persona switch |
 | `messages` | id, conversation_id, client_message_id (unique per conversation), role (`user`/`assistant`/`operator`/`notice`), text, citations (jsonb), unsourced (bool), created_at | `notice` covers system lines like "Transferring you to the duty manager" |
 | `tool_calls` | id, message_id, tool, input (jsonb), result (jsonb), is_error, started_at, duration_ms | Shown in the operator log |
@@ -302,7 +302,7 @@ DESIGN.md           design tokens and component rules (stage 1.5)
   1. Red: write the tests and run them red. The Stop hook is switched off with the git-ignored marker `.claude/stop-checks.off` for this phase.
   2. The tech-lead session reviews the tests before the implementation.
   3. Green: delete the marker and implement until all checks pass. Existing tests are never edited to make them pass.
-- **Test data.** DB tests and e2e reseed the `test` branch from a fixed `now`. `test:db` and `e2e` share that branch, so they never run at the same time.
+- **Test data.** DB tests reseed the `test` branch from a fixed `now` and inject the same clock into the code they call. E2E runs against a server on the real clock, so its global setup seeds `theatre_test` with the real time captured once per run and passes that instant to the specs; specs read expected titles, halls and seats from the seed plan for that instant, never as calendar dates. The server has no clock override. `test:db` and `e2e` share that branch, so they never run at the same time.
 - **Neon branches** (one project, Frankfurt): `production` (the deployed demo; default branch), `dev` (local `npm run dev`, migrations and seed while developing), `test` (DB tests and e2e). `dev` and `test` are children of `production`. Preview deployments and a separate production project are decided in US-3b.
 - **Test database guard.** Tests use the database `theatre_test`, which exists only on the `test` branch. One loader reads the test env file `.env.test` (its values override the shell; a missing file is an error) and refuses to run unless both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` name the database `theatre_test`, so tests can never touch `dev` or `production`. Its errors name only the variable and the reason, never the URL. `test:db` deploys migrations to `theatre_test` first, with the same guarded environment.
 - **Database URLs** (Vercel/Neon integration names): `DATABASE_URL` is the pooled URL for the runtime client (Neon adapter, `sslmode=verify-full`); `DATABASE_URL_UNPOOLED` is the direct URL for the Prisma CLI (`sslmode=require&sslaccept=strict`). `.env` points at the `dev` branch, `.env.test` at `theatre_test` on the `test` branch.
@@ -449,7 +449,7 @@ Handoff flow:
 - All user text is escaped in both the chat and the operator panel. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML and is sanitized. A Content-Security-Policy is set.
 - API keys stay server-side; the browser never calls the model.
 - Application logs (errors, metrics, limit hits) never contain message text. Conversation content exists only in the database, with automatic expiry.
-- Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin; a missing or foreign `Origin` gets 403.
+- Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin, derived from the request (the host the browser used), with no env variable; a missing or foreign `Origin` gets 403.
 - The cron endpoint requires `CRON_SECRET`.
 
 ---
@@ -797,3 +797,7 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Session delete rules | `sessions` → `demo_visitors` cascade; `sessions` → `users` restrict (§4) |
 | 2026-12-03 | US-1 placeholder pages | `/chat` and `/operator` are placeholders in US-1: a server-side session check for their own role, who is signed in, sign-out, and `redirect('/')` without a session. Replaced in US-5 and US-17 |
 | 2026-12-03 | Persona descriptions and suggestions | Descriptions are computed in code from event tickets; the login page reads them through a server module, so `GET /api/personas` and `GET /api/me` wait until a client needs them (`/api/me` in US-5). Suggested questions are a fixed list of 3-4 relative-wording strings, one a complaint that leads to a handoff (§3.2, §3.3, §5.6) |
+| 2026-12-03 | E2E clock | E2E seeds `theatre_test` with the real time captured once per run and passes it to the specs, which read expectations from the seed plan; the server has no clock override. DB tests keep a fixed `now` (§5.9) |
+| 2026-12-03 | Returned tickets in descriptions | Persona descriptions also list returned upcoming tickets, so persona B differs from C before stage 5 (§3.3) |
+| 2026-12-03 | Origin source | The same-origin check derives the app's origin from the request, with no env variable; to be rechecked on Vercel in US-3b (§8.4) |
+| 2026-12-03 | One session per visitor and role | Signing in deletes the visitor's other sessions of that role in the same transaction; no unique index on (visitor, role) (§4) |
