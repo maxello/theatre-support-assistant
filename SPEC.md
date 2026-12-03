@@ -465,10 +465,10 @@ Handoff flow:
 ## 9. UI
 
 ### 9.1 Visual concept
-A printed theatre programme and playbill. Restrained, with no literal decoration.
+A printed theatre programme and playbill: bold type and solid colour bands, with no literal decoration.
 - **Dark theme.** Palette of 3: deep burgundy, near black, as the background (the curtain), warm cream for text (the programme paper), gold as the accent (highlighted seat).
 - Type: a serif display face (Playfair Display or Cormorant) and Inter for text. Check Cyrillic glyphs, since replies may be in other languages.
-- Thin rules and frames instead of shadows and gradients. Lots of whitespace.
+- Rules, solid bands and frames instead of shadows and gradients. Cards can be cream "programme paper" with curtain-coloured text. Lots of whitespace.
 - Event card as a playbill. Ticket card with a perforated edge (CSS). Seat map as clean SVG with a stage silhouette and the customer's seat in gold.
 - The "assistant is replying" state gets one small themed detail. No animation for its own sake.
 - Copy reads like a warm theatre box office: courteous and brief, British English (theatre, colour), a little theatre vocabulary ("curtain up at 19:30", "your seats"), no puns, no emoji. Errors are plain and never blame the visitor ("Something went wrong on our side. Please try again."). Examples: empty chat "Good evening. Ask me about the playbill, your tickets or house rules."; handoff "I've passed this to our duty manager. They'll reply here shortly."
@@ -836,3 +836,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Palette | "Palette of 3" means three hues: every token (muted text, rules, raised surface, seat states, focus ring) is derived from burgundy/near black, cream and gold. No red or other error hue; errors and notices are marked by a rule or frame and wording. No state relies on colour alone (§9.1) |
 | 2026-12-03 | Seat states | Seat map states: available, sold, yours, wheelchair (shape modifier), selected (the seat whose info is shown), focus; precedence yours > sold > available; selected and focus are overlays (§9.1, §9.2) |
 | 2026-12-03 | US-4 base styles | Extends "US-4 scope": besides the body, the base layer styles headings, buttons, links and `:focus-visible` in `@layer base`, because Tailwind's Preflight strips their defaults. No per-page classes, markup or copy changes; the only layout markup change is the `next/font` variable classes on `<html>` (§11.2 US-4) |
+| 2026-12-03 | Visual direction | The bold prototype set replaces "restrained": event card D (cream programme-paper card, curtain bands, very large time) and ticket card F (curtain band with the time across the top, seat stub below). Still three hues, no shadows, gradients or literal decoration. A subtle paper texture is compared in the prototype before it is decided (§9.1) |
