@@ -2,8 +2,8 @@
 
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
-**Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** US-3b Always-fresh demo data: cron and deploy (after the US-2 PR is merged and the `AGENTS.md` chore)
+**Current stage:** 1.5. Design prototype (stage 1 done 2026-12-03, pending the US-3b post-merge checks below)
+**Next task:** US-4 Programme-style design system (needs SPEC §13 #1 theatre name, #2 theme, #14 styling approach)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -13,7 +13,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-3a | Always-fresh demo data: schema and seed (part 1: schema, DB client, test guard; part 2: seed) | 1 | done | 2026-12-03 |
 | US-1 | Persona login | 1 | done | 2026-12-03 |
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
-| US-3b | Always-fresh demo data: cron and deploy | 1 | todo | |
+| US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | todo | |
 | US-5 | Streaming chat with an agent core | 2 | todo | |
 | US-6 | Ask about the playbill | 2 | todo | |
@@ -39,8 +39,9 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] GitHub repository.
 - [x] Neon project (Frankfurt) with branches `production`, `dev`, `test` (2026-12-02).
 - [x] Database `theatre_test` on the Neon `test` branch (2026-12-02).
-- [ ] Commit the `AGENTS.md` that `next dev` generates (Next.js agent rules), on `chore/agents-md`, after the US-2 PR is merged. The user wants it in the repo.
-- [ ] Vercel project (before US-3b). Vercel supports Node 26.x (checked 2026-12-02).
+- [x] Commit the `AGENTS.md` that `next dev` generates (Next.js agent rules) (PR #14, 2026-12-03).
+- [x] Vercel project `theatre-support-assistant` (2026-12-03): Function Region `fra1` and Node.js 26.x set in the dashboard; no integrations; not deployed yet.
+- [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
 - [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
@@ -72,13 +73,17 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - `get_my_tickets` reuses `listMyTickets`/`MyTicket` from `src/server/my-tickets.ts`. Keep that module free of `next/*`: the `src/agent/` lint rule sees only direct imports, not imports reached through it.
   - `startsAt` is a UTC ISO string; London local formatting belongs to the tool output or the UI.
 - For US-17: the reverse direction (a customer session gets 401 from operator APIs) is so far tested only at the session level (`readSession`, `getRequestSession`); add route-level tests with the first operator API.
-- For US-3b:
-  - A misconfigured deploy (no `DATABASE_URL`) fails in the route files before the handlers' try/catch (see the US-2 notes); check the error path once deployed.
-  - Measure how long the `production` compute takes to wake; if a cold start can exceed the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
-  - `/api/cron/daily` must return an error status and log when `applySeed` fails (rollback leaves past events in place), without message text or connection details.
-  - Recheck the same-origin check on Vercel: the request-derived origin must match the browser's `https://` `Origin`, or legitimate `demo-login` and `logout` calls get 403 (Decision log "Origin source").
-  - Cleanup must delete expired `sessions` and old `demo_visitors` rows: `signIn` reuses any visitor row that still exists, whatever its age.
-  - Check the Vercel Hobby function duration against the seed transaction (`timeout` 30 s; about 2 s per run on the test branch).
+- US-3b (done 2026-12-03, branch `feat/us-3b-cron-deploy`, PR #16): `GET /api/cron/daily` through `src/server/cron-handlers.ts` (deps `{ getDb, now, secret, seed, cleanup }`; bearer secret hashed and compared with `timingSafeEqual` before any DB access; seed and cleanup independent; generic 500, `no-store`); `cleanupExpired` in `src/server/cleanup.ts`; `vercel.json` (`fra1`, `buildCommand: npm run vercel-build`, cron `0 3 * * *`); `vercel-build` = `prisma migrate deploy && npm run seed && next build`; `.github/workflows/cron-fallback.yml` (manual, `PRODUCTION_URL` variable, `CRON_SECRET` secret). Decision log rows dated 2026-12-03 from "Deployments and Neon branches" to "Migration compatibility". Notes:
+  - The project's first deployment was production, built from the PR branch (Vercel: "The first deployment of a new project is always a production deployment"); it migrated and seeded Neon `production`. Later pushes to PR branches create previews.
+  - Checked on production (2026-12-03): login page lists personas from production data; persona and operator sign-in and sign-out over https with no 403 (Decision log "Origin source" holds on Vercel); `/api/me/tickets` returns Emma's 2 tickets; `/api/cron/daily` without or with a wrong secret → 401 with `no-store`; `/api/me/tickets` without a session → 401; functions run in `fra1`.
+  - Review findings: "migrations run before `next build`" became the Decision log rule "Migration compatibility"; the cleanup/sign-in race is unreachable (the visitor cookie's Max-Age is set once at creation, so a browser never sends a visitor id older than 30 days); full seed errors in build logs were accepted (build logs are visible only to team members).
+  - Accepted: HEAD on `/api/cron/daily` runs GET (auth applies).
+- Open US-3b checks (post-merge, not blocking stage 1.5):
+  - [ ] First preview deployment builds against Neon `preview` (migrate, seed) and its login page lists personas.
+  - [ ] Add the GitHub repository variable `PRODUCTION_URL` (`https://theatre-support-assistant.vercel.app`), run the "Cron fallback" workflow → 200.
+  - [ ] A scheduled cron run (03:00 UTC ±59 min) shows 200 in Vercel logs.
+  - [ ] Cold start: time the first request after the `production` compute has been idle; if it can approach the seed's `maxWait` (10 s), raise it or retry once (P2028 seen on `dev`).
+  - [ ] A misconfigured deploy (no `DATABASE_URL`) still fails in the US-1/US-2 route files before the handlers' try/catch (Next's default 500); the cron route handles it. Low; revisit with US-9.
 - For stage 5 and later:
   - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).
   - `demo_visitor_id` is a bearer credential: whoever holds it acts as that visitor. Never return it from an API or render it on a page (operator panel, US-17).
