@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1. Base, API, auth, demo login (scaffold done)
-**Next task:** US-2 Data isolation (after the US-1 PR is merged)
+**Next task:** US-2 Data isolation (branch `feat/us-2-data-isolation`)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -12,7 +12,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 |---|---|---|---|---|
 | US-3a | Always-fresh demo data: schema and seed (part 1: schema, DB client, test guard; part 2: seed) | 1 | done | 2026-12-03 |
 | US-1 | Persona login | 1 | done | 2026-12-03 |
-| US-2 | Data isolation | 1 | todo | |
+| US-2 | Data isolation | 1 | in progress | |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | todo | |
 | US-4 | Programme-style design system | 1.5 | todo | |
 | US-5 | Streaming chat with an agent core | 2 | todo | |
