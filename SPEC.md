@@ -7,7 +7,7 @@
 
 ## 1. Goals
 
-**Product.** A chat support assistant for a fictional chamber theatre, plus an operator panel. The assistant:
+**Product.** A chat support assistant for a fictional chamber theatre in London, **The Candlewick Theatre**, plus an operator panel. The assistant:
 - answers questions about rules and services from a knowledge base (RAG), with a verbatim source quote inserted by the server;
 - gets live data (playbill, the user's tickets, seats) only through tools, never from memory or RAG;
 - creates support tickets for staff (`create_support_ticket`);
@@ -213,6 +213,7 @@ Neon Postgres   Claude API          Embeddings provider (cloud; stage 4b)
 - Scripts (seed, reindex, evals) in TypeScript, run locally or from GitHub Actions. No Python.
 - DB access: Prisma (schema, migrations, client).
 - Tests: Vitest (unit and DB tests), Playwright (e2e). See §5.9.
+- Styling: Tailwind CSS v4; design tokens declared in its CSS `@theme`, so they are CSS variables. No component library; native elements (e.g. `<dialog>`) where a primitive is needed (§9.1).
 
 ### 5.2 Agent core vs. HTTP layer (accepted)
 - `src/agent/` is a plain TypeScript module. An ESLint `no-restricted-imports` rule forbids `next/*` and `src/server/limits/*` there. It is a folder in the same project, not a separate package or monorepo.
@@ -465,14 +466,14 @@ Handoff flow:
 
 ### 9.1 Visual concept
 A printed theatre programme and playbill. Restrained, with no literal decoration.
-- Palette of 3: deep burgundy, warm cream, gold accent (highlighted seat).
+- **Dark theme.** Palette of 3: deep burgundy, near black, as the background (the curtain), warm cream for text (the programme paper), gold as the accent (highlighted seat).
 - Type: a serif display face (Playfair Display or Cormorant) and Inter for text. Check Cyrillic glyphs, since replies may be in other languages.
 - Thin rules and frames instead of shadows and gradients. Lots of whitespace.
 - Event card as a playbill. Ticket card with a perforated edge (CSS). Seat map as clean SVG with a stage silhouette and the customer's seat in gold.
 - The "assistant is replying" state gets one small themed detail. No animation for its own sake.
-- Copy reads like a theatre box office.
+- Copy reads like a warm theatre box office: courteous and brief, British English (theatre, colour), a little theatre vocabulary ("curtain up at 19:30", "your seats"), no puns, no emoji. Errors are plain and never blame the visitor ("Something went wrong on our side. Please try again."). Examples: empty chat "Good evening. Ask me about the playbill, your tickets or house rules."; handoff "I've passed this to our duty manager. They'll reply here shortly."
 - Operator panel uses the same tokens and fonts, kept minimal: ticket table, filters, tool-call log, demo banner (§3.4).
-- Design tokens are CSS variables (`--curtain`, `--paper`, `--gold`, …). **One theme in v1.** Light or dark is chosen at the prototype stage.
+- Design tokens are CSS variables (`--curtain`, `--paper`, `--gold`, …), declared in Tailwind's `@theme` (§5.1). **One theme in v1: dark.**
 - Responsive (recruiters will likely open it on a phone). Contrast is checked, especially gold on burgundy. Accessible: keyboard navigation and labelled SVG seats.
 - Avoid: curtain or mask drawings, 3D, excessive animation.
 
@@ -732,8 +733,8 @@ As a recruiter, I want a README that shows what was built and how well it works,
 
 | # | Question | Notes |
 |---|---|---|
-| 1 | Theatre name and copy tone | Needed by stage 1.5 |
-| 2 | Single theme: light or dark | Decided at the prototype (stage 1.5) |
+| 1 | ~~Theatre name and copy tone~~ | Resolved: The Candlewick Theatre; warm box-office tone (§1, §9.1, Decision log) |
+| 2 | ~~Single theme: light or dark~~ | Resolved: dark (§9.1, Decision log) |
 | 3 | ~~Persona display names; persona D~~ | Resolved: three personas, no D (§3.3, Decision log) |
 | 4 | Cloud embedding provider and model (e.g. Voyage AI, OpenAI) | Stage 4b; compare on evals |
 | 5 | Local embedding model for the eval comparison | Stage 6 |
@@ -745,7 +746,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 11 | ~~DB access layer~~ | Resolved: Prisma (Decision log) |
 | 12 | Multilinguality as a product | Only after the MVP |
 | 13 | "Both sides" demo page (customer chat and operator panel side by side) | Idea only, after the MVP; would help the README GIF |
-| 14 | Styling approach: Tailwind vs CSS Modules (tokens stay CSS variables either way); component libraries or not | Stage 1.5, with `DESIGN.md` |
+| 14 | ~~Styling approach; component libraries~~ | Resolved: Tailwind CSS v4, no component library (§5.1, Decision log) |
 | 15 | ~~Server Actions vs route handlers~~ | Resolved: route handlers only (Decision log) |
 
 ---
@@ -823,3 +824,6 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Cron fallback | The GitHub Actions `workflow_dispatch` fallback is part of US-3b and targets production only (§5.7) |
 | 2026-12-03 | Vercel build command | `vercel.json` sets `buildCommand: "npm run vercel-build"`: Vercel's docs do not say that a `vercel-build` script replaces `build` for a Next.js project. A GET-only route also answers HEAD (Next.js runs GET for it; checked in `next@16.4.6` source), accepted for the cron route (§5.7) |
 | 2026-12-03 | Migration compatibility | Every migration must work with the previous deployment, because `vercel-build` migrates before `next build` and a failed build leaves the database migrated: additive changes first; drops, renames and new NOT NULL columns without a default in a later PR (expand/contract) (§5.9) |
+| 2026-12-03 | Theatre name and copy tone | The fictional theatre is The Candlewick Theatre, London (a web search found no real theatre of that name; Candlewick is a historic City of London ward). Copy tone: warm box office, British English, no puns or emoji (§1, §9.1, §13 #1) |
+| 2026-12-03 | Theme | One dark theme: burgundy-black background, cream text, gold accent; contrast checked in the US-4 prototype (§9.1, §13 #2) |
+| 2026-12-03 | Styling | Tailwind CSS v4 with tokens in `@theme` (CSS variables); no component library, native elements such as `<dialog>`. Installing the packages and checking compatibility with Next 16.4.6 is part of US-4 and needs the usual package approval (§5.1, §13 #14) |

@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 1.5. Design prototype (stage 1 done 2026-12-03, pending the US-3b post-merge checks below)
-**Next task:** US-4 Programme-style design system (needs SPEC §13 #1 theatre name, #2 theme, #14 styling approach)
+**Next task:** US-4 Programme-style design system (branch `feat/us-4-design-system`; §13 #1, #2, #14 resolved 2026-12-03)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
