@@ -237,3 +237,25 @@ test("US-1: sign-out on /operator and /chat ends only that role's session", asyn
     page.getByRole("button", { name: "Sign in as Emma Carter", exact: true }),
   ).toBeVisible();
 });
+
+test("US-1: /chat with only an operator session redirects to the login screen", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAsOperator(page);
+
+  await page.goto("/chat");
+  await expect(page).toHaveURL("/");
+  await expect(openOperatorPanel(page)).toBeVisible();
+});
+
+test("US-1: /operator with only a customer session redirects to the login screen", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await signInAs(page, "Emma Carter");
+
+  await page.goto("/operator");
+  await expect(page).toHaveURL("/");
+  await expect(continueAs(page, "Emma Carter")).toBeVisible();
+});
