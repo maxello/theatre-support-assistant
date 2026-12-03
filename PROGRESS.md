@@ -4,6 +4,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 
 **Current stage:** 1.5. Design prototype (stage 1 done 2026-12-03, pending the US-3b post-merge checks below)
 **Next task:** US-4 Programme-style design system (branch `feat/us-4-design-system`; §13 #1, #2, #14 resolved 2026-12-03)
+**After US-4, before US-5:** `frontend-design` skill (applies `DESIGN.md`), a separate chore task on `chore/frontend-design-skill` (agreed 2026-12-03)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories

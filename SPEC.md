@@ -591,6 +591,8 @@ As a visitor, I want a consistent, theatre-programme look across the app, so tha
 - Artifact prototype of the event card, ticket card and seat map.
 - `DESIGN.md` with tokens (CSS variables), type scale, component rules; the single theme chosen; Cyrillic checked in the chosen fonts; gold-on-burgundy contrast checked.
 - Styling approach decided (§13 #14).
+- Base layer in the app: Tailwind v4 installed, tokens in `@theme`, fonts and base body styles in the root layout. No component restyling (Decision log "US-4 scope").
+- Contrast is checked by a unit test over the token values (Decision log "Contrast check").
 - Refs: §9.
 
 #### Stage 2: Chat with tools
@@ -827,3 +829,5 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Theatre name and copy tone | The fictional theatre is The Candlewick Theatre, London (a web search found no real theatre of that name; Candlewick is a historic City of London ward). Copy tone: warm box office, British English, no puns or emoji (§1, §9.1, §13 #1) |
 | 2026-12-03 | Theme | One dark theme: burgundy-black background, cream text, gold accent; contrast checked in the US-4 prototype (§9.1, §13 #2) |
 | 2026-12-03 | Styling | Tailwind CSS v4 with tokens in `@theme` (CSS variables); no component library, native elements such as `<dialog>`. Installing the packages and checking compatibility with Next 16.4.6 is part of US-4 and needs the usual package approval (§5.1, §13 #14) |
+| 2026-12-03 | US-4 scope | US-4 delivers the artifact prototype, `DESIGN.md` and a base layer in the app: Tailwind v4, tokens in `globals.css` `@theme`, fonts through `next/font` (self-hosted, no runtime requests to Google), base body styles in the root layout. Existing screens only inherit the base; the login screen is not restyled; the real cards and seat map come with US-6/7/8 (§9.3, §11.2) |
+| 2026-12-03 | Contrast check | WCAG contrast of token pairs is asserted by a unit test that reads the token values from `globals.css` (4.5:1 for text, 3:1 for non-text such as the gold seat), with no new package (§9.1) |
