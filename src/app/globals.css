@@ -1,0 +1,133 @@
+/* Design tokens and base layer (SPEC §5.1, §9.1; rules in DESIGN.md).
+   One dark theme. Colour tokens are #rrggbb only: src/ui/design-tokens.test.ts
+   reads them from the @theme blocks and checks their contrast. */
+@import "tailwindcss";
+
+@theme {
+  /* Only our palette: drop Tailwind's default colours. */
+  --color-*: initial;
+
+  --color-curtain: #1c0d12;
+  --color-crimson: #7a0e16;
+  --color-crimson-deep: #5e0a11;
+  --color-crimson-light: #cf5560;
+  --color-paper: #f3e9d7;
+  --color-paper-muted: #c9b9a3;
+  --color-gold: #d4a84b;
+  --color-seat-sold: #a8958a;
+
+  /* Type scale. Prata sizes: numeral, numeral-sm, display, title, heading.
+     Great Vibes: script. Inter: body, small, label. */
+  --text-numeral: 3.5rem;
+  --text-numeral--line-height: 0.85;
+  --text-numeral-sm: 2.75rem;
+  --text-numeral-sm--line-height: 0.9;
+  --text-display: 2.625rem;
+  --text-display--line-height: 0.95;
+  --text-title: 2rem;
+  --text-title--line-height: 1.05;
+  --text-heading: 1.625rem;
+  --text-heading--line-height: 1.1;
+  --text-script: 2rem;
+  --text-script--line-height: 1;
+  --text-body: 1rem;
+  --text-body--line-height: 1.55;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.45;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 0.14em;
+  --text-label--font-weight: 600;
+
+  --ease-theatre: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Font families come from next/font variables set on <html> (layout.tsx). */
+@theme inline {
+  --font-display: var(--font-prata), Georgia, serif;
+  --font-script: var(--font-great-vibes), cursive;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    /* Prata and Great Vibes ship one weight: never synthesise bold or italic. */
+    font-synthesis: none;
+  }
+
+  body {
+    background-color: var(--color-curtain);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    /* After any font shorthand, which would reset it. */
+    font-variant-numeric: lining-nums;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: var(--text-display);
+    line-height: var(--text-display--line-height);
+  }
+
+  h2 {
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+  }
+
+  h3 {
+    font-size: var(--text-heading);
+    line-height: var(--text-heading--line-height);
+  }
+
+  a {
+    color: var(--color-paper);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 0.55rem 1rem;
+    border: 1px solid var(--color-paper-muted);
+    background-color: transparent;
+    color: var(--color-paper);
+    cursor: pointer;
+    transition:
+      background-color 120ms var(--ease-theatre),
+      border-color 120ms var(--ease-theatre);
+  }
+
+  button:hover {
+    border-color: var(--color-paper);
+    background-color: var(--color-crimson-deep);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-paper);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
