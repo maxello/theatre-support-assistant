@@ -1,0 +1,31 @@
+# Manual fallback for the daily Vercel Cron (SPEC §5.7): calls
+# GET /api/cron/daily on production with the cron secret. Manual runs only.
+# Needs the repository secret CRON_SECRET and the repository variable
+# PRODUCTION_URL (https://<domain>, no trailing slash). Prints only the HTTP
+# status: the secret is sent from stdin and the response body is discarded.
+name: Cron fallback
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run-daily-cron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call /api/cron/daily on production
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          curl --version | head -n 1
+          status=$(printf 'Authorization: Bearer %s\n' "$CRON_SECRET" \
+            | curl -sS -o /dev/null -w '%{http_code}' --max-time 90 \
+              -H @- "$PRODUCTION_URL/api/cron/daily")
+          echo "HTTP status: $status"
+          case "$status" in
+            2??) ;;
+            *) exit 1 ;;
+          esac
