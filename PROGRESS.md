@@ -2,9 +2,8 @@
 
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
-**Current stage:** 1.5. Design prototype (stage 1 done 2026-12-03, pending the US-3b post-merge checks below)
-**Next task:** US-4 Programme-style design system (branch `feat/us-4-design-system`; §13 #1, #2, #14 resolved 2026-12-03)
-**After US-4, before US-5:** `frontend-design` skill (applies `DESIGN.md`), a separate chore task on `chore/frontend-design-skill` (agreed 2026-12-03)
+**Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
+**Next task:** `frontend-design` skill (applies `DESIGN.md`), a separate chore task on `chore/frontend-design-skill` (agreed 2026-12-03); then US-5
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -15,7 +14,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-1 | Persona login | 1 | done | 2026-12-03 |
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
-| US-4 | Programme-style design system | 1.5 | todo | |
+| US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
 | US-5 | Streaming chat with an agent core | 2 | todo | |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
@@ -93,6 +92,12 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Foreign keys from `support_tickets` (or any new table) must not block the seed's deletes of events, tickets or seats; the seed never touches session-bound data (SPEC §3.5).
   - `demo_visitor_id` is a bearer credential: whoever holds it acts as that visitor. Never return it from an API or render it on a page (operator panel, US-17).
   - The seed deletes every ticket on a seeded-hall event that is not in its plan, whoever owns it. Any feature that writes `event_tickets` must account for that.
-- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
+- US-4 (done 2026-12-03, branch `feat/us-4-design-system`): Tailwind CSS 4.3.5 (pinned, `@tailwindcss/postcss`); tokens and type scale in `src/app/globals.css` `@theme` (curtain, crimson, crimson-deep, crimson-light, paper, paper-muted, gold, seat-sold); Prata, Great Vibes and Inter through `next/font` (latin + cyrillic) in the root layout; base layer for the page, headings, links, buttons (including disabled), focus ring, reduced motion; contrast unit test `src/ui/design-tokens.test.ts` (17 pairs, both pinstripe shades); `DESIGN.md`. Decision log rows 2026-12-03 from "US-4 scope" to "Visual direction 2". Notes:
+  - Final prototype (private artifact): direction 2, https://claude.ai/artifact/EcQJ6Gk4B1wMYGB4U5Ufvy. Direction 1 (cream programme-paper cards) was explored and rejected: https://claude.ai/artifact/RgGaJVBEUbK3XvrdAn5aR3.
+  - The pinstripe surface, perforation and flourish are not in `globals.css` yet (no consumer). The first story with a card (US-6/7/8) adds them from the `DESIGN.md` recipes.
+  - Tailwind emits only theme variables that something uses: `--color-crimson-light` is absent from the built CSS until the perforation lands.
+  - Prata has lining but no tabular figures: tabular numbers (prices, rows, seats in lists) use Inter (`DESIGN.md` §3).
+  - Great Vibes only for fixed short English UI words, never titles, user or model text (§9.1).
+  - Rejected during the prototype: paper texture and wear marks (generated noise looks artificial; only a real scan would work), a wine "your seat" (red reads as "taken"), gold bands on cream.- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
