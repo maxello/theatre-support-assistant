@@ -259,7 +259,7 @@ Cards and citations are produced by the server from tool and database data, neve
 | `GET /api/personas` | Persona cards generated from data |
 | `POST /api/chat` | Send a message (with `client_message_id`), stream the reply |
 | `GET /api/conversations/:id/messages?after=` | Polling for operator replies (see "Operator reply delivery" below) |
-| `GET /api/events`, `GET /api/me/tickets`, `GET /api/halls/:key/seats/:section/:row/:n` | Direct read APIs; same authorization as tools |
+| `GET /api/events`, `GET /api/me/tickets`, `GET /api/me/tickets/:id`, `GET /api/halls/:key/seats/:section/:row/:n` | Direct read APIs; same authorization as tools. `/api/me/tickets` lists all of the user's tickets (`valid` and `returned`) with event, hall and seat, ordered by start time; `/:id` returns one of them, or 404 |
 | (all mutations) | Route handlers only; no Server Actions (Decision log) |
 | `GET /api/operator/tickets`, `GET /api/operator/conversations/:id`, `POST /api/operator/tickets/:id/reply`, `POST /api/operator/tickets/:id/status` | Operator panel; role and scope checked on the server |
 | `GET /api/cron/daily` | Reseed plus cleanup; protected by `CRON_SECRET` |
@@ -450,6 +450,7 @@ Handoff flow:
 - API keys stay server-side; the browser never calls the model.
 - Application logs (errors, metrics, limit hits) never contain message text. Conversation content exists only in the database, with automatic expiry.
 - Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin, built from the request scheme and the `Host` header the browser sent (not `request.nextUrl.origin`, which carries the server's own hostname under `next start`), with no env variable; a missing or foreign `Origin` gets 403.
+- Customer APIs that return per-user data send `Cache-Control: private, no-store`, errors included.
 - The cron endpoint requires `CRON_SECRET`.
 
 ---
@@ -561,10 +562,11 @@ As a visitor, I want to sign in as a fictional persona with one click, so that I
 
 **US-2. Data isolation**
 As a customer, I want to see only my own tickets, so that no one else's data is exposed.
-- `GET /api/me/tickets` returns only the session user's tickets.
-- Another persona's ticket or conversation id returns 404, the same as a missing one. A missing or wrong-role session returns 401.
+- `GET /api/me/tickets` returns only the session user's tickets (`valid` and `returned`, with event, hall and seat).
+- `GET /api/me/tickets/:id`: another persona's ticket id returns 404, the same as a missing one. A missing or wrong-role session returns 401.
 - Tests: persona A cannot read persona B's data through the direct API; the operator cookie is not accepted by customer APIs, and the reverse also holds.
-- Refs: §8.1.
+- Conversation isolation is tested in US-5 and US-16 (Decision log "US-2 scope").
+- Refs: §5.6, §8.1.
 
 **US-3. Always-fresh demo data**
 As a visitor, I want the playbill and persona tickets to always be in the future, so that the demo never looks stale.
@@ -592,7 +594,8 @@ As a customer, I want replies to stream as they are written, so that the assista
 - `POST /api/chat` streams the typed events from §5.5; messages are saved idempotently by `client_message_id`.
 - Iteration limit, tool timeouts, `max_tokens`, refusal and `max_tokens` stop reasons all end in a friendly fallback.
 - Prompt caching is set up for tools and the system prompt; the current date goes after the cache breakpoint.
-- Refs: §5.2-§5.5.
+- Conversation isolation: a conversation id of another persona or another visitor gets 404 from every route that takes one, the same as a missing id (§8.1).
+- Refs: §5.2-§5.5, §8.1.
 
 **US-6. Ask about the playbill**
 As a customer, I want to ask what's on (e.g. "this weekend", "10 September"), so that I can find a show.
@@ -666,7 +669,8 @@ As a customer with a complaint or an unusual request, I want to be passed to a p
 - The full handoff flow from §6.3: one open handoff per conversation, the bot stops replying, an English summary is stored.
 - The customer sees the handoff notice, the demo hint with "Open operator panel ↗", and operator replies through polling with the stop conditions in §5.6.
 - An honest waiting message is shown while no operator has replied.
-- Refs: §6.3, §5.6.
+- The polling route returns 404 for a conversation of another persona or another visitor, the same as a missing one (§8.1).
+- Refs: §6.3, §5.6, §8.1.
 
 **US-17. Operator panel**
 As an operator, I want a queue with full context for each ticket, so that I can reply without starting from scratch.
@@ -797,6 +801,11 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | Session delete rules | `sessions` → `demo_visitors` cascade; `sessions` → `users` restrict (§4) |
 | 2026-12-03 | US-1 placeholder pages | `/chat` and `/operator` are placeholders in US-1: a server-side session check for their own role, who is signed in, sign-out, and `redirect('/')` without a session. Replaced in US-5 and US-17 |
 | 2026-12-03 | Persona descriptions and suggestions | Descriptions are computed in code from event tickets; the login page reads them through a server module, so `GET /api/personas` and `GET /api/me` wait until a client needs them (`/api/me` in US-5). Suggested questions are a fixed list of 3-4 relative-wording strings, one a complaint that leads to a handoff (§3.2, §3.3, §5.6) |
+| 2026-12-03 | US-2 scope | US-2 covers event tickets only. Conversation isolation (another persona's or visitor's conversation id gets 404) is an acceptance criterion of US-5, and of US-16 for the polling route (§8.1, §11.2) |
+| 2026-12-03 | Own ticket by id | Added `GET /api/me/tickets/:id`: the session user's ticket, or 404 for a ticket of another user and for a missing or malformed id alike, so "not found, never forbidden" is testable through the direct API (§5.6, §8.1) |
+| 2026-12-03 | My tickets content | `GET /api/me/tickets` returns all of the session user's tickets, `valid` and `returned`, each with its status, event, hall and seat, ordered by start time. `get_my_tickets` (US-7) reuses the same query (§5.6, §6.1) |
+| 2026-12-03 | Session in route handlers | The session module also exports `getRequestSession(request, role, { db, now })`, which reads the role's cookie from the request and calls `readSession`; route handlers use it so DB tests can inject the clock. `getSession(role)` stays for pages. Cookies are still read only in that module (§3.4) |
+| 2026-12-03 | No caching of per-user responses | Customer APIs that return per-user data send `Cache-Control: private, no-store` on every response, errors included (§8.4) |
 | 2026-12-03 | E2E clock | E2E seeds `theatre_test` with the real time captured once per run and passes it to the specs, which read expectations from the seed plan; the server has no clock override. DB tests keep a fixed `now` (§5.9) |
 | 2026-12-03 | Returned tickets in descriptions | Persona descriptions also list returned upcoming tickets, so persona B differs from C before stage 5 (§3.3) |
 | 2026-12-03 | Origin source | The same-origin check compares `Origin` with the request scheme plus the `Host` header (falling back to the URL host only when there is no `Host` header), with no env variable; `request.nextUrl.origin` is not used because under `next start` it carries the server's own hostname; to be rechecked on Vercel in US-3b (§8.4) |

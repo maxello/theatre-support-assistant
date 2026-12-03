@@ -4,6 +4,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { DemoLoginBody, LogoutBody } from "./auth-schemas";
+import { logError } from "./log";
 import { isSameOrigin } from "./origin";
 import { signIn, signOut, type SessionDeps } from "./session";
 
@@ -16,15 +17,6 @@ async function readJson(request: NextRequest): Promise<unknown> {
   } catch {
     return undefined;
   }
-}
-
-function logError(route: string, error: unknown): void {
-  const name = error instanceof Error ? error.name : "UnknownError";
-  const code =
-    typeof error === "object" && error !== null && "code" in error
-      ? String(error.code)
-      : undefined;
-  console.error(`${route} failed`, { name, code });
 }
 
 export async function handleDemoLogin(
