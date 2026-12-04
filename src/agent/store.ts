@@ -1,0 +1,86 @@
+// Conversation persistence used by the core (SPEC §4, §5.3). The caller has
+// already authorized the conversation; the core still reads it by
+// (id, userId), so another user's id is "not found" (§8.1). The DB client is
+// injected, so unit tests use an in-memory store instead.
+
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+
+export interface StoredConversation {
+  id: string;
+  status: "bot" | "handed_off" | "closed";
+}
+
+export interface ToolCallRecord {
+  tool: string;
+  input: unknown;
+  // Validated tool output; null when the call failed.
+  result: unknown;
+  isError: boolean;
+  startedAt: Date;
+  durationMs: number;
+}
+
+export interface AssistantTurn {
+  conversationId: string;
+  text: string;
+  createdAt: Date;
+  toolCalls: ToolCallRecord[];
+}
+
+export interface ConversationStore {
+  findConversation(
+    id: string,
+    userId: string,
+  ): Promise<StoredConversation | null>;
+  saveAssistantTurn(turn: AssistantTurn): Promise<{ messageId: string }>;
+}
+
+const toJson = (value: unknown): Prisma.InputJsonValue =>
+  value as Prisma.InputJsonValue;
+
+const toNullableJson = (
+  value: unknown,
+): Prisma.InputJsonValue | typeof Prisma.DbNull =>
+  value === null || value === undefined ? Prisma.DbNull : toJson(value);
+
+export function createPrismaStore(db: PrismaClient): ConversationStore {
+  return {
+    async findConversation(id, userId) {
+      return db.conversation.findFirst({
+        where: { id, userId },
+        select: { id: true, status: true },
+      });
+    },
+
+    // One transaction: the message, its tool calls and the conversation's
+    // activity time, so readers never see a half-written turn.
+    async saveAssistantTurn(turn) {
+      const [message] = await db.$transaction([
+        db.message.create({
+          data: {
+            conversationId: turn.conversationId,
+            role: "assistant",
+            text: turn.text,
+            createdAt: turn.createdAt,
+            toolCalls: {
+              create: turn.toolCalls.map((call) => ({
+                tool: call.tool,
+                input: toJson(call.input ?? {}),
+                result: toNullableJson(call.result),
+                isError: call.isError,
+                startedAt: call.startedAt,
+                durationMs: call.durationMs,
+              })),
+            },
+          },
+          select: { id: true },
+        }),
+        db.conversation.update({
+          where: { id: turn.conversationId },
+          data: { lastActiveAt: turn.createdAt },
+        }),
+      ]);
+      return { messageId: message.id };
+    },
+  };
+}
