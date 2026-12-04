@@ -15,7 +15,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
-| US-5 | Streaming chat with an agent core | 2 | todo | |
+| US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route and page) | 2 | in progress | |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
 | US-8 | Explore a seat | 2 | todo | |
@@ -102,5 +102,15 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Great Vibes only for fixed short English UI words, never titles, user or model text (§9.1).
   - Rejected during the prototype: paper texture and wear marks (generated noise looks artificial; only a real scan would work), a wine "your seat" (red reads as "taken"), gold bands on cream.
 - Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
+- US-5a (branch `feat/us-5a-agent-core`; reviewed 2026-12-04): `runAgent` in `src/agent/run-agent.ts` with deps `{ store, tools, emit, clock?, signal? }`, returning `{ outcome: reply | fallback | handed_off | error, messageId, usage }`; settings in `src/agent/settings.ts`; event schemas in `src/agent/events.ts` (shared with the UI, imports only zod); `ConversationStore` and `createPrismaStore` in `src/agent/store.ts`; tool contract `defineTool`/`toToolDefinitions` in `src/agent/tools/registry.ts`; models `createAnthropicModel` and `createStubModel` in `src/agent/model/`; migration `add_conversations` (applied to `dev` and `theatre_test`). Decision log rows dated 2026-12-04 from "US-5 split" to "Event sink failures". Review notes:
+  - Fixed after review: an empty reply ends in the generic fallback and blank stored messages are never sent; a throwing event sink no longer loses the turn; tool events only for registered tools. One existing case ("an unknown tool" in the is_error `it.each`) was moved to its own test because the agreed fix removed its tool event.
+  - Not fixed: a `tool_use` stop without `tool_use` blocks (only a contract-violating response; ends in the generic fallback after one wasted call); no length limit on history text or UUID check on ids in the core (message length is US-9; ids are validated in 5b, a Prisma error ends in `fail()`).
+  - Checked by the tech lead: the `src/agent/` lint boundary rejects `@/server/session`, `../server/session`, `next/server` and `@/server/limits/*` and allows `@/server/log` (ESLint on stdin); `prisma migrate status` on `dev` is up to date.
+- For US-5b:
+  - The route checks the conversation by (userId, visitorId) before calling `runAgent`; test with two visitors on one persona and with another persona's id (404 both) (Decision log "Conversation scope in the core").
+  - Model selection by env var: the stub only outside production (`VERCEL_ENV=production` refuses it, §5.9).
+  - Map `outcome: handed_off` (no events) to a response; decide what a client disconnect does (the core already saves the turn).
+  - Manual checks on the real model (paid, ask first; key from `theatre-demo`): the request is accepted (effort `low`, adaptive thinking, two system blocks, strict tools); thinking blocks passed back within a turn pass the preserved-thinking check (needs a tool, so maybe US-6); `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; tone, plain prose and language rules by hand.
+- For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
