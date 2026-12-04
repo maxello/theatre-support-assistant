@@ -19,6 +19,7 @@ user-invocable: false
 - Colours only through the theme tokens (`bg-crimson`, `text-paper-muted`, `var(--color-gold)`). No hex, `rgb()`, `oklch()`, alpha or Tailwind arbitrary colour values (`bg-[#…]`, `text-white/80`) in components or CSS. Tailwind's default palette is removed (`--color-*: initial`), so a default colour class silently produces nothing.
 - Type sizes only from the `--text-*` scale (`text-display`, `text-label`, …). No size below `text-label`.
 - The `DESIGN.md` recipes (header rule, pinstripe, perforation, tear line, flourish) go into `globals.css` once, when the first component needs them, as written there; components reuse those classes and never copy the CSS.
+- No arbitrary size values (`text-[12.3px]`, `w-[10.4444px]`, `mt-[7px]`, `leading-[1.37]`). Spacing and sizes come from Tailwind's spacing scale (0.25rem step: 10px is `gap-2.5`, 22px is `p-5.5`), type from the `--text-*` scale. Exact pixel values only where `DESIGN.md` gives them (stripe widths, holes, notches, seat radii, the 480px container breakpoint), and only inside its recipes in `globals.css`, never as ad hoc utilities. A value off the scale that you think is needed: ask, don't approximate the design with a magic number.
 - Layout utilities and spacing from Tailwind's defaults (`DESIGN.md` §4). A card switches its layout with a container query on the card itself, never a viewport media query.
 - Tailwind 4 only emits tokens something uses: a token missing from the built CSS is expected until a consumer exists, not a bug.
 - No component library, icon set, animation library, image files for decoration or CSS-in-JS. New packages need the CLAUDE.md approval step.
@@ -66,5 +67,5 @@ British English, warm box office, brief, no puns, no emoji (SPEC §9.1). Reuse t
 
 - Look at the result at a narrow width (360px) and a wide one, in the production build (`npm run build` and `npm start`) or the Playwright browser. A card header must switch at a card width of 480px. If you couldn't look, say so in the report instead of claiming it looks right.
 - If you added or changed a token or a text/mark pair on a surface, the contrast test covers it and passes.
-- Grep your diff for raw colours (`#`, `rgb(`, `bg-[`, `text-[`), `font-bold` on display or script text, `shadow`, `gradient` outside the recipes, and `dangerouslySetInnerHTML`.
+- Grep your diff for raw colours (`#`, `rgb(`, `bg-[`, `text-[`), arbitrary sizes (`-[` with `px`, `rem` or a bare number), `font-bold` on display or script text, `shadow`, `gradient` outside the recipes, and `dangerouslySetInnerHTML`.
 - List anything you styled that `DESIGN.md` doesn't describe, so it can go into `DESIGN.md` or be removed.

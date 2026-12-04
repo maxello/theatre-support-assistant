@@ -48,7 +48,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
 - [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
 - [x] `e2e` skill, adapted from the job-tracker project. Its Environment section is completed in US-3a (test env loader and guard).
-- [x] `frontend-design` skill (applies `DESIGN.md`) (branch `chore/frontend-design-skill`, 2026-12-04). It triggers on markup and style work in `src/app` and `src/ui`; beyond `DESIGN.md` it bans CSS-in-JS and icon libraries and per-component restyling of the base `button`, `a`, `h1`-`h3`.
+- [x] `frontend-design` skill (applies `DESIGN.md`) (branch `chore/frontend-design-skill`, 2026-12-04). It triggers on markup and style work in `src/app` and `src/ui`; beyond `DESIGN.md` it bans CSS-in-JS and icon libraries, per-component restyling of the base `button`, `a`, `h1`-`h3`, and arbitrary size values (`w-[10.4px]`): sizes come from the spacing and `--text-*` scales, exact pixels only inside the `DESIGN.md` recipes.
 
 ## Notes for the next session
 - Scaffold is merged: Next 16.4.6 (pinned exactly: the 16.5.0 SWC binary is blocked by Windows Smart App Control on the dev machine; upgrade later as a separate chore), Node 26, TypeScript 5.9, ESLint 10, Vitest 5 (projects `unit` and `db`), Playwright 1.65, Prisma 7.10.1 (pinned), Zod 4.
