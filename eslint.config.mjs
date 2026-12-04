@@ -7,7 +7,8 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    // Agent core boundary (SPEC §5.2): no Next.js, no HTTP demo limits.
+    // Agent core boundary (SPEC §5.2): no Next.js, no HTTP demo limits, no
+    // session reading (the userId comes from the caller).
     files: ["src/agent/**"],
     rules: {
       "no-restricted-imports": [
@@ -22,9 +23,13 @@ const eslintConfig = defineConfig([
                 "@/server/limits/*",
                 "**/server/limits",
                 "**/server/limits/*",
+                "@/server/session",
+                "@/server/session*",
+                "**/server/session",
+                "**/server/session*",
               ],
               message:
-                "src/agent/ must not import next/* or the HTTP limits layer (SPEC §5.2).",
+                "src/agent/ must not import next/*, the HTTP limits layer or the session module (SPEC §5.2).",
             },
           ],
         },

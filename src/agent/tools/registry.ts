@@ -1,0 +1,100 @@
+// Tool registry contract (SPEC §6.2). A tool has a Zod input and output
+// schema and runs in code with the `userId` and `now` of the runAgent call,
+// never values from the model (§8.1). Definitions sent to the model are
+// strict, sorted by name (a stable cache prefix), and use only JSON Schema
+// that strict tool use supports; numeric and length constraints are dropped
+// from the JSON schema and still enforced by Zod.
+
+import type { Tool } from "@anthropic-ai/sdk/resources/messages";
+import { z } from "zod";
+
+export interface ToolContext {
+  userId: string;
+  now: Date;
+  // Aborted on the per-tool timeout and at the turn deadline.
+  signal: AbortSignal;
+}
+
+export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
+  name: string;
+  // What it does, when to use it, when not to, parameter formats (§6.2).
+  description: string;
+  input: I;
+  output: O;
+  run(input: z.output<I>, ctx: ToolContext): Promise<z.input<O>>;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyAgentTool = AgentTool<any, any>;
+
+export function defineTool<I extends z.ZodType, O extends z.ZodType>(
+  tool: AgentTool<I, O>,
+): AgentTool<I, O> {
+  return tool;
+}
+
+// Keywords strict tool use does not support (Claude API docs, "JSON Schema
+// limitations"), plus `$schema`.
+const UNSUPPORTED = new Set([
+  "$schema",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "multipleOf",
+  "minLength",
+  "maxLength",
+]);
+
+type JsonSchema = Record<string, unknown>;
+
+// Walks schema nodes only: property names under `properties` are kept even
+// when they look like a keyword.
+function toStrictSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(toStrictSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: JsonSchema = {};
+  for (const [key, value] of Object.entries(node as JsonSchema)) {
+    if (UNSUPPORTED.has(key)) continue;
+    if ((key === "properties" || key === "$defs") && value) {
+      out[key] = Object.fromEntries(
+        Object.entries(value as JsonSchema).map(([name, child]) => [
+          name,
+          toStrictSchema(child),
+        ]),
+      );
+    } else if (
+      key === "items" ||
+      key === "anyOf" ||
+      key === "allOf" ||
+      key === "oneOf" ||
+      key === "prefixItems"
+    ) {
+      out[key] = toStrictSchema(value);
+    } else {
+      out[key] = value;
+    }
+  }
+  if (out.type === "object") out.additionalProperties = false;
+  return out;
+}
+
+export function toToolDefinitions(tools: readonly AnyAgentTool[]): Tool[] {
+  const names = new Set<string>();
+  for (const tool of tools) {
+    if (names.has(tool.name)) {
+      throw new Error(`Duplicate tool name: ${tool.name}`);
+    }
+    names.add(tool.name);
+  }
+  return [...tools]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      strict: true,
+      input_schema: toStrictSchema(
+        z.toJSONSchema(tool.input, { io: "input" }),
+      ) as Tool["input_schema"],
+    }));
+}

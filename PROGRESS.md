@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-5 (needs the Anthropic Console workspaces below for its manual check on the real model)
+**Next task:** US-5a (agent core, branch `feat/us-5a-agent-core`), then US-5b (chat route and page)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -15,7 +15,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
-| US-5 | Streaming chat with an agent core | 2 | todo | |
+| US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route and page) | 2 | in progress | |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
 | US-8 | Explore a seat | 2 | todo | |
@@ -42,7 +42,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Commit the `AGENTS.md` that `next dev` generates (Next.js agent rules) (PR #14, 2026-12-03).
 - [x] Vercel project `theatre-support-assistant` (2026-12-03): Function Region `fra1` and Node.js 26.x set in the dashboard; no integrations; not deployed yet.
 - [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
-- [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
+- [x] Anthropic Console workspaces `theatre-demo` and `theatre-evals` (2026-12-04), Monthly spend limit $1 each, with $5 of credit on the account. Use workspace-scoped keys only (one per place: Vercel production, Vercel preview, local dev, evals); never the default workspace (its spend limit does not cover all usage). Prompt caches are isolated per workspace. Revisit the demo limit before the demo is shared (US-9 adds the daily $1 budget in code, which is above this monthly cap; US-20).
 - [ ] When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
@@ -102,5 +102,15 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Great Vibes only for fixed short English UI words, never titles, user or model text (§9.1).
   - Rejected during the prototype: paper texture and wear marks (generated noise looks artificial; only a real scan would work), a wine "your seat" (red reads as "taken"), gold bands on cream.
 - Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
+- US-5a (branch `feat/us-5a-agent-core`; reviewed 2026-12-04): `runAgent` in `src/agent/run-agent.ts` with deps `{ store, tools, emit, clock?, signal? }`, returning `{ outcome: reply | fallback | handed_off | error, messageId, usage }`; settings in `src/agent/settings.ts`; event schemas in `src/agent/events.ts` (shared with the UI, imports only zod); `ConversationStore` and `createPrismaStore` in `src/agent/store.ts`; tool contract `defineTool`/`toToolDefinitions` in `src/agent/tools/registry.ts`; models `createAnthropicModel` and `createStubModel` in `src/agent/model/`; migration `add_conversations` (applied to `dev` and `theatre_test`). Decision log rows dated 2026-12-04 from "US-5 split" to "Event sink failures". Review notes:
+  - Fixed after review: an empty reply ends in the generic fallback and blank stored messages are never sent; a throwing event sink no longer loses the turn; tool events only for registered tools. One existing case ("an unknown tool" in the is_error `it.each`) was moved to its own test because the agreed fix removed its tool event.
+  - Not fixed: a `tool_use` stop without `tool_use` blocks (only a contract-violating response; ends in the generic fallback after one wasted call); no length limit on history text or UUID check on ids in the core (message length is US-9; ids are validated in 5b, a Prisma error ends in `fail()`).
+  - Checked by the tech lead: the `src/agent/` lint boundary rejects `@/server/session`, `../server/session`, `next/server` and `@/server/limits/*` and allows `@/server/log` (ESLint on stdin); `prisma migrate status` on `dev` is up to date.
+- For US-5b:
+  - The route checks the conversation by (userId, visitorId) before calling `runAgent`; test with two visitors on one persona and with another persona's id (404 both) (Decision log "Conversation scope in the core").
+  - Model selection by env var: the stub only outside production (`VERCEL_ENV=production` refuses it, §5.9).
+  - Map `outcome: handed_off` (no events) to a response; decide what a client disconnect does (the core already saves the turn).
+  - Manual checks on the real model (paid, ask first; key from `theatre-demo`): the request is accepted (effort `low`, adaptive thinking, two system blocks, strict tools); thinking blocks passed back within a turn pass the preserved-thinking check (needs a tool, so maybe US-6); `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; tone, plain prose and language rules by hand.
+- For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.

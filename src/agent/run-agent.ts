@@ -1,0 +1,370 @@
+// Agent core entry point (SPEC §5.2, §5.3). Plain TypeScript: no Next.js,
+// no HTTP demo limits, no session reading. The caller passes an
+// authenticated `userId`, the stored history (ending with the new user
+// message), the injected clock (`now`) and the model.
+//
+// Loop: stream the model; on `tool_use` validate each input with Zod, run the
+// tool with a timeout, validate the output, and send all results back in one
+// user message; repeat up to MAX_ITERATIONS. Within the turn the assistant
+// content (thinking blocks included) goes back unchanged. Every bad ending
+// (iteration limit, refusal, max_tokens, other stop reasons, model error,
+// turn deadline, external abort) streams and saves a fallback text. The
+// turn is saved once at the end (message, tool calls, activity time).
+// A turn that streams no text ends in the generic fallback too. A failing
+// event sink (deps.emit) is logged once and later events are dropped; the
+// turn still runs to the end and is saved.
+//
+// Logs carry only error names and codes (src/server/log.ts): never message
+// text, tool inputs or results.
+
+import type {
+  Message,
+  MessageParam,
+  StopReason,
+  ToolResultBlockParam,
+  ToolUseBlock,
+  Usage,
+} from "@anthropic-ai/sdk/resources/messages";
+import { z } from "zod";
+import { logError } from "@/server/log";
+import { AgentEventSchema, type AgentEvent } from "./events";
+import { ERROR_MESSAGE, FALLBACK, TOOL_ERROR } from "./fallbacks";
+import { toModelMessages, type HistoryMessage } from "./history";
+import type { ChatModel, ModelRequest } from "./model/types";
+import { buildSystem } from "./prompt";
+import {
+  EFFORT,
+  MAX_ITERATIONS,
+  MAX_TOKENS,
+  MODEL_ID,
+  TOOL_TIMEOUT_MS,
+  TURN_DEADLINE_MS,
+} from "./settings";
+import type { ConversationStore, ToolCallRecord } from "./store";
+import { toToolDefinitions, type AnyAgentTool } from "./tools/registry";
+
+export interface RunAgentArgs {
+  userId: string;
+  conversationId: string;
+  messages: HistoryMessage[];
+  now: Date;
+  model: ChatModel;
+}
+
+export interface RunAgentDeps {
+  store: ConversationStore;
+  tools: readonly AnyAgentTool[];
+  emit: (event: AgentEvent) => void;
+  // Monotonic milliseconds for tool durations; defaults to performance.now.
+  clock?: () => number;
+  // External abort (e.g. the request's signal in 5b); ends the turn like the
+  // deadline.
+  signal?: AbortSignal;
+}
+
+export interface AgentUsage {
+  inputTokens: number;
+  cachedInputTokens: number;
+  cacheCreationInputTokens: number;
+  outputTokens: number;
+}
+
+export type AgentOutcome = "reply" | "fallback" | "handed_off" | "error";
+
+export interface AgentResult {
+  outcome: AgentOutcome;
+  messageId: string | null;
+  usage: AgentUsage;
+}
+
+const ArgsSchema = z.object({
+  userId: z.string().min(1),
+  conversationId: z.string().min(1),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant", "operator", "notice"]),
+        text: z.string(),
+      }),
+    )
+    .min(1)
+    .refine((messages) => messages.at(-1)?.role === "user", {
+      message: "The history must end with a user message",
+    }),
+  now: z.date(),
+  model: z.custom<ChatModel>(
+    (model) => typeof (model as ChatModel | null)?.stream === "function",
+  ),
+});
+
+class TurnAbortedError extends Error {
+  name = "TurnAbortedError";
+}
+class ToolTimeoutError extends Error {
+  name = "ToolTimeoutError";
+}
+class InvalidToolOutputError extends Error {
+  name = "InvalidToolOutputError";
+}
+
+const STOP_FALLBACK: Partial<Record<StopReason, string>> = {
+  refusal: FALLBACK.refusal,
+  max_tokens: FALLBACK.tooLong,
+  model_context_window_exceeded: FALLBACK.tooLong,
+};
+
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason), {
+      once: true,
+    });
+  });
+}
+
+function addUsage(total: AgentUsage, usage: Usage): void {
+  total.inputTokens += usage.input_tokens;
+  total.cachedInputTokens += usage.cache_read_input_tokens ?? 0;
+  total.cacheCreationInputTokens += usage.cache_creation_input_tokens ?? 0;
+  total.outputTokens += usage.output_tokens;
+}
+
+export async function runAgent(
+  args: RunAgentArgs,
+  deps: RunAgentDeps,
+): Promise<AgentResult> {
+  ArgsSchema.parse(args);
+  const { userId, conversationId, now, model } = args;
+  const clock = deps.clock ?? (() => performance.now());
+  const startTick = clock();
+  const elapsedNow = () => new Date(now.getTime() + (clock() - startTick));
+  let sinkFailed = false;
+  const emit = (event: AgentEvent) => {
+    const valid = AgentEventSchema.parse(event);
+    if (sinkFailed) return;
+    try {
+      deps.emit(valid);
+    } catch (error) {
+      sinkFailed = true;
+      logError("agent.emit", error);
+    }
+  };
+  const usage: AgentUsage = {
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    cacheCreationInputTokens: 0,
+    outputTokens: 0,
+  };
+  const fail = (): AgentResult => {
+    emit({ type: "error", message: ERROR_MESSAGE });
+    return { outcome: "error", messageId: null, usage };
+  };
+
+  // §5.3 step 6. Read by (id, userId) as defence in depth only: isolation
+  // between visitors of the same persona (§3.4, §8.1) is the caller's job
+  // (5b). Not found = error.
+  let conversation;
+  try {
+    conversation = await deps.store.findConversation(conversationId, userId);
+  } catch (error) {
+    logError("agent.find-conversation", error);
+    return fail();
+  }
+  if (!conversation) return fail();
+  if (conversation.status === "handed_off") {
+    return { outcome: "handed_off", messageId: null, usage };
+  }
+
+  // One abort for the whole turn: the deadline or the caller's signal.
+  const turn = new AbortController();
+  const deadline = setTimeout(
+    () => turn.abort(new TurnAbortedError("Turn deadline")),
+    TURN_DEADLINE_MS,
+  );
+  const onExternalAbort = () =>
+    turn.abort(new TurnAbortedError("Aborted by the caller"));
+  if (deps.signal?.aborted) onExternalAbort();
+  deps.signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  // Streamed text; consecutive iterations (and a fallback) are separated by
+  // a blank line. What is streamed is exactly what is saved.
+  let text = "";
+  let iterationHasText = false;
+  const emitText = (chunk: string) => {
+    if (!chunk) return;
+    if (!iterationHasText && text) {
+      text += "\n\n";
+      emit({ type: "text_delta", text: "\n\n" });
+    }
+    iterationHasText = true;
+    text += chunk;
+    emit({ type: "text_delta", text: chunk });
+  };
+
+  const toolsByName = new Map(deps.tools.map((tool) => [tool.name, tool]));
+  const toolDefinitions = toToolDefinitions(deps.tools);
+  const system = buildSystem(now);
+  const messages: MessageParam[] = toModelMessages(args.messages);
+  const toolCalls: ToolCallRecord[] = [];
+
+  async function runTool(
+    block: ToolUseBlock,
+  ): Promise<{ result: ToolResultBlockParam; record: ToolCallRecord }> {
+    const startedAt = elapsedNow();
+    const started = clock();
+    // Tool events only for registered tools: a model-made name never
+    // reaches the client.
+    const registered = toolsByName.has(block.name);
+    const finish = (output: unknown, error: string | null) => {
+      if (registered) {
+        emit({
+          type: "tool_finished",
+          tool: block.name,
+          status: error ? "error" : "ok",
+        });
+      }
+      return {
+        result: error
+          ? {
+              type: "tool_result" as const,
+              tool_use_id: block.id,
+              content: error,
+              is_error: true,
+            }
+          : {
+              type: "tool_result" as const,
+              tool_use_id: block.id,
+              content: JSON.stringify(output),
+            },
+        record: {
+          tool: block.name,
+          input: block.input,
+          result: error ? null : output,
+          isError: Boolean(error),
+          startedAt,
+          durationMs: Math.max(0, Math.round(clock() - started)),
+        },
+      };
+    };
+
+    const tool = toolsByName.get(block.name);
+    const input = tool?.input.safeParse(block.input);
+    if (!tool || !input?.success) return finish(null, TOOL_ERROR.invalidInput);
+
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(new ToolTimeoutError("Tool timed out")),
+      TOOL_TIMEOUT_MS,
+    );
+    const onTurnAbort = () => controller.abort(turn.signal.reason);
+    if (turn.signal.aborted) onTurnAbort();
+    turn.signal.addEventListener("abort", onTurnAbort, { once: true });
+    try {
+      const raw = await Promise.race([
+        tool.run(input.data, { userId, now, signal: controller.signal }),
+        rejectOnAbort(controller.signal),
+      ]);
+      const output = tool.output.safeParse(raw);
+      if (!output.success) {
+        logError("agent.tool", new InvalidToolOutputError());
+        return finish(null, TOOL_ERROR.failed);
+      }
+      return finish(output.data, null);
+    } catch (error) {
+      logError("agent.tool", error);
+      return finish(null, TOOL_ERROR.failed);
+    } finally {
+      clearTimeout(timer);
+      turn.signal.removeEventListener("abort", onTurnAbort);
+    }
+  }
+
+  let fallback: string | null = null;
+  try {
+    for (let iteration = 1; ; iteration += 1) {
+      iterationHasText = false;
+      const request: ModelRequest = {
+        model: MODEL_ID,
+        max_tokens: MAX_TOKENS,
+        thinking: { type: "adaptive" },
+        output_config: { effort: EFFORT },
+        system,
+        ...(toolDefinitions.length > 0 ? { tools: toolDefinitions } : {}),
+        messages,
+      };
+
+      let message: Message;
+      try {
+        message = await model.stream(request, {
+          signal: turn.signal,
+          onTextDelta: emitText,
+        });
+      } catch (error) {
+        logError("agent.model", error);
+        fallback = FALLBACK.generic;
+        break;
+      }
+      addUsage(usage, message.usage);
+
+      if (message.stop_reason === "end_turn") break;
+      if (message.stop_reason !== "tool_use") {
+        // Never run tools of a refused or truncated response.
+        fallback =
+          (message.stop_reason && STOP_FALLBACK[message.stop_reason]) ||
+          FALLBACK.generic;
+        break;
+      }
+      if (iteration >= MAX_ITERATIONS) {
+        fallback = FALLBACK.iterationLimit;
+        break;
+      }
+
+      const blocks = message.content.filter(
+        (block): block is ToolUseBlock => block.type === "tool_use",
+      );
+      for (const block of blocks) {
+        if (toolsByName.has(block.name)) {
+          emit({ type: "tool_started", tool: block.name });
+        }
+      }
+      const outcomes = await Promise.all(blocks.map(runTool));
+      for (const outcome of outcomes) toolCalls.push(outcome.record);
+
+      if (turn.signal.aborted) {
+        fallback = FALLBACK.generic;
+        break;
+      }
+      messages.push(
+        { role: "assistant", content: message.content },
+        { role: "user", content: outcomes.map((outcome) => outcome.result) },
+      );
+    }
+  } finally {
+    clearTimeout(deadline);
+    deps.signal?.removeEventListener("abort", onExternalAbort);
+  }
+
+  // An empty reply (only thinking, or nothing after tool results).
+  if (!fallback && text.trim() === "") fallback = FALLBACK.generic;
+
+  if (fallback) {
+    iterationHasText = false;
+    emitText(fallback);
+  }
+
+  let messageId: string;
+  try {
+    ({ messageId } = await deps.store.saveAssistantTurn({
+      conversationId,
+      text,
+      createdAt: elapsedNow(),
+      toolCalls,
+    }));
+  } catch (error) {
+    logError("agent.save", error);
+    return fail();
+  }
+
+  emit({ type: "done", messageId, unsourced: false });
+  return { outcome: fallback ? "fallback" : "reply", messageId, usage };
+}

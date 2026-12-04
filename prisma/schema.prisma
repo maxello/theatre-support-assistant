@@ -1,6 +1,6 @@
 // Prisma schema (SPEC §4). The connection URL is set in prisma.config.ts
-// (Prisma 7). Seeded tables, plus demo visitors and sessions (US-1);
-// conversation tables come in later stories.
+// (Prisma 7). Seeded tables, demo visitors and sessions (US-1), and
+// conversations with their messages and tool calls (US-5a).
 
 generator client {
   provider        = "prisma-client"
@@ -34,14 +34,28 @@ enum SeatSection {
   balcony
 }
 
+enum ConversationStatus {
+  bot
+  handed_off
+  closed
+}
+
+enum MessageRole {
+  user
+  assistant
+  operator
+  notice
+}
+
 model User {
   id          String  @id @default(uuid(7)) @db.Uuid
   role        Role
   displayName String  @map("display_name")
   personaKey  String? @unique @map("persona_key")
 
-  eventTickets EventTicket[]
-  sessions     Session[]
+  eventTickets  EventTicket[]
+  sessions      Session[]
+  conversations Conversation[]
 
   @@map("users")
 }
@@ -124,7 +138,8 @@ model DemoVisitor {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   lastActiveAt DateTime @map("last_active_at") @db.Timestamptz(3)
 
-  sessions Session[]
+  sessions      Session[]
+  conversations Conversation[]
 
   @@map("demo_visitors")
 }
@@ -145,7 +160,70 @@ model Session {
   visitor DemoVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
   user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  conversations Conversation[]
+
   @@index([visitorId, role])
   @@index([userId])
   @@map("sessions")
+}
+
+// A chat owned by (user, visitor) (SPEC §4, §8.1). Deleted with its visitor
+// (cascade, used by the cron cleanup); a user with conversations cannot be
+// deleted (restrict); deleting the session it was created in (a persona
+// switch) keeps it (set null).
+model Conversation {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  userId             String             @map("user_id") @db.Uuid
+  visitorId          String             @map("visitor_id") @db.Uuid
+  createdInSessionId String?            @map("created_in_session_id") @db.Uuid
+  status             ConversationStatus @default(bot)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastActiveAt       DateTime           @map("last_active_at") @db.Timestamptz(3)
+
+  user             User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  visitor          DemoVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  createdInSession Session?    @relation(fields: [createdInSessionId], references: [id], onDelete: SetNull)
+  messages         Message[]
+
+  @@index([userId, visitorId])
+  @@index([visitorId])
+  @@index([createdInSessionId])
+  @@map("conversations")
+}
+
+// One chat line (SPEC §4). `client_message_id` is set on user messages
+// (idempotent saving, US-5b) and null on the others; unique per conversation.
+model Message {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  conversationId  String      @map("conversation_id") @db.Uuid
+  clientMessageId String?     @map("client_message_id") @db.Uuid
+  role            MessageRole
+  text            String
+  citations       Json?
+  unsourced       Boolean     @default(false)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  toolCalls    ToolCall[]
+
+  @@unique([conversationId, clientMessageId])
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// A tool call of an assistant message, for the operator's log (SPEC §4).
+model ToolCall {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  messageId  String   @map("message_id") @db.Uuid
+  tool       String
+  input      Json
+  result     Json?
+  isError    Boolean  @map("is_error")
+  startedAt  DateTime @map("started_at") @db.Timestamptz(3)
+  durationMs Int      @map("duration_ms")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("tool_calls")
 }

@@ -1,0 +1,1033 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { AgentEventSchema, type AgentEvent } from "./events";
+import { FALLBACK, TOOL_ERROR } from "./fallbacks";
+import type { HistoryMessage } from "./history";
+import type { ModelRequest } from "./model/types";
+import { createStubModel, type StubModel, type StubStep } from "./model/stub";
+import { buildSystem } from "./prompt";
+import { runAgent, type RunAgentDeps } from "./run-agent";
+import {
+  EFFORT,
+  MAX_ITERATIONS,
+  MAX_TOKENS,
+  MODEL_ID,
+  TOOL_TIMEOUT_MS,
+  TURN_DEADLINE_MS,
+} from "./settings";
+import type { AssistantTurn, ConversationStore } from "./store";
+import {
+  defineTool,
+  toToolDefinitions,
+  type AnyAgentTool,
+  type ToolContext,
+} from "./tools/registry";
+
+// US-5a: the agent loop (SPEC §5.2-§5.4, §8.2, §8.3) with the scripted stub
+// model, an in-memory store and an injected clock. Tools exist only here.
+
+const USER_ID = "0193a0b2-0000-7000-8000-000000000001";
+const OTHER_USER_ID = "0193a0b2-0000-7000-8000-000000000002";
+const CONVERSATION_ID = "0193a0b2-0000-7000-8000-0000000000c1";
+const MESSAGE_ID = "0193a0b2-0000-7000-8000-0000000000a1";
+const NOW = new Date("2027-02-10T12:00:00Z");
+const USER_TEXT = "What's on this weekend? My code word is plum-velvet.";
+
+// ---- content blocks and script steps ------------------------------------
+
+const text = (value: string) => ({
+  type: "text",
+  text: value,
+  citations: null,
+});
+const thinking = (signature: string) => ({
+  type: "thinking",
+  thinking: "",
+  signature,
+});
+const toolUse = (id: string, name: string, input: unknown) => ({
+  type: "tool_use",
+  id,
+  name,
+  input,
+});
+
+function reply(
+  content: unknown[],
+  stop_reason = "end_turn",
+  usage?: Record<string, number | null>,
+): StubStep {
+  return { message: { content, stop_reason, usage } } as StubStep;
+}
+
+// ---- in-memory store -----------------------------------------------------
+
+function createFakeStore(status: "bot" | "handed_off" | "closed" = "bot") {
+  const saved: AssistantTurn[] = [];
+  const lookups: Array<[string, string]> = [];
+  let failSave = false;
+  const store: ConversationStore = {
+    async findConversation(id, userId) {
+      lookups.push([id, userId]);
+      return id === CONVERSATION_ID && userId === USER_ID
+        ? { id, status }
+        : null;
+    },
+    async saveAssistantTurn(turn) {
+      if (failSave) {
+        throw Object.assign(new Error("relation db.internal is locked"), {
+          code: "P1001",
+        });
+      }
+      saved.push(structuredClone(turn));
+      return { messageId: MESSAGE_ID };
+    },
+  };
+  return {
+    store,
+    saved,
+    lookups,
+    failNextSave: () => {
+      failSave = true;
+    },
+  };
+}
+
+// ---- tools ---------------------------------------------------------------
+
+let ticks = 0;
+const clock = () => ticks;
+const contexts: ToolContext[] = [];
+const runs: string[] = [];
+
+const EchoInput = z.object({ word: z.string().min(1) }).strict();
+const EchoOutput = z.object({ echo: z.string() }).strict();
+
+const echoTool = defineTool({
+  name: "echo_tool",
+  description: "Echo a word.",
+  input: EchoInput,
+  output: EchoOutput,
+  run: async (input, ctx) => {
+    runs.push(`echo:${input.word}`);
+    contexts.push(ctx);
+    ticks += 250;
+    return { echo: input.word };
+  },
+});
+
+const throwingTool = defineTool({
+  name: "throwing_tool",
+  description: "Always fails.",
+  input: z.object({}).strict(),
+  output: EchoOutput,
+  run: async () => {
+    runs.push("throwing");
+    ticks += 40;
+    throw Object.assign(new Error("connect ECONNREFUSED db.internal:5432"), {
+      code: "ECONNREFUSED",
+    });
+  },
+});
+
+const badOutputTool = defineTool({
+  name: "bad_output_tool",
+  description: "Returns the wrong shape.",
+  input: z.object({}).strict(),
+  output: EchoOutput,
+  run: async () => {
+    runs.push("bad_output");
+    return { echo: 42, leaked: "internal-row-7" } as never;
+  },
+});
+
+const hangingSignals: AbortSignal[] = [];
+const hangingTool = defineTool({
+  name: "hanging_tool",
+  description: "Never finishes.",
+  input: z.object({}).strict(),
+  output: EchoOutput,
+  run: (_, ctx) => {
+    runs.push("hanging");
+    hangingSignals.push(ctx.signal);
+    return new Promise(() => {});
+  },
+});
+
+const ALL_TOOLS: AnyAgentTool[] = [
+  echoTool,
+  throwingTool,
+  badOutputTool,
+  hangingTool,
+];
+
+// ---- runner --------------------------------------------------------------
+
+interface RunOptions {
+  tools?: AnyAgentTool[];
+  history?: HistoryMessage[];
+  status?: "bot" | "handed_off" | "closed";
+  conversationId?: string;
+  userId?: string;
+  signal?: AbortSignal;
+  failSave?: boolean;
+  // Makes deps.emit throw for matching events (a broken stream sink).
+  emitThrows?: (event: AgentEvent) => boolean;
+}
+
+function start(script: StubStep[], options: RunOptions = {}) {
+  const model = createStubModel(script);
+  const events: AgentEvent[] = [];
+  const fake = createFakeStore(options.status);
+  if (options.failSave) fake.failNextSave();
+  const deps: RunAgentDeps = {
+    store: fake.store,
+    tools: options.tools ?? ALL_TOOLS,
+    emit: (event) => {
+      if (options.emitThrows?.(event)) {
+        throw Object.assign(new Error("stream closed: Good evening"), {
+          code: "ERR_STREAM_CLOSED",
+        });
+      }
+      events.push(event);
+    },
+    clock,
+    signal: options.signal,
+  };
+  const promise = runAgent(
+    {
+      userId: options.userId ?? USER_ID,
+      conversationId: options.conversationId ?? CONVERSATION_ID,
+      messages: options.history ?? [{ role: "user", text: USER_TEXT }],
+      now: NOW,
+      model,
+    },
+    deps,
+  );
+  return { model, events, fake, promise };
+}
+
+async function run(script: StubStep[], options: RunOptions = {}) {
+  const started = start(script, options);
+  const result = await started.promise;
+  return { ...started, result };
+}
+
+// Guards, so a missing request or saved turn fails on an assertion.
+function requestAt(model: StubModel, index: number): ModelRequest {
+  expect(model.requests.length).toBeGreaterThan(index);
+  return model.requests[index];
+}
+function savedTurn(fake: { saved: AssistantTurn[] }): AssistantTurn {
+  expect(fake.saved).toHaveLength(1);
+  return fake.saved[0];
+}
+
+const streamedText = (events: AgentEvent[]) =>
+  events
+    .filter((event) => event.type === "text_delta")
+    .map((event) => (event.type === "text_delta" ? event.text : ""))
+    .join("");
+
+const lastUserContent = (request: ModelRequest) =>
+  (request.messages.at(-1) as { role: string; content: unknown }).content;
+
+const allOutput = (r: {
+  events: AgentEvent[];
+  fake: { saved: AssistantTurn[] };
+  model: { requests: unknown[] };
+}) =>
+  JSON.stringify(r.events) +
+  JSON.stringify(r.fake.saved) +
+  JSON.stringify(r.model.requests);
+
+let consoleError: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  ticks = 0;
+  contexts.length = 0;
+  runs.length = 0;
+  hangingSignals.length = 0;
+  consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  consoleError.mockRestore();
+  vi.useRealTimers();
+});
+
+// ---- tests ---------------------------------------------------------------
+
+describe("runAgent: final answer", () => {
+  it("streams text deltas, saves the reply and ends with done", async () => {
+    const r = await run([
+      reply([thinking("sig-1"), text("Good evening. "), text("Two shows.")]),
+    ]);
+
+    expect(r.events).toEqual([
+      { type: "text_delta", text: "Good evening. " },
+      { type: "text_delta", text: "Two shows." },
+      { type: "done", messageId: MESSAGE_ID, unsourced: false },
+    ]);
+    for (const event of r.events) {
+      expect(AgentEventSchema.safeParse(event).success).toBe(true);
+    }
+    expect(r.result.outcome).toBe("reply");
+    expect(r.result.messageId).toBe(MESSAGE_ID);
+    expect(r.fake.saved).toHaveLength(1);
+    expect(savedTurn(r.fake)).toMatchObject({
+      conversationId: CONVERSATION_ID,
+      text: "Good evening. Two shows.",
+      toolCalls: [],
+    });
+    expect(r.model.requests).toHaveLength(1);
+  });
+
+  it("sums usage over iterations and reports it", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use", {
+        input_tokens: 100,
+        output_tokens: 20,
+        cache_read_input_tokens: 4000,
+        cache_creation_input_tokens: 0,
+      }),
+      reply([text("Done.")], "end_turn", {
+        input_tokens: 150,
+        output_tokens: 30,
+        cache_read_input_tokens: 3900,
+        cache_creation_input_tokens: null,
+      }),
+    ]);
+
+    expect(r.result.usage).toEqual({
+      inputTokens: 250,
+      cachedInputTokens: 7900,
+      cacheCreationInputTokens: 0,
+      outputTokens: 50,
+    });
+  });
+
+  it("counts cache creation tokens", async () => {
+    const r = await run([
+      reply([text("Hello.")], "end_turn", {
+        input_tokens: 10,
+        output_tokens: 3,
+        cache_read_input_tokens: null,
+        cache_creation_input_tokens: 600,
+      }),
+    ]);
+    expect(r.result.usage).toEqual({
+      inputTokens: 10,
+      cachedInputTokens: 0,
+      cacheCreationInputTokens: 600,
+      outputTokens: 3,
+    });
+  });
+});
+
+describe("runAgent: request shape", () => {
+  it("sends the model settings, the system blocks and strict tools", async () => {
+    const r = await run([reply([text("Hello.")])]);
+    const request = requestAt(r.model, 0) as unknown as Record<string, unknown>;
+
+    expect(request.model).toBe(MODEL_ID);
+    expect(MODEL_ID).toBe("claude-haiku-5-5");
+    expect(request.max_tokens).toBe(MAX_TOKENS);
+    expect(MAX_TOKENS).toBe(4096);
+    expect(request.output_config).toEqual({ effort: EFFORT });
+    expect(EFFORT).toBe("low");
+    expect(request.thinking).toEqual({ type: "adaptive" });
+    expect(request.system).toEqual(buildSystem(NOW));
+    expect(request.tools).toEqual(toToolDefinitions(ALL_TOOLS));
+    for (const key of ["temperature", "top_p", "top_k", "stream"]) {
+      expect(request).not.toHaveProperty(key);
+    }
+  });
+
+  it("maps stored history to user and assistant turns, ending with the user", async () => {
+    const history: HistoryMessage[] = [
+      { role: "user", text: "Hi" },
+      { role: "assistant", text: "Good evening." },
+      { role: "notice", text: "Transferring you to the duty manager." },
+      { role: "operator", text: "Sam here." },
+      { role: "user", text: "Thanks" },
+    ];
+    const r = await run([reply([text("You're welcome.")])], { history });
+
+    expect(requestAt(r.model, 0).messages).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "assistant", content: "Good evening." },
+      { role: "user", content: "Thanks" },
+    ]);
+  });
+
+  it("never sends a stored message with empty or blank text", async () => {
+    const history: HistoryMessage[] = [
+      { role: "user", text: "Hi" },
+      { role: "assistant", text: "" },
+      { role: "user", text: "Hello?" },
+      { role: "assistant", text: "  \n " },
+      { role: "user", text: "Anyone there?" },
+    ];
+    const r = await run([reply([text("Yes, sorry.")])], { history });
+
+    expect(requestAt(r.model, 0).messages).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "user", content: "Hello?" },
+      { role: "user", content: "Anyone there?" },
+    ]);
+  });
+
+  it("passes the assistant content back unchanged with one user message of results", async () => {
+    const firstContent = [
+      thinking("sig-1"),
+      text("Let me check."),
+      toolUse("tu_1", "echo_tool", { word: "hi" }),
+    ];
+    const r = await run([
+      reply(firstContent, "tool_use"),
+      reply([thinking("sig-2"), text("Done.")]),
+    ]);
+
+    expect(r.model.requests).toHaveLength(2);
+
+    const [first, second] = r.model.requests;
+    expect(second.system).toEqual(first.system);
+    expect(second.tools).toEqual(first.tools);
+    expect(second.messages).toEqual([
+      ...first.messages,
+      { role: "assistant", content: firstContent },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "tu_1",
+            content: JSON.stringify({ echo: "hi" }),
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("rejects an empty history before calling the model", async () => {
+    const { model, promise } = start([reply([text("x")])], { history: [] });
+    await expect(promise).rejects.toBeInstanceOf(z.ZodError);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("rejects a history that does not end with a user message", async () => {
+    const { model, promise } = start([reply([text("x")])], {
+      history: [
+        { role: "user", text: "Hi" },
+        { role: "assistant", text: "Hello." },
+      ],
+    });
+    await expect(promise).rejects.toBeInstanceOf(z.ZodError);
+    expect(model.requests).toHaveLength(0);
+  });
+});
+
+describe("runAgent: tools", () => {
+  it("runs a valid call, returns the result and records it", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply([toolUse("tu_2", "echo_tool", { word: "again" })], "tool_use"),
+      reply([text("Done.")]),
+    ]);
+
+    expect(runs).toEqual(["echo:hi", "echo:again"]);
+    expect(r.events.slice(0, 4)).toEqual([
+      { type: "tool_started", tool: "echo_tool" },
+      { type: "tool_finished", tool: "echo_tool", status: "ok" },
+      { type: "tool_started", tool: "echo_tool" },
+      { type: "tool_finished", tool: "echo_tool", status: "ok" },
+    ]);
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      {
+        tool: "echo_tool",
+        input: { word: "hi" },
+        result: { echo: "hi" },
+        isError: false,
+        startedAt: NOW,
+        durationMs: 250,
+      },
+      {
+        tool: "echo_tool",
+        input: { word: "again" },
+        result: { echo: "again" },
+        isError: false,
+        startedAt: new Date(NOW.getTime() + 250),
+        durationMs: 250,
+      },
+    ]);
+    expect(savedTurn(r.fake).createdAt).toEqual(new Date(NOW.getTime() + 500));
+    expect(r.result.outcome).toBe("reply");
+  });
+
+  it("gives the tool the userId and now from runAgent, never from the model", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply(
+        [toolUse("tu_2", "echo_tool", { word: "x", userId: OTHER_USER_ID })],
+        "tool_use",
+      ),
+      reply([text("Done.")]),
+    ]);
+
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].userId).toBe(USER_ID);
+    expect(contexts[0].now).toEqual(NOW);
+    expect(contexts[0].signal).toBeInstanceOf(AbortSignal);
+    expect(runs).toEqual(["echo:hi"]);
+    expect(lastUserContent(requestAt(r.model, 2))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_2",
+        content: TOOL_ERROR.invalidInput,
+        is_error: true,
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "invalid input",
+      toolUse("tu_1", "echo_tool", { word: "" }),
+      TOOL_ERROR.invalidInput,
+      { word: "" },
+      "echo_tool",
+    ],
+    [
+      "a throwing tool",
+      toolUse("tu_1", "throwing_tool", {}),
+      TOOL_ERROR.failed,
+      {},
+      "throwing_tool",
+    ],
+    [
+      "invalid output",
+      toolUse("tu_1", "bad_output_tool", {}),
+      TOOL_ERROR.failed,
+      {},
+      "bad_output_tool",
+    ],
+  ])(
+    "returns an is_error result for %s and continues",
+    async (_, block, message, input, tool) => {
+      const r = await run([
+        reply([block], "tool_use"),
+        reply([text("Sorry, I couldn't check that.")]),
+      ]);
+
+      expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+        {
+          type: "tool_result",
+          tool_use_id: "tu_1",
+          content: message,
+          is_error: true,
+        },
+      ]);
+      expect(r.events).toContainEqual({
+        type: "tool_finished",
+        tool,
+        status: "error",
+      });
+      expect(savedTurn(r.fake).toolCalls).toEqual([
+        expect.objectContaining({ tool, input, result: null, isError: true }),
+      ]);
+      expect(r.result.outcome).toBe("reply");
+      expect(r.events.at(-1)).toEqual({
+        type: "done",
+        messageId: MESSAGE_ID,
+        unsourced: false,
+      });
+      const output = allOutput(r);
+      for (const secret of ["ECONNREFUSED", "db.internal", "internal-row-7"]) {
+        expect(output).not.toContain(secret);
+      }
+    },
+  );
+
+  it("does not run the tool on invalid input", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "" })], "tool_use"),
+      reply([text("ok")]),
+    ]);
+    expect(runs).toEqual([]);
+    expect(r.model.requests).toHaveLength(2);
+    expect(r.events.at(-1)).toEqual({
+      type: "done",
+      messageId: MESSAGE_ID,
+      unsourced: false,
+    });
+  });
+
+  it("times out a tool, aborts its signal and continues", async () => {
+    vi.useFakeTimers();
+    const { model, events, fake, promise } = start([
+      reply([toolUse("tu_1", "hanging_tool", {})], "tool_use"),
+      reply([text("That took too long.")]),
+    ]);
+
+    await vi.advanceTimersByTimeAsync(TOOL_TIMEOUT_MS - 1);
+    expect(hangingSignals).toHaveLength(1);
+    expect(hangingSignals[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await promise;
+
+    expect(TOOL_TIMEOUT_MS).toBe(10_000);
+    expect(hangingSignals[0].aborted).toBe(true);
+    expect(lastUserContent(requestAt(model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: TOOL_ERROR.failed,
+        is_error: true,
+      },
+    ]);
+    expect(events).toContainEqual({
+      type: "tool_finished",
+      tool: "hanging_tool",
+      status: "error",
+    });
+    expect(savedTurn(fake).toolCalls[0]).toMatchObject({
+      tool: "hanging_tool",
+      isError: true,
+      result: null,
+    });
+    expect(result.outcome).toBe("reply");
+  });
+
+  it("returns all results of several calls in one user message, in order", async () => {
+    const r = await run([
+      reply(
+        [
+          toolUse("tu_1", "echo_tool", { word: "a" }),
+          toolUse("tu_2", "throwing_tool", {}),
+          toolUse("tu_3", "echo_tool", { word: "b" }),
+        ],
+        "tool_use",
+      ),
+      reply([text("Done.")]),
+    ]);
+
+    expect(r.model.requests).toHaveLength(2);
+
+    const [first, second] = r.model.requests;
+    expect(second.messages).toHaveLength(first.messages.length + 2);
+    expect(lastUserContent(second)).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: JSON.stringify({ echo: "a" }),
+      },
+      {
+        type: "tool_result",
+        tool_use_id: "tu_2",
+        content: TOOL_ERROR.failed,
+        is_error: true,
+      },
+      {
+        type: "tool_result",
+        tool_use_id: "tu_3",
+        content: JSON.stringify({ echo: "b" }),
+      },
+    ]);
+    const started = r.events.filter((event) => event.type === "tool_started");
+    const finished = r.events.filter((event) => event.type === "tool_finished");
+    expect(started).toHaveLength(3);
+    expect(finished).toHaveLength(3);
+    expect(savedTurn(r.fake).toolCalls.map((call) => call.tool)).toEqual([
+      "echo_tool",
+      "throwing_tool",
+      "echo_tool",
+    ]);
+  });
+
+  it("separates the text of consecutive iterations", async () => {
+    const r = await run([
+      reply(
+        [text("Let me check."), toolUse("tu_1", "echo_tool", { word: "a" })],
+        "tool_use",
+      ),
+      reply([text("You have two tickets.")]),
+    ]);
+
+    expect(r.events.filter((event) => event.type === "text_delta")).toEqual([
+      { type: "text_delta", text: "Let me check." },
+      { type: "text_delta", text: "\n\n" },
+      { type: "text_delta", text: "You have two tickets." },
+    ]);
+    expect(savedTurn(r.fake).text).toBe(
+      "Let me check.\n\nYou have two tickets.",
+    );
+  });
+});
+
+describe("runAgent: unknown tool names", () => {
+  it.each([
+    ["an unknown", "missing_tool"],
+    ["an empty", ""],
+  ])(
+    "gives %s tool name an is_error result and no tool events",
+    async (_, name) => {
+      const r = await run([
+        reply([toolUse("tu_1", name, { word: "hi" })], "tool_use"),
+        reply([text("Sorry, I couldn't check that.")]),
+      ]);
+
+      expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+        {
+          type: "tool_result",
+          tool_use_id: "tu_1",
+          content: TOOL_ERROR.invalidInput,
+          is_error: true,
+        },
+      ]);
+      expect(
+        r.events.filter(
+          (event) =>
+            event.type === "tool_started" || event.type === "tool_finished",
+        ),
+      ).toEqual([]);
+      expect(savedTurn(r.fake).toolCalls).toEqual([
+        expect.objectContaining({
+          tool: name,
+          input: { word: "hi" },
+          result: null,
+          isError: true,
+        }),
+      ]);
+      expect(runs).toEqual([]);
+      expect(r.result.outcome).toBe("reply");
+      expect(r.events.at(-1)).toMatchObject({ type: "done" });
+    },
+  );
+});
+
+describe("runAgent: empty replies", () => {
+  it("ends an end_turn with only thinking in the generic fallback", async () => {
+    const r = await run([
+      reply([thinking("sig-1")], "end_turn", {
+        input_tokens: 40,
+        output_tokens: 12,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+      }),
+    ]);
+
+    expect(streamedText(r.events)).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+    expect(r.result.outcome).toBe("fallback");
+    expect(r.result.usage).toEqual({
+      inputTokens: 40,
+      cachedInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 12,
+    });
+    expect(r.events.at(-1)).toMatchObject({ type: "done" });
+  });
+
+  it("ends an empty end_turn after tool results in the generic fallback", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply([thinking("sig-2")], "end_turn"),
+    ]);
+
+    expect(streamedText(r.events)).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      expect.objectContaining({ tool: "echo_tool", isError: false }),
+    ]);
+    expect(r.result.outcome).toBe("fallback");
+  });
+});
+
+describe("runAgent: a failing event sink", () => {
+  it("logs once, drops later events and still saves the whole turn", async () => {
+    const r = await run(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Good "), text("evening.")]),
+      ],
+      { emitThrows: (event) => event.type === "text_delta" },
+    );
+
+    expect(r.result.outcome).toBe("reply");
+    expect(r.result.messageId).toBe(MESSAGE_ID);
+    expect(savedTurn(r.fake).text).toBe("Good evening.");
+    expect(savedTurn(r.fake).toolCalls).toHaveLength(1);
+    // Events before the failure went through; nothing after it.
+    expect(r.events).toEqual([
+      { type: "tool_started", tool: "echo_tool" },
+      { type: "tool_finished", tool: "echo_tool", status: "ok" },
+    ]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(consoleError.mock.calls);
+    for (const secret of ["Good", "evening", "plum-velvet", "stream closed"]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+});
+
+describe("runAgent: limits and fallbacks", () => {
+  it("stops after the iteration limit with the iteration fallback", async () => {
+    const script = Array.from({ length: MAX_ITERATIONS + 2 }, (_, index) =>
+      reply(
+        [toolUse(`tu_${index}`, "echo_tool", { word: `w${index}` })],
+        "tool_use",
+        {
+          input_tokens: 100 + index,
+          output_tokens: 10,
+          cache_read_input_tokens: 1000,
+          cache_creation_input_tokens: index === 0 ? 500 : 0,
+        },
+      ),
+    );
+    const r = await run(script);
+
+    expect(MAX_ITERATIONS).toBe(6);
+    expect(r.model.requests).toHaveLength(MAX_ITERATIONS);
+    expect(runs).toHaveLength(MAX_ITERATIONS - 1);
+    expect(streamedText(r.events)).toBe(FALLBACK.iterationLimit);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.iterationLimit);
+    expect(savedTurn(r.fake).toolCalls).toHaveLength(MAX_ITERATIONS - 1);
+    expect(r.result.outcome).toBe("fallback");
+    // All six calls are billed, the last one included.
+    expect(r.result.usage).toEqual({
+      inputTokens: 615,
+      cachedInputTokens: 6000,
+      cacheCreationInputTokens: 500,
+      outputTokens: 60,
+    });
+    expect(r.events.at(-1)).toEqual({
+      type: "done",
+      messageId: MESSAGE_ID,
+      unsourced: false,
+    });
+  });
+
+  it.each([
+    ["refusal", FALLBACK.refusal],
+    ["max_tokens", FALLBACK.tooLong],
+    ["model_context_window_exceeded", FALLBACK.tooLong],
+    ["pause_turn", FALLBACK.generic],
+    ["stop_sequence", FALLBACK.generic],
+  ])(
+    "ends a %s stop with its fallback and runs no tools",
+    async (stopReason, fallback) => {
+      const r = await run([
+        reply(
+          [toolUse("tu_1", "echo_tool", { word: "hi" })],
+          stopReason as string,
+          {
+            input_tokens: 70,
+            output_tokens: 9,
+            cache_read_input_tokens: 500,
+            cache_creation_input_tokens: 5,
+          },
+        ),
+      ]);
+
+      expect(runs).toEqual([]);
+      expect(r.model.requests).toHaveLength(1);
+      expect(streamedText(r.events)).toBe(fallback);
+      expect(savedTurn(r.fake).text).toBe(fallback);
+      expect(savedTurn(r.fake).toolCalls).toEqual([]);
+      expect(r.result.outcome).toBe("fallback");
+      expect(r.result.usage).toEqual({
+        inputTokens: 70,
+        cachedInputTokens: 500,
+        cacheCreationInputTokens: 5,
+        outputTokens: 9,
+      });
+      expect(r.events.at(-1)).toMatchObject({ type: "done" });
+    },
+  );
+
+  it("appends the fallback after text that was already streamed", async () => {
+    const r = await run([reply([text("The answer is")], "max_tokens")]);
+    expect(streamedText(r.events)).toBe(`The answer is\n\n${FALLBACK.tooLong}`);
+    expect(savedTurn(r.fake).text).toBe(`The answer is\n\n${FALLBACK.tooLong}`);
+  });
+
+  it("ends a model error with the generic fallback, without its details", async () => {
+    const error = Object.assign(new Error("overloaded: req_secret_42"), {
+      status: 529,
+    });
+    const r = await run([{ error }]);
+
+    expect(streamedText(r.events)).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+    expect(r.result.outcome).toBe("fallback");
+    expect(r.events.some((event) => event.type === "error")).toBe(false);
+    expect(allOutput(r)).not.toContain("req_secret_42");
+  });
+
+  it("keeps partial text before a model error", async () => {
+    const r = await run([
+      { error: new Error("connection reset"), partialText: "Let me check" },
+    ]);
+    expect(streamedText(r.events)).toBe(`Let me check\n\n${FALLBACK.generic}`);
+    expect(savedTurn(r.fake).text).toBe(`Let me check\n\n${FALLBACK.generic}`);
+  });
+
+  it("ends the turn at the deadline when the model never answers", async () => {
+    vi.useFakeTimers();
+    const { model, events, fake, promise } = start([{ hang: true }]);
+
+    await vi.advanceTimersByTimeAsync(TURN_DEADLINE_MS - 1);
+    expect(model.signals).toHaveLength(1);
+    expect(model.signals[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await promise;
+
+    expect(TURN_DEADLINE_MS).toBe(120_000);
+    expect(model.signals[0].aborted).toBe(true);
+    expect(streamedText(events)).toBe(FALLBACK.generic);
+    expect(savedTurn(fake).text).toBe(FALLBACK.generic);
+    expect(result.outcome).toBe("fallback");
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+  });
+
+  it("aborts a tool still running at the deadline and records it as an error", async () => {
+    vi.useFakeTimers();
+    const { model, events, fake, promise } = start([
+      {
+        ...reply([toolUse("tu_1", "hanging_tool", {})], "tool_use"),
+        delayMs: TURN_DEADLINE_MS - 5_000,
+      } as StubStep,
+      reply([text("never sent")]),
+    ]);
+
+    await vi.advanceTimersByTimeAsync(TURN_DEADLINE_MS - 5_000);
+    expect(hangingSignals).toHaveLength(1);
+    expect(hangingSignals[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const result = await promise;
+
+    expect(hangingSignals[0].aborted).toBe(true);
+    expect(model.requests).toHaveLength(1);
+    expect(savedTurn(fake).toolCalls).toEqual([
+      expect.objectContaining({ tool: "hanging_tool", isError: true }),
+    ]);
+    expect(streamedText(events)).toBe(FALLBACK.generic);
+    expect(result.outcome).toBe("fallback");
+  });
+
+  it("treats an external abort like the deadline", async () => {
+    const controller = new AbortController();
+    const { model, events, fake, promise } = start([{ hang: true }], {
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(model.signals).toHaveLength(1));
+    controller.abort();
+    const result = await promise;
+
+    expect(model.signals[0].aborted).toBe(true);
+    expect(streamedText(events)).toBe(FALLBACK.generic);
+    expect(savedTurn(fake).text).toBe(FALLBACK.generic);
+    expect(result.outcome).toBe("fallback");
+  });
+
+  it("aborts a running tool on an external abort", async () => {
+    const controller = new AbortController();
+    const { events, fake, promise } = start(
+      [reply([toolUse("tu_1", "hanging_tool", {})], "tool_use")],
+      { signal: controller.signal },
+    );
+    await vi.waitFor(() => expect(hangingSignals).toHaveLength(1));
+    controller.abort();
+    const result = await promise;
+
+    expect(hangingSignals[0].aborted).toBe(true);
+    expect(savedTurn(fake).toolCalls[0]).toMatchObject({ isError: true });
+    expect(streamedText(events)).toBe(FALLBACK.generic);
+    expect(result.outcome).toBe("fallback");
+  });
+});
+
+describe("runAgent: conversation state", () => {
+  it("does not call the model for a handed-off conversation", async () => {
+    const r = await run([reply([text("x")])], { status: "handed_off" });
+
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.events).toEqual([]);
+    expect(r.fake.saved).toEqual([]);
+    expect(r.result).toEqual({
+      outcome: "handed_off",
+      messageId: null,
+      usage: {
+        inputTokens: 0,
+        cachedInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        outputTokens: 0,
+      },
+    });
+  });
+
+  it("looks the conversation up by id and the runAgent user", async () => {
+    const r = await run([reply([text("x")])]);
+    expect(r.fake.lookups).toEqual([[CONVERSATION_ID, USER_ID]]);
+  });
+
+  it.each([
+    ["another user's conversation", { userId: OTHER_USER_ID }],
+    [
+      "a missing conversation",
+      { conversationId: "0193a0b2-0000-7000-8000-0000000000ff" },
+    ],
+  ])("gives an error and no model call for %s", async (_, options) => {
+    const r = await run([reply([text("x")])], options);
+
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.events).toEqual([{ type: "error", message: expect.any(String) }]);
+    expect(r.fake.saved).toEqual([]);
+    expect(r.result.outcome).toBe("error");
+    expect(r.result.messageId).toBeNull();
+  });
+
+  it("gives an error event, not done, when the reply cannot be saved", async () => {
+    const r = await run([reply([text("Hello.")])], { failSave: true });
+
+    expect(r.events.at(-1)).toEqual({
+      type: "error",
+      message: expect.any(String),
+    });
+    expect(r.events.some((event) => event.type === "done")).toBe(false);
+    expect(r.result.outcome).toBe("error");
+    expect(r.result.messageId).toBeNull();
+    expect(JSON.stringify(r.events)).not.toContain("db.internal");
+  });
+});
+
+describe("runAgent: logs", () => {
+  it("never logs message text, tool input, tool output or error messages", async () => {
+    await run(
+      [
+        reply(
+          [
+            toolUse("tu_1", "echo_tool", { word: "secret-word" }),
+            toolUse("tu_2", "throwing_tool", {}),
+          ],
+          "tool_use",
+        ),
+        { error: new Error("overloaded: req_secret_42"), partialText: "Hm" },
+      ],
+      { failSave: true },
+    );
+
+    expect(consoleError).toHaveBeenCalled();
+    const logged = JSON.stringify(consoleError.mock.calls);
+    for (const secret of [
+      "plum-velvet",
+      "secret-word",
+      "db.internal",
+      "req_secret_42",
+      "Hm",
+    ]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+});
