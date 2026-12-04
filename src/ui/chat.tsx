@@ -165,9 +165,7 @@ export function Chat({
               if (entry.kind === "notice") {
                 return (
                   <li key={entry.key} ref={ref}>
-                    <div role="status">
-                      <ChatNotice text={entry.text} />
-                    </div>
+                    <ChatNotice text={entry.text} />
                   </li>
                 );
               }
@@ -218,6 +216,11 @@ export function Chat({
           </div>
           <div id="chat-announcer" aria-live="polite" className="sr-only">
             {state.announcement}
+          </div>
+          {/* Notices are read out from here: a status already on the page,
+              not the new log entry (SPEC §9.1). */}
+          <div role="status" className="sr-only">
+            {state.noticeText}
           </div>
           <form onSubmit={onSubmit} className="mt-2 flex items-end gap-2">
             <label htmlFor="chat-input" className="sr-only">

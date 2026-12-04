@@ -303,11 +303,11 @@ test("US-5: a notice renders as a notice, never through the announcer", async ({
 
   await composer(page).fill("I want to complain");
   await sendButton(page).click();
-  const notice = conversation(page).getByRole("status").filter({
-    hasText: NOTICE,
-  });
+  const notice = messages(page).filter({ hasText: NOTICE });
   await expect(notice).toBeVisible();
   await expect(notice).toContainText("Notice");
+  // Read out by a status that is always on the page, not by the new entry.
+  await expect(statusWith(page, NOTICE)).toHaveText(NOTICE);
   await expect(sendButton(page)).toBeEnabled();
   await expect(announcer(page)).toHaveText("");
   await expect(tryAgain(page)).toHaveCount(0);

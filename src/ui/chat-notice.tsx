@@ -1,6 +1,6 @@
 // A notice (DESIGN.md §5.10): on the pinstripe between two rows of punched
-// holes, a "Notice" label and the message in Prata. No role of its own: the
-// caller puts it in a `role="status"` element (SPEC §9.1).
+// holes, a "Notice" label and the message in Prata. Visual only, no role:
+// the caller announces the text through a status already on the page.
 
 interface ChatNoticeProps {
   text: string;

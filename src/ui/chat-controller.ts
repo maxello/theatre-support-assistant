@@ -36,6 +36,9 @@ export interface ChatState {
   // The reply announcer's text: empty while a reply streams, the complete
   // reply after `done`.
   announcement: string;
+  // Text for the persistent notice status (SPEC §9.1): set when a turn ends
+  // with a notice, cleared when the next turn starts.
+  noticeText: string;
 }
 
 export interface ChatInitial {
@@ -94,6 +97,7 @@ export function createChatController(
     })),
     turn: null,
     announcement: "",
+    noticeText: "",
   };
   const listeners = new Set<() => void>();
 
@@ -202,10 +206,12 @@ export function createChatController(
         return;
       }
       const announced = added.some((e) => e.kind === "assistant") ? reply : "";
+      const notices = added.filter((e) => e.kind === "notice");
       set({
         entries: [...state.entries, ...added],
         turn: null,
         announcement: announced,
+        noticeText: notices.map((e) => e.text).join(" "),
       });
     } catch {
       fail();
@@ -228,20 +234,25 @@ export function createChatController(
         status: "replying",
         reply: "",
       };
+      // A new message replaces a failed turn: its user entry goes too (the
+      // server deleted it after an `error`; after a 409 or a network
+      // failure a reload shows what the server kept).
+      const failed = isFailed(state) ? state.turn?.clientMessageId : undefined;
       set({
         entries: [
-          ...state.entries,
+          ...state.entries.filter((e) => e.key !== failed),
           { kind: "user", key: turn.clientMessageId, text },
         ],
         turn,
         announcement: "",
+        noticeText: "",
       });
       await runTurn(turn);
     },
     async retry() {
       if (!isFailed(state) || !state.turn) return;
       const turn: ChatTurn = { ...state.turn, status: "replying", reply: "" };
-      set({ turn, announcement: "" });
+      set({ turn, announcement: "", noticeText: "" });
       await runTurn(turn);
     },
   };

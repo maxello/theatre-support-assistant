@@ -566,6 +566,51 @@ describe("session and tab mismatch (U12-U14)", () => {
   });
 });
 
+describe("review fixes (U17, U18)", () => {
+  it("U17: a notice's text goes to the notice status and is cleared when the next turn starts", async () => {
+    const notice =
+      "I've passed this to our duty manager. They'll reply here shortly.";
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    expect(chat.getState().noticeText).toBe("");
+    fetch.mockResolvedValueOnce(
+      eventsResponse([{ type: "notice", text: notice }]),
+    );
+    await chat.send("Hello");
+    expect(chat.getState().noticeText).toBe(notice);
+
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const sending = chat.send("Again");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(chat.getState().noticeText).toBe("");
+    stream.push(delta("Answer"));
+    stream.push(done());
+    stream.close();
+    await sending;
+    expect(chat.getState().noticeText).toBe("");
+  });
+
+  it("U18: a new send over a failed turn drops the failed user entry", async () => {
+    const { chat, fetch, body } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(jsonResponse(500, { error: "x" }));
+    await chat.send("First");
+    expect(isFailed(chat.getState())).toBe(true);
+    expect(chat.getState().entries.slice(2)).toEqual([
+      { kind: "user", key: ID1, text: "First" },
+    ]);
+
+    fetch.mockResolvedValueOnce(eventsResponse([delta("Answer"), done()]));
+    await chat.send("Second");
+    expect(body(1).clientMessageId).toBe(ID2);
+    expect(body(1).clientMessageId).not.toBe(body(0).clientMessageId);
+    expect(chat.getState().turn).toBeNull();
+    expect(chat.getState().entries.slice(2)).toEqual([
+      { kind: "user", key: ID2, text: "Second" },
+      { kind: "assistant", key: expect.any(String), text: "Answer" },
+    ]);
+  });
+});
+
 describe("turn after turn (U15)", () => {
   it("U15: a new turn gets a new clientMessageId and clears the announcement", async () => {
     const { chat, fetch, body } = setup(WITH_CONVERSATION);
