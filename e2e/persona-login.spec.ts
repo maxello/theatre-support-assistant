@@ -36,6 +36,14 @@ function personaCard(page: Page, displayName: string) {
     });
 }
 
+// The header shows "Signed in as" above the persona name, as two elements
+// (DESIGN.md §5.11).
+async function expectSignedInAs(page: Page, displayName: string) {
+  const banner = page.getByRole("banner");
+  await expect(banner.getByText("Signed in as", { exact: true })).toBeVisible();
+  await expect(banner.getByText(displayName, { exact: true })).toBeVisible();
+}
+
 async function signInAs(page: Page, displayName: string) {
   const button = page.getByRole("button", {
     name: `Sign in as ${displayName}`,
@@ -44,9 +52,7 @@ async function signInAs(page: Page, displayName: string) {
   await expect(button).toBeVisible();
   await button.click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByRole("banner")).toContainText(
-    `Signed in as ${displayName}`,
-  );
+  await expectSignedInAs(page, displayName);
 }
 
 async function signInAsOperator(page: Page) {
@@ -121,9 +127,7 @@ test("US-1: signing in as a persona opens /chat and / offers Continue", async ({
 
   await continueAs(page, "Emma Carter").click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByRole("banner")).toContainText(
-    "Signed in as Emma Carter",
-  );
+  await expectSignedInAs(page, "Emma Carter");
 });
 
 test("US-1: customer and operator sessions coexist; switching persona replaces the customer", async ({

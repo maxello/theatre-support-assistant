@@ -209,8 +209,11 @@ export function Chat({
         </div>
       </section>
 
-      <div className="border-t border-paper-muted">
-        <div className="mx-auto w-full max-w-3xl px-4 pt-3 pb-4">
+      {/* DESIGN.md §5.11: a pinstripe band with a row of holes on its top
+          edge. */}
+      <div className="surface">
+        <div aria-hidden="true" className="holes" />
+        <div className="mx-auto w-full max-w-3xl px-4 pt-2.5 pb-4">
           <div id="chat-indicator" aria-live="polite" className="min-h-6">
             {replying && <ReplyingIndicator />}
           </div>
@@ -222,7 +225,12 @@ export function Chat({
           <div role="status" className="sr-only">
             {state.noticeText}
           </div>
-          <form onSubmit={onSubmit} className="mt-2 flex items-end gap-2">
+          {/* One framed slot: the focus ring goes round the slot, not the
+              textarea (DESIGN.md §5.11). */}
+          <form
+            onSubmit={onSubmit}
+            className="mt-2 flex items-end gap-2 border border-paper-muted bg-curtain py-1.5 pr-1.5 pl-3 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-paper"
+          >
             <label htmlFor="chat-input" className="sr-only">
               Your message
             </label>
@@ -231,10 +239,11 @@ export function Chat({
               ref={inputRef}
               rows={2}
               maxLength={4000}
+              placeholder="Ask about the playbill, your tickets or house rules"
               value={text}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={onKeyDown}
-              className="min-w-0 flex-1 resize-none border border-paper-muted bg-curtain p-3 text-body text-paper"
+              className="min-h-15 min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-body text-paper placeholder:text-paper-muted focus-visible:outline-none"
             />
             <button type="submit" disabled={!hydrated || replying}>
               Send

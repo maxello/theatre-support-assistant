@@ -43,14 +43,20 @@ const announcer = (page: Page) => page.locator("#chat-announcer");
 const indicator = (page: Page) => page.locator("#chat-indicator");
 
 // From the login screen; waits for the chat to hydrate.
+// The header shows "Signed in as" above the persona name, as two elements
+// (DESIGN.md §5.11).
+async function expectSignedInAs(page: Page, displayName: string) {
+  const banner = page.getByRole("banner");
+  await expect(banner.getByText("Signed in as", { exact: true })).toBeVisible();
+  await expect(banner.getByText(displayName, { exact: true })).toBeVisible();
+}
+
 async function signInAs(page: Page, displayName: string) {
   await page
     .getByRole("button", { name: `Sign in as ${displayName}`, exact: true })
     .click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByRole("banner")).toContainText(
-    `Signed in as ${displayName}`,
-  );
+  await expectSignedInAs(page, displayName);
   await expect(sendButton(page)).toBeEnabled();
 }
 
@@ -144,9 +150,7 @@ test("US-5: a tab still showing another persona switches to it", async ({
   await sendButton(page).click();
 
   await expect(switchedStatus(page, "James Whitaker")).toBeVisible();
-  await expect(page.getByRole("banner")).toContainText(
-    "Signed in as James Whitaker",
-  );
+  await expectSignedInAs(page, "James Whitaker");
   await expect(conversation(page)).not.toContainText("Emma's question");
   await expect(conversation(page)).not.toContainText("Typed as Emma");
   // The status survives the refresh that brought James's page.
@@ -192,9 +196,7 @@ test("US-5: the first message after a switch in another tab is not sent as the o
   await composer(page).fill("Typed as Emma");
   await sendButton(page).click();
   await expect(switchedStatus(page, "James Whitaker")).toBeVisible();
-  await expect(page.getByRole("banner")).toContainText(
-    "Signed in as James Whitaker",
-  );
+  await expectSignedInAs(page, "James Whitaker");
   await expect(conversation(page)).not.toContainText("Typed as Emma");
 
   // Nothing was created for James.
@@ -209,9 +211,7 @@ test("US-5: the header switches persona and signs out the customer only", async 
   page,
 }) => {
   await openChatAs(page, "Emma Carter");
-  await expect(page.getByRole("banner")).toContainText(
-    "Signed in as Emma Carter",
-  );
+  await expectSignedInAs(page, "Emma Carter");
 
   // Switch persona keeps the session.
   await switchPersona(page);
@@ -399,7 +399,8 @@ test("US-5: ARIA structure of the chat, empty and after a reply", async ({
 
   await expect(page.getByRole("banner")).toMatchAriaSnapshot(`
     - banner:
-      - paragraph: Signed in as Emma Carter
+      - paragraph: Signed in as
+      - paragraph: Emma Carter
       - link "Switch persona"
       - button "Sign out"
   `);

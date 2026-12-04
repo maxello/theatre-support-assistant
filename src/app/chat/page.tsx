@@ -20,12 +20,20 @@ export default async function ChatPage() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="border-b border-paper-muted">
-        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <p className="mr-auto">Signed in as {session.displayName}</p>
+      {/* DESIGN.md §5.11: a pinstripe band with a row of holes on its
+          bottom edge. */}
+      <header className="surface">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-3.5 gap-y-2 px-4 pt-3.5 pb-3">
+          <div className="mr-auto grid gap-0.5">
+            <p className="text-label text-paper-muted uppercase">
+              Signed in as
+            </p>
+            <p className="font-display text-heading">{session.displayName}</p>
+          </div>
           <Link href="/">Switch persona</Link>
           <SignOutButton role="customer" label="Sign out" />
         </div>
+        <div aria-hidden="true" className="holes" />
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
         <h1 className="sr-only">Chat with the box office</h1>
