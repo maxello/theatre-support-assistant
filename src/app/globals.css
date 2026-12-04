@@ -139,3 +139,82 @@
     }
   }
 }
+
+/* Recipes from DESIGN.md, added with their first consumer (US-5c notices
+   and the replying indicator). Components reuse these classes. */
+@layer components {
+  /* DESIGN.md §5.2: pinstripe surface. */
+  .surface {
+    background: repeating-linear-gradient(
+      90deg,
+      var(--color-crimson) 0 5px,
+      var(--color-crimson-deep) 5px 7px
+    );
+    color: var(--color-paper);
+  }
+
+  /* DESIGN.md §5.3: a row of punched holes (decorative). */
+  .holes {
+    height: 8px;
+    background:
+      radial-gradient(
+        circle at 4.5px 3.5px,
+        var(--color-curtain) 0 2px,
+        transparent 2.35px
+      ),
+      radial-gradient(
+        circle at 4.5px 4.2px,
+        var(--color-crimson-light) 0 2px,
+        transparent 2.35px
+      );
+    background-size: 9px 8px;
+    background-repeat: repeat-x;
+  }
+
+  /* DESIGN.md §5.9, §7: the replying flame flickers (scale, 1.6s,
+     alternate). The base layer stops it under reduced motion. */
+  .flame {
+    transform-origin: 50% 100%;
+    animation: flicker 1.6s var(--ease-theatre) infinite alternate;
+  }
+
+  /* DESIGN.md §5.9, §7: the full stop of "One moment, please." as three dots
+     that light up in turn. Empty aria-hidden spans, never text. The base
+     layer stops them under reduced motion; they then stay fully visible. */
+  .replying-dot {
+    display: inline-block;
+    width: 0.25em;
+    height: 0.25em;
+    margin-left: 0.15em;
+    border-radius: 50%;
+    background-color: currentColor;
+    animation: replying-dot 1.2s var(--ease-theatre) infinite;
+  }
+
+  .replying-dot + .replying-dot {
+    animation-delay: 0.2s;
+  }
+
+  .replying-dot + .replying-dot + .replying-dot {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes replying-dot {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes flicker {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(0.85, 1.08);
+  }
+}

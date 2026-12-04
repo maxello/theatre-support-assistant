@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** accessibility rules in the `frontend-design` and `e2e` skills (branch `chore/a11y-skill-rules`), then US-5c (chat page)
+**Next task:** US-6 (Ask about the playbill)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -15,7 +15,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
-| US-5 | Streaming chat with an agent core (5a: agent core, done 2026-12-04; 5b: chat route, done 2026-12-04; 5c: chat page) | 2 | in progress | |
+| US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route; 5c: chat page) | 2 | done | 2026-12-05 |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
 | US-8 | Explore a seat | 2 | todo | |
@@ -110,12 +110,22 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Fixed after review: a DB test for a conversation id from another persona of the same visitor (`8dd12b3`).
   - Deferred to US-9 (security, low): `request.json()` reads and parses the whole body before the 4000-character check, so a multi-MB body costs memory and CPU (no data exposure, no model call). Fix there: read the body as a stream with a byte cap before parsing (proposal: 16 KiB, 413, generic text, `no-store`; order 401, then 413, then 400; `Content-Length` alone misses chunked bodies), plus a Decision log row, since "Chat text validation" calls the 4000 characters a request-size guard. Vercel's own body cap (about 4.5 MB) is unverified.
   - Known and deferred by the Decision log: no TTL filter on conversation reads (US-10); `closed` conversations still get replies (stage 5); no CSP yet (before the public link, §8.4).
-- Manual checks moved from 5b to the US-5c preview (paid, ask first). Before them the user adds `ANTHROPIC_API_KEY` (workspace `theatre-demo`, one key per place) to Vercel Preview and Production; neither has it yet (2026-12-04), so the chat on any deployment fails until then. `CHAT_MODEL` stays unset on Vercel.
-  - [ ] `after()` keeps the turn alive on Vercel after a client disconnect: send a message, close the tab or abort within the first second, send the same `client_message_id` again. A replay means the turn finished; a lasting 409 means Vercel stopped the function (Decision log "Client disconnect").
-  - [ ] The real request is accepted (effort `low`, adaptive thinking, two system blocks); tone, plain prose and language rules by hand.
+- Manual checks moved from 5b, done on the US-5c preview (2026-12-05; `ANTHROPIC_API_KEY` from workspace `theatre-demo` is set on Vercel Preview and Production, `CHAT_MODEL` unset):
+  - [x] `after()` keeps the turn alive on Vercel after a client disconnect: the tab was closed while the flame showed; on return the reply was there.
+  - [x] The real request is accepted and streams; plain prose, British tone (see the US-6 note for what it said).
   - Moved to US-6 (need tools): thinking blocks passed back within a turn pass the preserved-thinking check; `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; strict tools accepted.
-- For US-5c: the Playwright `webServer` env does not set `CHAT_MODEL=stub` yet (5b tested the stub only in unit and DB tests).
+- For US-6 (real model on the 5c preview, 2026-12-04, no tools yet; checked against `src/agent/prompt.ts`): asked "What's on this weekend?", it said plainly that it has no listings (as the prompt asks) and named the weekend dates itself ("Saturday 5 and Sunday 6 December", correct for that Friday). The prompt allows that ("Turn relative dates such as 'this weekend' into full dates using the current date"), but it sits uneasily with the hard rule "the agent never computes dates": US-6 decides where resolving a relative date ends and computing begins (e.g. the date range goes only into `search_events`, and the reply quotes dates from tool output). It also sent the visitor to "the theatre's website" or "a call to the box office", although it is the box office, and offered help with "your own booking" (and, on the preview, "check seat availability") before it has those tools: the US-6/US-7 prompt names no channels the demo doesn't have. Cover both in tests or evals.
 - For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
-- Before 5c (separate `chore/` task, branch `chore/a11y-skill-rules`): add the accessibility rules to the `frontend-design` skill (SPEC §9.1 chat rules, WCAG 2.2 AA) and the `e2e` skill (ARIA snapshots, keyboard-only flows, the chat live region; SPEC §5.9) (Decision log "Accessibility target").
+- Accessibility rules in the `frontend-design` and `e2e` skills: done (PR #21, 2026-12-04; Decision log "Accessibility target", "Chat live regions").
+- US-5c (done 2026-12-05, branch `feat/us-5c-chat-page`, PR #22): `/chat` Server Component loads the latest conversation of (userId, visitorId) through `loadLatestConversation` in `src/server/chat-history.ts` (user/assistant rows only, creates nothing, no TTL filter); turn logic without React in `src/ui/chat-controller.ts` (one turn at a time with the guard before the first `await`, retry with the same `clientMessageId`, 401 → login, 404 → `/api/me` branches, `/api/me` before a send with `conversationId: null`); NDJSON reader `src/ui/chat-ndjson.ts` (strict `AgentEventSchema`); components `src/ui/chat.tsx`, `chat-screen.tsx`, `chat-notice.tsx`, `replying-indicator.tsx`; `.surface`, `.holes`, `.flame` and the replying dots in `globals.css`; `CHAT_MODEL=stub` in the Playwright `webServer` env. Decision log rows 2026-12-04/05 "Chat page behaviour", "First message persona check", "Chat look", "Chat as a full page", "Replying dots". Review notes:
+  - Fixed after review: notices are announced from a `role="status"` that is always in the DOM; a new send over a failed turn drops that turn's user entry; the guard also covers the `/api/me` check (double click on a chip); two flaky waits on a streaming list item now wait for `aria-busy="false"` (`done` comes after the reply is saved).
+  - Changed after the user's visual review: header and composer as pinstripe bands with holes, one framed message field with "Send" inside and the focus ring only for the textarea, the field grows to six lines, top scroll padding, the replying dots. Prototype: "Chat screen" section of https://claude.ai/artifact/EcQJ6Gk4B1wMYGB4U5Ufvy (variant B2).
+  - Approved test edits: `e2e/persona-login.spec.ts` helpers moved from the US-1 placeholder to the new header; two wrong assertions in the new tests (U9, `sendAndWait`).
+  - Accepted: a persona switch between the `/api/me` check and the first POST; restored history has no notice or operator rows until stage 5; no history pagination (20 messages a day and the 1-hour TTL bound it).
+  - Post-merge checks:
+    - [ ] On a phone, on production: no scrollbar in the message field at the second line; it grows to six lines, then scrolls (does not reproduce in desktop Chromium; local LAN testing fails because session cookies are always `Secure`).
+    - [ ] Enter during IME composition does not send (no IME layout available; unverified).
+  - The user decided: no CI for now; "Good evening" stays fixed; the chat stays a full page.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
+- E2E run time (2026-12-04): chat + persona-login, 25 tests, 1.3 min plus the `next build` (about 1-2 min, not measured). The real cost per story is proving assertions: every breakage round is a new build. Measure the full suite in `/open-pr` for US-5c and after US-6; if it passes 5 min or proving rounds get slow, a `chore/` task: (1) batch independent breakages into one build (e2e skill rule), (2) a script that runs specs against the existing `.next` when only specs changed, (3) try `workers: 2-3` (tests already use a fresh context = visitor each; parallel runs are unverified). No CI for now (user, 2026-12-04).
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.

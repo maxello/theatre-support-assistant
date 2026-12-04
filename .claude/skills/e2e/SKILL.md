@@ -8,6 +8,7 @@ user-invocable: false
 
 Reference specs:
 - `e2e/persona-login.spec.ts`: expectations read from the seed plan (`planSeed(new Date(process.env.E2E_SEED_NOW))`), signing in through the persona cards and the operator button.
+- `e2e/chat.spec.ts`: waiting on a streamed reply (the end of a turn, not its first text), holding `/api/chat` with `page.route` to observe the busy state without timing, `page.route` answers for errors and notices, two pages in one context (tab mismatch, sign-out in another tab), and the accessibility checks (ARIA snapshots, keyboard-only flow, the chat live regions, reflow at 320px, reduced motion).
 
 When a spec becomes a good example of another convention below (two visitors, operator and customer in one browser, waiting on a streamed reply, accessibility checks), name it here.
 

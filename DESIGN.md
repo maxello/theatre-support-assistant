@@ -216,12 +216,32 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 ### 5.9 "Assistant is replying"
 
-One small themed detail: a gold candle flame (inline SVG, 12 × 18) with a wick, beside "One moment, please." in an `aria-live="polite"` region. The flame flickers (scale, 1.6s, alternate). Under reduced motion it stays still.
+One small themed detail: a gold candle flame (inline SVG, 12 × 18) with a wick, beside "One moment, please." in an `aria-live="polite"` region. The flame flickers (scale, 1.6s, alternate).
+
+The full stop is drawn as three dots that light up in turn, a familiar "still working" cue:
+- The text stays "One moment, please." for assistive technology: the full stop is in a visually hidden span, and the dots are `aria-hidden` empty spans drawn in CSS, never text characters (changing text in a live region would be read out again).
+- Each dot is a circle of 0.25em in `paper-muted` (currentColor), 0.15em apart, sitting on the baseline. Opacity goes from 0.2 to 1 and back, 1.2s, infinite, `--ease-theatre`, the second and third dot delayed by 0.2s and 0.4s.
+
+Under reduced motion the flame stays still and the dots stay fully visible.
 
 ### 5.10 Notices and errors
 
 - **Notice** (handoff, limits): on the pinstripe between two divider rows, a "Notice" label and the message in Prata.
 - **Error**: a double frame (1px `paper-muted` border plus a 1px outline 3px outside), a plain sentence in Inter 600 and a "Try again" button. Errors never blame the visitor (copy: SPEC §9.1).
+
+### 5.11 Chat
+
+Prototype: the "Chat screen" section of the direction 2 artifact, variant B2. The page reads as a stage: the header and the composer are pinstripe bands (curtain above, apron below), and the message log is the dark curtain between them.
+
+- **Layout:** a full-height column: header band, the message log (the only scrolling part), composer band. The log has `scroll-padding-top` and `scroll-padding-bottom`, so a focused element is never hidden and an auto-scrolled message keeps space between its label and the header band. Auto-scroll to the end when a message is added and once when a reply starts streaming, not on every `text_delta`.
+- **Header band:** `.surface`, with one row of holes (§5.3) along its bottom edge instead of a rule, spanning the full width. Left: "Signed in as" in label style (`paper-muted`) above the persona name in Prata at `heading` size. Right: the "Switch persona" link and the "Sign out" button (base styles). The row wraps on narrow screens.
+- **Composer band:** `.surface`, with one row of holes along its top edge. Inside, from the top: the replying indicator (§5.9), then the message field.
+- **Message field:** one framed slot: `curtain` fill, 1px `paper-muted` border. The `textarea` inside has no border or fill of its own and takes the full width; the "Send" button (base styles) sits at the bottom right inside the slot. The focus ring goes round the whole slot (`:focus-within`), not the `textarea`. Placeholder in `paper-muted`: "Ask about the playbill, your tickets or house rules". The visually hidden label "Your message" stays. The field grows with its text up to 6 lines, then scrolls; no scrollbar before that, and the log shrinks to make room.
+- **Messages:** on the dark log, no pinstripe (that is for cards, notices and the two bands). Every message has a visible label in label style: "You" or "Box office", so the log reads without colour or position.
+- **User message:** right-aligned, with a 1px `paper-muted` rule on its right edge only. No full frame (it would read as a button, §6) and no fill (`crimson-deep` is the button hover).
+- **Assistant message:** left-aligned, no frame; plain text with line breaks kept.
+- **Empty state:** "Good evening" as the script word, then "Ask me about the playbill, your tickets or house rules." in body text, then the suggested-question chips as buttons.
+- Spacing from the Tailwind scale; no new tokens.
 
 ## 6. Base layer (in `globals.css` now)
 
@@ -238,6 +258,7 @@ Allowed only for:
 | Button and seat state changes (hover of enabled buttons, selected, focus rings; disabled buttons have no hover) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
 | Expanding the seat map | `max-width` | 240ms | the same |
 | The replying flame | scale | 1.6s, alternate, infinite | the same |
+| The replying dots (§5.9) | opacity | 1.2s, infinite, staggered 0.2s | the same |
 
 No motion anywhere else. Under `prefers-reduced-motion: reduce`, every transition and animation is off (base layer rule).
 
