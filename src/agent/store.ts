@@ -1,7 +1,9 @@
-// Conversation persistence used by the core (SPEC §4, §5.3). The caller has
-// already authorized the conversation; the core still reads it by
-// (id, userId), so another user's id is "not found" (§8.1). The DB client is
-// injected, so unit tests use an in-memory store instead.
+// Conversation persistence used by the core (SPEC §4, §5.3). The core reads
+// the conversation by (id, userId) as defence in depth only. Isolation
+// between visitors of the same persona (§3.4, §8.1: conversations belong to
+// (userId, visitor_id)) is the caller's job and is enforced in 5b before
+// runAgent is called. The DB client is injected, so unit tests use an
+// in-memory store instead.
 
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 

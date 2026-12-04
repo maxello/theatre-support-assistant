@@ -10,6 +10,9 @@
 // (iteration limit, refusal, max_tokens, other stop reasons, model error,
 // turn deadline, external abort) streams and saves a fallback text. The
 // turn is saved once at the end (message, tool calls, activity time).
+// A turn that streams no text ends in the generic fallback too. A failing
+// event sink (deps.emit) is logged once and later events are dropped; the
+// turn still runs to the end and is saved.
 //
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
@@ -135,7 +138,17 @@ export async function runAgent(
   const clock = deps.clock ?? (() => performance.now());
   const startTick = clock();
   const elapsedNow = () => new Date(now.getTime() + (clock() - startTick));
-  const emit = (event: AgentEvent) => deps.emit(AgentEventSchema.parse(event));
+  let sinkFailed = false;
+  const emit = (event: AgentEvent) => {
+    const valid = AgentEventSchema.parse(event);
+    if (sinkFailed) return;
+    try {
+      deps.emit(valid);
+    } catch (error) {
+      sinkFailed = true;
+      logError("agent.emit", error);
+    }
+  };
   const usage: AgentUsage = {
     inputTokens: 0,
     cachedInputTokens: 0,
@@ -147,7 +160,9 @@ export async function runAgent(
     return { outcome: "error", messageId: null, usage };
   };
 
-  // §5.3 step 6 and §8.1: scoped by the runAgent user, not found = error.
+  // §5.3 step 6. Read by (id, userId) as defence in depth only: isolation
+  // between visitors of the same persona (§3.4, §8.1) is the caller's job
+  // (5b). Not found = error.
   let conversation;
   try {
     conversation = await deps.store.findConversation(conversationId, userId);
@@ -197,12 +212,17 @@ export async function runAgent(
   ): Promise<{ result: ToolResultBlockParam; record: ToolCallRecord }> {
     const startedAt = elapsedNow();
     const started = clock();
+    // Tool events only for registered tools: a model-made name never
+    // reaches the client.
+    const registered = toolsByName.has(block.name);
     const finish = (output: unknown, error: string | null) => {
-      emit({
-        type: "tool_finished",
-        tool: block.name,
-        status: error ? "error" : "ok",
-      });
+      if (registered) {
+        emit({
+          type: "tool_finished",
+          tool: block.name,
+          status: error ? "error" : "ok",
+        });
+      }
       return {
         result: error
           ? {
@@ -303,7 +323,9 @@ export async function runAgent(
         (block): block is ToolUseBlock => block.type === "tool_use",
       );
       for (const block of blocks) {
-        emit({ type: "tool_started", tool: block.name });
+        if (toolsByName.has(block.name)) {
+          emit({ type: "tool_started", tool: block.name });
+        }
       }
       const outcomes = await Promise.all(blocks.map(runTool));
       for (const outcome of outcomes) toolCalls.push(outcome.record);
@@ -321,6 +343,9 @@ export async function runAgent(
     clearTimeout(deadline);
     deps.signal?.removeEventListener("abort", onExternalAbort);
   }
+
+  // An empty reply (only thinking, or nothing after tool results).
+  if (!fallback && text.trim() === "") fallback = FALLBACK.generic;
 
   if (fallback) {
     iterationHasText = false;

@@ -171,6 +171,8 @@ interface RunOptions {
   userId?: string;
   signal?: AbortSignal;
   failSave?: boolean;
+  // Makes deps.emit throw for matching events (a broken stream sink).
+  emitThrows?: (event: AgentEvent) => boolean;
 }
 
 function start(script: StubStep[], options: RunOptions = {}) {
@@ -181,7 +183,14 @@ function start(script: StubStep[], options: RunOptions = {}) {
   const deps: RunAgentDeps = {
     store: fake.store,
     tools: options.tools ?? ALL_TOOLS,
-    emit: (event) => events.push(event),
+    emit: (event) => {
+      if (options.emitThrows?.(event)) {
+        throw Object.assign(new Error("stream closed: Good evening"), {
+          code: "ERR_STREAM_CLOSED",
+        });
+      }
+      events.push(event);
+    },
     clock,
     signal: options.signal,
   };
@@ -352,6 +361,23 @@ describe("runAgent: request shape", () => {
     ]);
   });
 
+  it("never sends a stored message with empty or blank text", async () => {
+    const history: HistoryMessage[] = [
+      { role: "user", text: "Hi" },
+      { role: "assistant", text: "" },
+      { role: "user", text: "Hello?" },
+      { role: "assistant", text: "  \n " },
+      { role: "user", text: "Anyone there?" },
+    ];
+    const r = await run([reply([text("Yes, sorry.")])], { history });
+
+    expect(requestAt(r.model, 0).messages).toEqual([
+      { role: "user", content: "Hi" },
+      { role: "user", content: "Hello?" },
+      { role: "user", content: "Anyone there?" },
+    ]);
+  });
+
   it("passes the assistant content back unchanged with one user message of results", async () => {
     const firstContent = [
       thinking("sig-1"),
@@ -471,13 +497,6 @@ describe("runAgent: tools", () => {
       TOOL_ERROR.invalidInput,
       { word: "" },
       "echo_tool",
-    ],
-    [
-      "an unknown tool",
-      toolUse("tu_1", "missing_tool", { word: "hi" }),
-      TOOL_ERROR.invalidInput,
-      { word: "hi" },
-      "missing_tool",
     ],
     [
       "a throwing tool",
@@ -643,6 +662,112 @@ describe("runAgent: tools", () => {
     expect(savedTurn(r.fake).text).toBe(
       "Let me check.\n\nYou have two tickets.",
     );
+  });
+});
+
+describe("runAgent: unknown tool names", () => {
+  it.each([
+    ["an unknown", "missing_tool"],
+    ["an empty", ""],
+  ])(
+    "gives %s tool name an is_error result and no tool events",
+    async (_, name) => {
+      const r = await run([
+        reply([toolUse("tu_1", name, { word: "hi" })], "tool_use"),
+        reply([text("Sorry, I couldn't check that.")]),
+      ]);
+
+      expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+        {
+          type: "tool_result",
+          tool_use_id: "tu_1",
+          content: TOOL_ERROR.invalidInput,
+          is_error: true,
+        },
+      ]);
+      expect(
+        r.events.filter(
+          (event) =>
+            event.type === "tool_started" || event.type === "tool_finished",
+        ),
+      ).toEqual([]);
+      expect(savedTurn(r.fake).toolCalls).toEqual([
+        expect.objectContaining({
+          tool: name,
+          input: { word: "hi" },
+          result: null,
+          isError: true,
+        }),
+      ]);
+      expect(runs).toEqual([]);
+      expect(r.result.outcome).toBe("reply");
+      expect(r.events.at(-1)).toMatchObject({ type: "done" });
+    },
+  );
+});
+
+describe("runAgent: empty replies", () => {
+  it("ends an end_turn with only thinking in the generic fallback", async () => {
+    const r = await run([
+      reply([thinking("sig-1")], "end_turn", {
+        input_tokens: 40,
+        output_tokens: 12,
+        cache_read_input_tokens: 0,
+        cache_creation_input_tokens: 0,
+      }),
+    ]);
+
+    expect(streamedText(r.events)).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+    expect(r.result.outcome).toBe("fallback");
+    expect(r.result.usage).toEqual({
+      inputTokens: 40,
+      cachedInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 12,
+    });
+    expect(r.events.at(-1)).toMatchObject({ type: "done" });
+  });
+
+  it("ends an empty end_turn after tool results in the generic fallback", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply([thinking("sig-2")], "end_turn"),
+    ]);
+
+    expect(streamedText(r.events)).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      expect.objectContaining({ tool: "echo_tool", isError: false }),
+    ]);
+    expect(r.result.outcome).toBe("fallback");
+  });
+});
+
+describe("runAgent: a failing event sink", () => {
+  it("logs once, drops later events and still saves the whole turn", async () => {
+    const r = await run(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Good "), text("evening.")]),
+      ],
+      { emitThrows: (event) => event.type === "text_delta" },
+    );
+
+    expect(r.result.outcome).toBe("reply");
+    expect(r.result.messageId).toBe(MESSAGE_ID);
+    expect(savedTurn(r.fake).text).toBe("Good evening.");
+    expect(savedTurn(r.fake).toolCalls).toHaveLength(1);
+    // Events before the failure went through; nothing after it.
+    expect(r.events).toEqual([
+      { type: "tool_started", tool: "echo_tool" },
+      { type: "tool_finished", tool: "echo_tool", status: "ok" },
+    ]);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(consoleError.mock.calls);
+    for (const secret of ["Good", "evening", "plum-velvet", "stream closed"]) {
+      expect(logged).not.toContain(secret);
+    }
   });
 });
 
