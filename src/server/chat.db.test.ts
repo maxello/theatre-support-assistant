@@ -238,6 +238,33 @@ describe("conversation isolation: the same 404", () => {
   );
 
   it(
+    "for another persona's conversation started in the same browser",
+    async () => {
+      const james = await signInAs("b");
+      const theirs = await send(james, { model: replyModel("Hello, James.") });
+      expect(theirs.response.status).toBe(200);
+      const emma = await signInAs("a", james);
+      expect(emma.demo_visitor_id).toBe(james.demo_visitor_id);
+      const before = await getDb().message.count({
+        where: { conversationId: theirs.conversationId! },
+      });
+
+      const result = await send(emma, {
+        conversationId: theirs.conversationId,
+      });
+
+      expectNotFound(result);
+      expect(
+        await getDb().message.count({
+          where: { conversationId: theirs.conversationId! },
+        }),
+      ).toBe(before);
+      expect(await countByClientId(result.clientMessageId)).toBe(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "for another visitor's conversation on the same persona",
     async () => {
       const first = await signInAs("a");
