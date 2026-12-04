@@ -53,11 +53,31 @@ user-invocable: false
 
 ## Accessibility
 
+- Target: WCAG 2.2 AA for every UI change. It is an acceptance criterion of the story (SPEC §9.1, Decision log "Accessibility target").
+- Native elements first (`button`, `form`, `label`, `<dialog>`); ARIA only where they fall short.
 - Every state is visible without colour (shape, fill, frame, wording, strike-through).
 - Decorative SVG and patterns (flourish, flame, holes) are `aria-hidden="true"`; meaningful SVG (seat map, seats) has a role and an accessible name in the `DESIGN.md` §5.8 format.
 - Focus always visible; keyboard behaviour as `DESIGN.md` specifies (seat map: one tab stop, arrows, Enter/Space, Escape).
 - Touch targets at least 44px; inputs at 16px (no zoom on iOS).
-- Live regions only where `DESIGN.md` names one (the replying state, `aria-live="polite"`).
+- Live regions only the ones below (chat) and `role="status"` notices and errors. No other `aria-live`.
+
+### Chat (SPEC §9.1, Decision log "Chat live regions")
+
+Three separate elements:
+- **Replying indicator** (`DESIGN.md` §5.9): its own `aria-live="polite"` region outside the message log. It says "One moment, please." while a reply streams and is emptied on `done` or an error.
+- **Message log**: not live. `aria-busy="true"` while a reply streams, removed (or `false`) on `done` or an error. Streamed `text_delta` renders here and is never announced.
+- **Reply announcer**: a visually hidden `aria-live="polite"` region. Empty while streaming; on `done` it gets the complete reply text, once. It is cleared when the next reply starts. A fallback reply is announced like any reply.
+- Errors and the handoff notice go only through `role="status"` (look: `DESIGN.md` §5.10), never through the announcer.
+- The input has a `<label>` (visible or visually hidden) and keeps focus after sending.
+- The whole chat works from the keyboard: input, send, suggestion chips, "Try again", links and controls in cards, the seat map.
+
+### WCAG 2.2 AA criteria most likely to break here
+
+- 2.4.11 Focus not obscured: a focused element is never hidden under the sticky header or the composer (e.g. `scroll-padding` on the scroll container).
+- 2.5.8 Target size: met by the 44px rule; don't shrink chips, seat-map controls or icon buttons below it.
+- 1.4.10 Reflow: no horizontal scroll at 320 CSS px (cards, seat map and operator table included).
+- Landmarks and headings: one `main`, `header`/`nav` where present, named regions where a screen has several; headings in order, no skipped levels.
+- `lang="en"` on `<html>`.
 
 ## Copy
 
@@ -65,7 +85,10 @@ British English, warm box office, brief, no puns, no emoji (SPEC §9.1). Reuse t
 
 ## Before you report done
 
-- Look at the result at a narrow width (360px) and a wide one, in the production build (`npm run build` and `npm start`) or the Playwright browser. A card header must switch at a card width of 480px. If you couldn't look, say so in the report instead of claiming it looks right.
+- Look at the result at 320px (reflow: no horizontal scroll), 360px and a wide width, in the production build (`npm run build` and `npm start`) or the Playwright browser. A card header must switch at a card width of 480px. If you couldn't look, say so in the report instead of claiming it looks right.
+- Keyboard pass through every changed screen: Tab order, visible focus, the main action done without a mouse, focus never hidden under the sticky header or composer.
+- Chat changes: the indicator and `aria-busy` toggle while streaming, the announcer gets the full reply once after `done`, focus stays in the input after sending.
+- The story's e2e has the checks from the `e2e` skill, section "Accessibility checks".
 - If you added or changed a token or a text/mark pair on a surface, the contrast test covers it and passes.
 - Grep your diff for raw colours (`#`, `rgb(`, `bg-[`, `text-[`), arbitrary sizes (`-[` with `px`, `rem` or a bare number), `font-bold` on display or script text, `shadow`, `gradient` outside the recipes, and `dangerouslySetInnerHTML`.
 - List anything you styled that `DESIGN.md` doesn't describe, so it can go into `DESIGN.md` or be removed.
