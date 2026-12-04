@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-5 (needs the Anthropic Console workspaces below for its manual check on the real model)
+**Next task:** US-5a (agent core, branch `feat/us-5a-agent-core`), then US-5b (chat route and page)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -42,7 +42,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Commit the `AGENTS.md` that `next dev` generates (Next.js agent rules) (PR #14, 2026-12-03).
 - [x] Vercel project `theatre-support-assistant` (2026-12-03): Function Region `fra1` and Node.js 26.x set in the dashboard; no integrations; not deployed yet.
 - [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
-- [ ] Anthropic Console workspaces `demo` and `evals` with spend limits (before stage 2).
+- [x] Anthropic Console workspaces `theatre-demo` and `theatre-evals` (2026-12-04), Monthly spend limit $1 each, with $5 of credit on the account. Use workspace-scoped keys only (one per place: Vercel production, Vercel preview, local dev, evals); never the default workspace (its spend limit does not cover all usage). Prompt caches are isolated per workspace. Revisit the demo limit before the demo is shared (US-9 adds the daily $1 budget in code, which is above this monthly cap; US-20).
 - [ ] When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
