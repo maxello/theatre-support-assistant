@@ -223,6 +223,15 @@ One small themed detail: a gold candle flame (inline SVG, 12 × 18) with a wick,
 - **Notice** (handoff, limits): on the pinstripe between two divider rows, a "Notice" label and the message in Prata.
 - **Error**: a double frame (1px `paper-muted` border plus a 1px outline 3px outside), a plain sentence in Inter 600 and a "Try again" button. Errors never blame the visitor (copy: SPEC §9.1).
 
+### 5.11 Chat (provisional: reviewed visually after US-5c)
+
+- **Layout:** a header ("Signed in as <name>", "Switch persona" link, "Sign out" button), the message log in the page flow, and the composer sticky at the bottom. The scroll container has `scroll-padding-bottom` so a focused element is never hidden under the composer. Auto-scroll to the end only when a new message is added, not on every `text_delta`.
+- **Messages:** no pinstripe (that is for cards and notices). Every message has a visible label in label style: "You" or "Box office", so the log reads without colour or position.
+- **User message:** right-aligned, with a 1px `paper-muted` rule on its right edge only. No full frame (it would read as a button, §6) and no fill (`crimson-deep` is the button hover).
+- **Assistant message:** left-aligned, no frame; plain text with line breaks kept.
+- **Empty state:** "Good evening" as the script word, then "Ask me about the playbill, your tickets or house rules." in body text, then the suggested-question chips as buttons.
+- **Composer:** a `textarea` with a visually hidden label "Your message" and a "Send" button.
+
 ## 6. Base layer (in `globals.css` now)
 
 What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.
