@@ -103,7 +103,7 @@ There are three personas; there is no persona D. The demo operator is a separate
 - A session expires after 1 hour of inactivity (§8.3). Expiry is sliding: each successful read sets `last_active_at` and moves `expires_at` to one hour later. An expired session is treated as no session. Deleting expired rows belongs to the cleanup (§8.3).
 - One server module is the only reader of session cookies and the only source of the current session, `userId` and visitor id.
 - Sign-out is per role. Signing out as a customer clears `sess_customer`, and signing out as the operator clears `sess_operator`. The visitor cookie and the visitor's data stay until they expire.
-- If a chat tab still shows persona 1 after another tab switched to persona 2, the next request returns the current persona. The tab then shows "You switched to <persona 2> in another tab" and reloads. It never silently mixes two personas.
+- If a chat tab still shows persona 1 after another tab switched to persona 2, the next request returns the current persona: a chat request whose conversation id is not the current session's gets 404, and the tab then calls `GET /api/me`. If the persona changed, the tab shows "You switched to <persona 2> in another tab" and reloads. It never silently mixes two personas.
 
 **Conversation ownership and restore.**
 - Conversations, messages and non-seed support tickets belong to the pair (`user_id` of the persona, `demo_visitor_id`), not to one session.
@@ -234,7 +234,7 @@ Neon Postgres   Claude API          Embeddings provider (cloud; stage 4b)
 
 ### 5.4 Model
 - Demo model: **Claude Haiku 5.5** (`claude-haiku-5-5`). Sonnet 5.5 is used only as an eval comparison point.
-- Effort level and `max_tokens` cap (starting point ~2048) are tuned with evals.
+- Starting values (Decision log "Model settings"): `output_config.effort: "low"` and `max_tokens: 4096`, kept as constants in one module of `src/agent/`. Haiku 5.5 runs adaptive thinking by default and thinking tokens count against `max_tokens`, hence the higher cap. Both are tuned with evals.
 - Prompt caching for tools and the system prompt. Verify with `usage.cache_read_input_tokens`. Note the minimum cacheable prefix (512 tokens on current models).
 
 ### 5.5 Streaming protocol
@@ -259,7 +259,7 @@ Cards and citations are produced by the server from tool and database data, neve
 | `POST /api/logout { role }` | End the session of that role only (the other role's session and the visitor cookie remain) |
 | `GET /api/me` | Current customer persona and operator status for this browser (login screen, tab-mismatch check) |
 | `GET /api/personas` | Persona cards generated from data |
-| `POST /api/chat` | Send a message (with `client_message_id`), stream the reply |
+| `POST /api/chat` | Send a message `{ conversationId, clientMessageId, text }`, stream the reply. `conversationId: null` finds or creates the conversation of (session user, visitor); an id that is not theirs gets 404, the same as a missing one |
 | `GET /api/conversations/:id/messages?after=` | Polling for operator replies (see "Operator reply delivery" below) |
 | `GET /api/events`, `GET /api/me/tickets`, `GET /api/me/tickets/:id`, `GET /api/halls/:key/seats/:section/:row/:n` | Direct read APIs; same authorization as tools. `/api/me/tickets` lists all of the user's tickets (`valid` and `returned`) with event, hall and seat, ordered by start time; `/:id` returns one of them, or 404 |
 | (all mutations) | Route handlers only; no Server Actions (Decision log) |
@@ -453,7 +453,7 @@ Handoff flow:
 - Recalibrate with real `usage` data after stage 2.
 
 ### 8.4 Web security and privacy
-- All user text is escaped in both the chat and the operator panel. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML and is sanitized. A Content-Security-Policy is set.
+- All user text is escaped in both the chat and the operator panel. No `dangerouslySetInnerHTML`. Markdown is rendered without raw HTML and is sanitized. Until that renderer exists, the chat renders assistant text as plain text with line breaks kept, and the system prompt asks for plain prose (Decision log "Chat text rendering"). A Content-Security-Policy is set.
 - API keys stay server-side; the browser never calls the model.
 - Application logs (errors, metrics, limit hits) never contain message text. Conversation content exists only in the database, with automatic expiry.
 - Cookies are httpOnly, Secure and SameSite=Lax. Mutating routes check same-origin: the `Origin` header must equal the app's own origin, built from the request scheme and the `Host` header the browser sent (not `request.nextUrl.origin`, which carries the server's own hostname under `next start`), with no env variable; a missing or foreign `Origin` gets 403.
@@ -607,6 +607,7 @@ As a customer, I want replies to stream as they are written, so that the assista
 - Prompt caching is set up for tools and the system prompt; the current date goes after the cache breakpoint.
 - Conversation isolation: a conversation id of another persona or another visitor gets 404 from every route that takes one, the same as a missing id (§8.1).
 - Refs: §5.2-§5.5, §8.1.
+- Delivered in two parts under one story id (Decision log "US-5 split"): **5a** agent core (runAgent, loop, limits and fallbacks, prompt and caching, model adapter and stub model, conversation tables and persistence); **5b** HTTP and UI (`POST /api/chat` stream, idempotency, conversation isolation, `GET /api/me`, chat page).
 
 **US-6. Ask about the playbill**
 As a customer, I want to ask what's on (e.g. "this weekend", "10 September"), so that I can find a show.
@@ -744,7 +745,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 5 | Local embedding model for the eval comparison | Stage 6 |
 | 6 | Final limit values and daily budget | Defaults in §8.3; recalibrate after stage 2 with real `usage` |
 | 7 | Retrieval check pass threshold for reindex (e.g. all must-pass questions in top-5) | Stage 4 |
-| 8 | Effort level and `max_tokens` for Haiku 5.5 | Tune with evals |
+| 8 | Effort level and `max_tokens` for Haiku 5.5 | Starting values set (§5.4, Decision log "Model settings"); tune with evals |
 | 9 | Answer-correctness judge: code-only vs model judge, and which model | Stage 6 |
 | 10 | ~~Hall sizes and seat layout~~ | Resolved: §4 "Halls and seat layout" (Decision log) |
 | 11 | ~~DB access layer~~ | Resolved: Prisma (Decision log) |
@@ -752,6 +753,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 13 | "Both sides" demo page (customer chat and operator panel side by side) | Idea only, after the MVP; would help the README GIF |
 | 14 | ~~Styling approach; component libraries~~ | Resolved: Tailwind CSS v4, no component library (§5.1, Decision log) |
 | 15 | ~~Server Actions vs route handlers~~ | Resolved: route handlers only (Decision log) |
+| 16 | Markdown in chat: a package (e.g. `react-markdown`, needs approval) or a small own renderer | Before US-11 (citations); plain text until then (§8.4) |
 
 ---
 
@@ -839,3 +841,7 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-03 | US-4 base styles | Extends "US-4 scope": besides the body, the base layer styles headings, buttons, links and `:focus-visible` in `@layer base`, because Tailwind's Preflight strips their defaults. No per-page classes, markup or copy changes; the only layout markup change is the `next/font` variable classes on `<html>` (§11.2 US-4) |
 | 2026-12-03 | Visual direction | The bold prototype set replaces "restrained": event card D (cream programme-paper card, curtain bands, very large time) and ticket card F (curtain band with the time across the top, seat stub below). Still three hues, no shadows, gradients or literal decoration. A subtle paper texture is compared in the prototype before it is decided (§9.1) |
 | 2026-12-03 | Visual direction 2 | Replaces "Visual direction": the prototype's direction 2. Curtain (near black) page; crimson velvet pinstripe card surfaces (CSS hard-stop pattern, contrast checked against both stripe shades); Prata + Great Vibes (fixed English UI words only) + Inter; punched-hole perforation with a light rim (the only shadow-like effect); a flourish at most once per card; ticket 1 (stub below, gold time); no index numbers ("01/"); no paper texture and no cream cards. "Palette" still holds: crimson is a shade of the burgundy hue (§9.1) |
+| 2026-12-04 | US-5 split | US-5 is delivered as 5a (agent core: `runAgent`, loop, iteration limit, tool timeouts, fallbacks, prompt with caching, Anthropic adapter, stub model, `conversations`/`messages`/`tool_calls` tables and persistence) and 5b (`POST /api/chat` NDJSON stream, idempotency by `client_message_id`, conversation isolation, `GET /api/me`, chat page). One story id, one branch and PR each (§11.2) |
+| 2026-12-04 | Conversation id in chat requests | `POST /api/chat` takes `{ conversationId, clientMessageId, text }`. `conversationId: null` finds or creates the conversation of (session user, visitor); an id that is not theirs gets 404, the same as a missing one. On that 404 the tab calls `GET /api/me` and, if the persona changed, shows "You switched to <persona> in another tab" and reloads (§3.4, §5.6, §8.1) |
+| 2026-12-04 | Model settings | Starting values for Haiku 5.5: effort `low`, `max_tokens` 4096 (adaptive thinking is on by default and shares the cap). Constants in `src/agent/`; tuned with evals (§5.4, §13 #8) |
+| 2026-12-04 | Chat text rendering | US-5 renders assistant text as plain text with line breaks kept; the system prompt asks for plain prose. Markdown (package or own renderer) is decided before US-11 (§8.4, §13 #16) |
