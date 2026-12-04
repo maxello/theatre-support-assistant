@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `frontend-design` skill (applies `DESIGN.md`), a separate chore task on `chore/frontend-design-skill` (agreed 2026-12-03); then US-5
+**Next task:** US-5 (needs the Anthropic Console workspaces below for its manual check on the real model)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -48,6 +48,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
 - [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
 - [x] `e2e` skill, adapted from the job-tracker project. Its Environment section is completed in US-3a (test env loader and guard).
+- [x] `frontend-design` skill (applies `DESIGN.md`) (branch `chore/frontend-design-skill`, 2026-12-04). It triggers on markup and style work in `src/app` and `src/ui`; beyond `DESIGN.md` it bans CSS-in-JS and icon libraries and per-component restyling of the base `button`, `a`, `h1`-`h3`.
 
 ## Notes for the next session
 - Scaffold is merged: Next 16.4.6 (pinned exactly: the 16.5.0 SWC binary is blocked by Windows Smart App Control on the dev machine; upgrade later as a separate chore), Node 26, TypeScript 5.9, ESLint 10, Vitest 5 (projects `unit` and `db`), Playwright 1.65, Prisma 7.10.1 (pinned), Zod 4.
@@ -99,6 +100,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Tailwind emits only theme variables that something uses: `--color-crimson-light` is absent from the built CSS until the perforation lands.
   - Prata has lining but no tabular figures: tabular numbers (prices, rows, seats in lists) use Inter (`DESIGN.md` §3).
   - Great Vibes only for fixed short English UI words, never titles, user or model text (§9.1).
-  - Rejected during the prototype: paper texture and wear marks (generated noise looks artificial; only a real scan would work), a wine "your seat" (red reads as "taken"), gold bands on cream.- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
+  - Rejected during the prototype: paper texture and wear marks (generated noise looks artificial; only a real scan would work), a wine "your seat" (red reads as "taken"), gold bands on cream.
+- Plan-mode plans are saved in `plans/` (`plansDirectory`, 2026-12-02); restart running sessions to pick it up.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
