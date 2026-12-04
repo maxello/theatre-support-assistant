@@ -229,7 +229,7 @@ export function Chat({
               textarea (DESIGN.md §5.11). */}
           <form
             onSubmit={onSubmit}
-            className="mt-2 flex items-end gap-2 border border-paper-muted bg-curtain py-1.5 pr-1.5 pl-3 focus-within:outline-2 focus-within:outline-offset-3 focus-within:outline-paper"
+            className="mt-2 flex items-end gap-2 border border-paper-muted bg-curtain py-1.5 pr-1.5 pl-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-3 has-[textarea:focus-visible]:outline-paper"
           >
             <label htmlFor="chat-input" className="sr-only">
               Your message
