@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-5a (agent core, branch `feat/us-5a-agent-core`), then US-5b (chat route and page)
+**Next task:** US-5b (chat route, branch `feat/us-5b-chat-route`), then US-5c (chat page)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -15,7 +15,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
-| US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route and page) | 2 | in progress | |
+| US-5 | Streaming chat with an agent core (5a: agent core, done 2026-12-04; 5b: chat route; 5c: chat page) | 2 | in progress | |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
 | US-8 | Explore a seat | 2 | todo | |
@@ -112,5 +112,6 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Map `outcome: handed_off` (no events) to a response; decide what a client disconnect does (the core already saves the turn).
   - Manual checks on the real model (paid, ask first; key from `theatre-demo`): the request is accepted (effort `low`, adaptive thinking, two system blocks, strict tools); thinking blocks passed back within a turn pass the preserved-thinking check (needs a tool, so maybe US-6); `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; tone, plain prose and language rules by hand.
 - For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
+- Before 5c (separate `chore/` task): add the accessibility rules to the `frontend-design` skill (SPEC §9.1 chat rules, WCAG 2.2 AA) and the `e2e` skill (ARIA snapshots, keyboard-only flows, the chat live region; SPEC §5.9) (Decision log "Accessibility target").
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.

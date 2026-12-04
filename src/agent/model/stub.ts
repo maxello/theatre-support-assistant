@@ -95,3 +95,40 @@ export function createStubModel(script: StubStep[]): StubModel {
     },
   };
 }
+
+// The fixed reply of the unscripted stub (e2e, CHAT_MODEL=stub). 5c's e2e
+// imports it instead of repeating the string.
+export const STUB_REPLY = "This is a test reply from the stub model.";
+
+const STUB_REPLY_CHUNKS = [
+  "This is a test reply ",
+  "from the stub ",
+  "model.",
+] as const;
+
+// Unscripted stub for e2e (CHAT_MODEL=stub): no state, the same reply in
+// three chunks on every call, so it works across any number of requests.
+export function createFixedStubModel(): ChatModel {
+  return {
+    async stream(request, { signal, onTextDelta }) {
+      if (signal.aborted) throw signal.reason;
+      for (const chunk of STUB_REPLY_CHUNKS) onTextDelta(chunk);
+      return {
+        id: "msg_stub_fixed",
+        type: "message",
+        role: "assistant",
+        model: request.model,
+        content: [{ type: "text", text: STUB_REPLY, citations: null }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        stop_details: null,
+        usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          cache_read_input_tokens: 0,
+          cache_creation_input_tokens: 0,
+        },
+      } as unknown as Message;
+    },
+  };
+}
