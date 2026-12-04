@@ -13,6 +13,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -33,6 +34,25 @@ import { ChatNotice } from "./chat-notice";
 import { ReplyingIndicator } from "./replying-indicator";
 import { useHydrated } from "./sign-in-button";
 import { SUGGESTED_QUESTIONS } from "./suggested-questions";
+
+// The message field grows with its text up to this many lines, then scrolls
+// (DESIGN.md §5.11).
+const MAX_INPUT_LINES = 6;
+
+// Fits the field's height to its text: from its starting rows up to
+// MAX_INPUT_LINES, measured from its own line height and padding. Below the
+// cap it never scrolls, so no scrollbar shows for a fraction of a pixel.
+function fitInput(input: HTMLTextAreaElement) {
+  const style = getComputedStyle(input);
+  const max =
+    parseFloat(style.lineHeight) * MAX_INPUT_LINES +
+    parseFloat(style.paddingTop) +
+    parseFloat(style.paddingBottom);
+  input.style.height = "auto";
+  const full = input.scrollHeight;
+  input.style.height = `${Math.min(full, max)}px`;
+  input.style.overflowY = full > max ? "auto" : "hidden";
+}
 
 async function fetchMe(): Promise<ChatMe> {
   const response = await fetch("/api/me", { cache: "no-store" });
@@ -83,6 +103,11 @@ export function Chat({
 
   const replying = isReplying(state);
   const streaming = replying && state.turn !== null && state.turn.reply !== "";
+
+  // On every change of the text, typing and clearing after a send alike.
+  useLayoutEffect(() => {
+    if (inputRef.current) fitInput(inputRef.current);
+  }, [text]);
 
   // Scroll to the end when a message is added, and once when a streamed
   // reply first appears (its first text_delta), not on every delta.
@@ -243,7 +268,7 @@ export function Chat({
               value={text}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={onKeyDown}
-              className="min-h-15 min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-body text-paper placeholder:text-paper-muted focus-visible:outline-none"
+              className="min-w-0 flex-1 resize-none overflow-y-hidden border-0 bg-transparent py-1.5 text-body text-paper placeholder:text-paper-muted focus-visible:outline-none"
             />
             <button type="submit" disabled={!hydrated || replying}>
               Send

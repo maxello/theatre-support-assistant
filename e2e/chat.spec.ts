@@ -505,3 +505,49 @@ test("US-5: no horizontal scroll at 320px", async ({ page }) => {
   ).toBe(true);
   expect(await conversation(page).evaluate(fits)).toBe(true);
 });
+
+test("US-5: the message field grows with its text up to six lines, then scrolls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  const box = composer(page);
+  const size = () =>
+    box.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        client: el.clientHeight,
+        scroll: el.scrollHeight,
+        line: parseFloat(style.lineHeight),
+        padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom),
+      };
+    });
+  const start = (await size()).client;
+
+  // Wraps to a second line: no overflow, so no scrollbar.
+  await box.fill("Which tickets do I have for the next show?");
+  await expect
+    .poll(async () => {
+      const { scroll, client } = await size();
+      return scroll <= client;
+    })
+    .toBe(true);
+
+  // Ten lines: the field stops at six lines and scrolls.
+  await box.fill(
+    Array.from({ length: 10 }, (_, i) => `Line ${i + 1}`).join("\n"),
+  );
+  await expect
+    .poll(async () => {
+      const { client, line, padding } = await size();
+      return Math.abs(client - (6 * line + padding)) <= 1;
+    })
+    .toBe(true);
+  const full = await size();
+  expect(full.scroll).toBeGreaterThan(full.client);
+
+  // After sending, the field is back to its start height.
+  await box.press("Enter");
+  await expect(box).toHaveValue("");
+  await expect.poll(async () => (await size()).client).toBe(start);
+});
