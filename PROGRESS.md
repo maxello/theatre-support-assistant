@@ -87,6 +87,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - Open US-3b checks (post-merge, not blocking stage 1.5):
   - [x] First preview deployment builds against Neon `preview` (migrate, seed) and its login page lists personas (2026-12-03).
   - [x] Add the GitHub repository variable `PRODUCTION_URL` (`https://theatre-support-assistant.vercel.app`), run the "Cron fallback" workflow → 200 (2026-12-03; a `workflow_dispatch` workflow is listed only once its file is on `main`).
+  - [x] A manual run from Vercel's Settings → Cron Jobs ("Run") returned 200 on production (2026-12-05 00:51 local): Vercel sends `CRON_SECRET` correctly. The `[tls-profile] applied 'aws'` log line is the platform's, not ours.
   - [ ] A scheduled cron run (03:00 UTC ±59 min) shows 200 in Vercel logs.
   - [x] Cold start: first request after the `production` compute was idle waited 2.15 s for the server (2.26 s total), well under the seed's `maxWait` (10 s); no change (2026-12-03).
   - [ ] A misconfigured deploy (no `DATABASE_URL`) still fails in the US-1/US-2 route files before the handlers' try/catch (Next's default 500); the cron route handles it. Low; revisit with US-9.
