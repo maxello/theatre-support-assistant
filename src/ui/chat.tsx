@@ -44,10 +44,13 @@ const MAX_INPUT_LINES = 6;
 // cap it never scrolls, so no scrollbar shows for a fraction of a pixel.
 function fitInput(input: HTMLTextAreaElement) {
   const style = getComputedStyle(input);
-  const max =
+  // Rounded up: scrollHeight is a whole number, so text of exactly six lines
+  // must not count as overflowing a fractional cap.
+  const max = Math.ceil(
     parseFloat(style.lineHeight) * MAX_INPUT_LINES +
-    parseFloat(style.paddingTop) +
-    parseFloat(style.paddingBottom);
+      parseFloat(style.paddingTop) +
+      parseFloat(style.paddingBottom),
+  );
   input.style.height = "auto";
   const full = input.scrollHeight;
   input.style.height = `${Math.min(full, max)}px`;
