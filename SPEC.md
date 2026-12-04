@@ -304,7 +304,7 @@ DESIGN.md           design tokens and component rules (stage 1.5)
 |---|---|---|---|---|
 | Unit | Vitest | none | `npm test` | On every change; enforced by the Stop hook |
 | DB / integration | Vitest | Neon branch `test` | `npm run test:db` | Before finishing a story that touches data or authorization |
-| End-to-end | Playwright | Neon branch `test` | `npm run e2e` | Before finishing a story with UI flows |
+| End-to-end | Playwright | Neon branch `test` | `npm run e2e` | Before finishing a story with UI flows; UI stories include accessibility checks (below) |
 | Evals | Custom runner | Neon branch `evals` | `npm run evals` | Manually only (§10) |
 
 - **TDD.** Tests are written first, against the story's acceptance criteria.
@@ -318,6 +318,7 @@ DESIGN.md           design tokens and component rules (stage 1.5)
 - **Test database guard.** Tests use the database `theatre_test`, which exists only on the `test` branch. One loader reads the test env file `.env.test` (its values override the shell; a missing file is an error) and refuses to run unless both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` name the database `theatre_test`, so tests can never touch `dev` or `production`. Its errors name only the variable and the reason, never the URL. `test:db` deploys migrations to `theatre_test` first, with the same guarded environment.
 - **Database URLs** (Vercel/Neon integration names): `DATABASE_URL` is the pooled URL for the runtime client (Neon adapter, `sslmode=verify-full`); `DATABASE_URL_UNPOOLED` is the direct URL for the Prisma CLI (`sslmode=require&sslaccept=strict`). `.env` points at the `dev` branch, `.env.test` at `theatre_test` on the `test` branch.
 - **No real model calls in tests.** Unit, DB and e2e tests use a stub model injected through `runAgent` dependencies. For e2e, the test server selects a deterministic stub with `CHAT_MODEL=stub` (Decision log "Model selection"), and the app refuses to start with the stub in production (`VERCEL_ENV=production`). The stub replaces only the model: limits, sessions and authorization run unchanged. Only evals call the real API.
+- **Accessibility checks in e2e**, with no extra package: `toMatchAriaSnapshot` for the key structure of each new screen or card (roles, names, states), keyboard-only scenarios for its main flow (focus order and position asserted), and the chat live region (empty or `aria-busy` while streaming, the full reply after `done`). No axe and no manual screen-reader pass (Decision log "Accessibility target").
 - Required tests named in this SPEC: data isolation (§8.1), limits (§8.3), reindex "one paragraph changed = one chunk" (§7.5), idempotency (§6.3).
 
 ---
@@ -481,6 +482,8 @@ An evening at the theatre: a velvet curtain, punched tickets, a gilt flourish. N
 - Design tokens are CSS variables in Tailwind's `--color-*` namespace (`--color-curtain`, `--color-paper`, `--color-gold`, …), declared in its `@theme` (§5.1), as `#rrggbb` hex with no alpha. Every token is derived from the three hues; there is no separate error colour (errors and notices are marked by a rule or frame and their wording). No state relies on colour alone. **One theme in v1: dark.**
 - Seat map states: available, sold, yours (gold), wheelchair (a shape modifier on any state), selected (the seat whose info is shown), focus. Precedence: yours > sold > available; selected and focus are overlays on any state and stay distinguishable from each other.
 - Responsive (recruiters will likely open it on a phone). Contrast is checked, especially gold on burgundy. Accessible: keyboard navigation and labelled SVG seats.
+- **Accessibility target: WCAG 2.2 AA** (Decision log "Accessibility target"). Every story that changes UI meets it as an acceptance criterion; stage 7 is not where it is first added. Native elements first (`button`, `form`, `label`, `<dialog>`), ARIA only where they fall short.
+- Chat: the assistant's reply is announced once, complete, after `done` (`aria-live="polite"`), never per `text_delta`; the message area is `aria-busy` while a reply streams; the input has a label and keeps focus after sending; notices and errors use `role="status"`; the whole chat works from the keyboard.
 - Avoid: curtain or mask drawings, 3D, excessive animation.
 
 ### 9.2 Screens
@@ -611,7 +614,7 @@ As a customer, I want replies to stream as they are written, so that the assista
 - Prompt caching is set up for tools and the system prompt; the current date goes after the cache breakpoint.
 - Conversation isolation: a conversation id of another persona or another visitor gets 404 from every route that takes one, the same as a missing id (§8.1).
 - Refs: §5.2-§5.5, §8.1.
-- Delivered in three parts under one story id (Decision log "US-5 split", "US-5 split into three"): **5a** agent core (runAgent, loop, limits and fallbacks, prompt and caching, model adapter and stub model, conversation tables and persistence); **5b** HTTP (`POST /api/chat` stream, idempotency, conversation isolation, `GET /api/me`, model selection and the e2e stub); **5c** chat page.
+- Delivered in three parts under one story id (Decision log "US-5 split", "US-5 split into three"): **5a** agent core (runAgent, loop, limits and fallbacks, prompt and caching, model adapter and stub model, conversation tables and persistence); **5b** HTTP (`POST /api/chat` stream, idempotency, conversation isolation, `GET /api/me`, model selection and the e2e stub); **5c** chat page, meeting the §9.1 chat accessibility rules.
 
 **US-6. Ask about the playbill**
 As a customer, I want to ask what's on (e.g. "this weekend", "10 September"), so that I can find a show.
@@ -717,7 +720,7 @@ As the author, I want to measure the assistant's quality with one command, so th
 As a recruiter, I want a README that shows what was built and how well it works, so that I can judge the project in a few minutes without opening the demo.
 - Architecture, key decisions, limitations, eval numbers, "Demo login is simplified; authorization checks are real", polling trade-off and its upgrade path.
 - A 30-60 s GIF or video including the operator flow, and screenshots.
-- Final polish: responsiveness, accessibility, contrast.
+- Final polish: responsiveness, contrast, and an accessibility review of all screens against WCAG 2.2 AA (§9.1); the rules themselves apply from 5c on.
 - Refs: §11.1 stage 7, §12.
 
 ---
@@ -729,6 +732,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 - With no answer in the knowledge base, the assistant refuses rather than invents.
 - Non-English questions: reply in the user's language, one disclaimer for rule answers, English quote.
 - Support ticket creation and handoff are idempotent. After a handoff, the bot does not reply.
+- The UI meets WCAG 2.2 AA as checked by the e2e accessibility checks (§5.9): ARIA snapshots, keyboard-only flows, the chat live region.
 - The operator sees tickets, the conversation and the tool-call log. Seed tickets, the scoped demo queue with its banner, and reply-as-operator work.
 - Demo limits work and are covered by tests. The daily budget disables chat with a clear message.
 - Evals run manually with one command, show the cost before starting and produce a report.
@@ -864,3 +868,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-04 | Chat route basics | Check order: Origin 403, session 401, body 400, conversation by (userId, visitorId) 404. `conversationId: null` uses the conversation of (userId, visitorId) with the latest `last_active_at`, or creates one; a race creating two is accepted. Responses are NDJSON (`application/x-ndjson`) with `Cache-Control: private, no-store`. `tools: []` until US-6. `GET /api/me` returns `{ customer: { personaKey, displayName } \| null, operator: boolean }` with `no-store` (§5.5, §5.6, §8.1) |
 | 2026-12-04 | Chat conversation id | `POST /api/chat` returns the conversation id in the `X-Conversation-Id` response header (streams and replays), so a client that sent `conversationId: null` learns it without changing the event schema (§5.5, §5.6) |
 | 2026-12-04 | Chat retries and edge cases | Extends "Chat idempotency". If `runAgent` returns `outcome: error`, the route deletes the user message it inserted, so a retry with the same `client_message_id` runs the turn again. A repeated id in a `handed_off` conversation gets the same `notice` again (no `done`). The reply to a user message is the first `assistant` message after it and before the next `user` message, ordered by (`created_at`, `id`); none → 409. Text is stored trimmed and the 4000-character guard counts the trimmed text. Saving the user message sets `conversations.last_active_at` in the same transaction. `conversationId: null` reuses the latest conversation whatever its status (stage 5 revisits `handed_off` and `closed`) (§6.3) |
+| 2026-12-04 | Accessibility target | WCAG 2.2 AA for every screen, as an acceptance criterion of each UI story from 5c on, not a stage 7 add-on. Chat rules in §9.1 (reply announced once after `done`, `aria-busy`, labelled input, `role="status"` notices, keyboard only). Checked in e2e with no new package: `toMatchAriaSnapshot`, keyboard-only flows, the chat live region (§5.9). Rejected: `@axe-core/playwright` (a dependency; contrast on the pinstripe surfaces would only be "needs review", and the token contrast test already covers it) and a manual screen-reader pass (hard to do with Windows Narrator; the ARIA snapshots assert what a screen reader reads). The `frontend-design` and `e2e` skills get these rules before 5c (§9.1, §11.2, §12) |

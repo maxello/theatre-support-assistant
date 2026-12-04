@@ -112,5 +112,6 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Map `outcome: handed_off` (no events) to a response; decide what a client disconnect does (the core already saves the turn).
   - Manual checks on the real model (paid, ask first; key from `theatre-demo`): the request is accepted (effort `low`, adaptive thinking, two system blocks, strict tools); thinking blocks passed back within a turn pass the preserved-thinking check (needs a tool, so maybe US-6); `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; tone, plain prose and language rules by hand.
 - For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
+- Before 5c (separate `chore/` task): add the accessibility rules to the `frontend-design` skill (SPEC §9.1 chat rules, WCAG 2.2 AA) and the `e2e` skill (ARIA snapshots, keyboard-only flows, the chat live region; SPEC §5.9) (Decision log "Accessibility target").
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
