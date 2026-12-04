@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-5b (chat route, branch `feat/us-5b-chat-route`), then US-5c (chat page)
+**Next task:** accessibility rules in the `frontend-design` and `e2e` skills (branch `chore/a11y-skill-rules`), then US-5c (chat page)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -15,7 +15,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-2 | Data isolation | 1 | done | 2026-12-03 |
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
-| US-5 | Streaming chat with an agent core (5a: agent core, done 2026-12-04; 5b: chat route; 5c: chat page) | 2 | in progress | |
+| US-5 | Streaming chat with an agent core (5a: agent core, done 2026-12-04; 5b: chat route, done 2026-12-04; 5c: chat page) | 2 | in progress | |
 | US-6 | Ask about the playbill | 2 | todo | |
 | US-7 | Ask about my tickets | 2 | todo | |
 | US-8 | Explore a seat | 2 | todo | |
@@ -106,12 +106,16 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Fixed after review: an empty reply ends in the generic fallback and blank stored messages are never sent; a throwing event sink no longer loses the turn; tool events only for registered tools. One existing case ("an unknown tool" in the is_error `it.each`) was moved to its own test because the agreed fix removed its tool event.
   - Not fixed: a `tool_use` stop without `tool_use` blocks (only a contract-violating response; ends in the generic fallback after one wasted call); no length limit on history text or UUID check on ids in the core (message length is US-9; ids are validated in 5b, a Prisma error ends in `fail()`).
   - Checked by the tech lead: the `src/agent/` lint boundary rejects `@/server/session`, `../server/session`, `next/server` and `@/server/limits/*` and allows `@/server/log` (ESLint on stdin); `prisma migrate status` on `dev` is up to date.
-- For US-5b:
-  - The route checks the conversation by (userId, visitorId) before calling `runAgent`; test with two visitors on one persona and with another persona's id (404 both) (Decision log "Conversation scope in the core").
-  - Model selection by env var: the stub only outside production (`VERCEL_ENV=production` refuses it, §5.9).
-  - Map `outcome: handed_off` (no events) to a response; decide what a client disconnect does (the core already saves the turn).
-  - Manual checks on the real model (paid, ask first; key from `theatre-demo`): the request is accepted (effort `low`, adaptive thinking, two system blocks, strict tools); thinking blocks passed back within a turn pass the preserved-thinking check (needs a tool, so maybe US-6); `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; tone, plain prose and language rules by hand.
+- US-5b (done 2026-12-04, branch `feat/us-5b-chat-route`, PR #20): `POST /api/chat` (NDJSON stream) through `src/server/chat-handlers.ts`, queries in `src/server/chat.ts`; `GET /api/me` through `src/server/me-handlers.ts`; model selection in `src/server/chat-model.ts` (`CHAT_MODEL=stub` selects the fixed stub `createFixedStubModel`, refused with `VERCEL_ENV=production` there and in `src/instrumentation.ts`). Order: Origin 403, session 401, body 400 (strict Zod, trimmed text 1-4000), conversation by (id, userId, visitorId) 404. A repeated `client_message_id` (P2002) replays the saved reply, gets 409 while none is saved, or repeats the handoff notice; after `outcome: error` the user message is deleted so a retry runs again. The turn runs inside `after()` without the request signal. Review notes:
+  - Fixed after review: a DB test for a conversation id from another persona of the same visitor (`8dd12b3`).
+  - Deferred to US-9 (security, low): `request.json()` reads and parses the whole body before the 4000-character check, so a multi-MB body costs memory and CPU (no data exposure, no model call). Fix there: read the body as a stream with a byte cap before parsing (proposal: 16 KiB, 413, generic text, `no-store`; order 401, then 413, then 400; `Content-Length` alone misses chunked bodies), plus a Decision log row, since "Chat text validation" calls the 4000 characters a request-size guard. Vercel's own body cap (about 4.5 MB) is unverified.
+  - Known and deferred by the Decision log: no TTL filter on conversation reads (US-10); `closed` conversations still get replies (stage 5); no CSP yet (before the public link, §8.4).
+- Manual checks moved from 5b to the US-5c preview (paid, ask first). Before them the user adds `ANTHROPIC_API_KEY` (workspace `theatre-demo`, one key per place) to Vercel Preview and Production; neither has it yet (2026-12-04), so the chat on any deployment fails until then. `CHAT_MODEL` stays unset on Vercel.
+  - [ ] `after()` keeps the turn alive on Vercel after a client disconnect: send a message, close the tab or abort within the first second, send the same `client_message_id` again. A replay means the turn finished; a lasting 409 means Vercel stopped the function (Decision log "Client disconnect").
+  - [ ] The real request is accepted (effort `low`, adaptive thinking, two system blocks); tone, plain prose and language rules by hand.
+  - Moved to US-6 (need tools): thinking blocks passed back within a turn pass the preserved-thinking check; `cache_read_input_tokens > 0` once tools make the prefix at least 512 tokens; strict tools accepted.
+- For US-5c: the Playwright `webServer` env does not set `CHAT_MODEL=stub` yet (5b tested the stub only in unit and DB tests).
 - For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
-- Before 5c (separate `chore/` task): add the accessibility rules to the `frontend-design` skill (SPEC §9.1 chat rules, WCAG 2.2 AA) and the `e2e` skill (ARIA snapshots, keyboard-only flows, the chat live region; SPEC §5.9) (Decision log "Accessibility target").
+- Before 5c (separate `chore/` task, branch `chore/a11y-skill-rules`): add the accessibility rules to the `frontend-design` skill (SPEC §9.1 chat rules, WCAG 2.2 AA) and the `e2e` skill (ARIA snapshots, keyboard-only flows, the chat live region; SPEC §5.9) (Decision log "Accessibility target").
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
