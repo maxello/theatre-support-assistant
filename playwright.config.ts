@@ -27,5 +27,8 @@ export default defineConfig({
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 300_000,
+    // The deterministic stub model (SPEC §5.9, Decision log "Model
+    // selection"); merged with process.env, so the test database URLs stay.
+    env: { CHAT_MODEL: "stub" },
   },
 });

@@ -44,7 +44,7 @@ async function signInAs(page: Page, displayName: string) {
   await expect(button).toBeVisible();
   await button.click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByRole("main")).toContainText(
+  await expect(page.getByRole("banner")).toContainText(
     `Signed in as ${displayName}`,
   );
 }
@@ -66,6 +66,12 @@ async function backToSignIn(page: Page) {
   await page
     .getByRole("link", { name: "Back to sign-in", exact: true })
     .click();
+  await expect(page).toHaveURL("/");
+}
+
+// From /chat (US-5c header).
+async function switchPersona(page: Page) {
+  await page.getByRole("link", { name: "Switch persona", exact: true }).click();
   await expect(page).toHaveURL("/");
 }
 
@@ -110,12 +116,12 @@ test("US-1: signing in as a persona opens /chat and / offers Continue", async ({
   await expect(continueAs(page, "Emma Carter")).toHaveCount(0);
   await signInAs(page, "Emma Carter");
 
-  await backToSignIn(page);
+  await switchPersona(page);
   await expect(continueAs(page, "Emma Carter")).toBeVisible();
 
   await continueAs(page, "Emma Carter").click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByRole("main")).toContainText(
+  await expect(page.getByRole("banner")).toContainText(
     "Signed in as Emma Carter",
   );
 });
@@ -125,7 +131,7 @@ test("US-1: customer and operator sessions coexist; switching persona replaces t
 }) => {
   await page.goto("/");
   await signInAs(page, "Emma Carter");
-  await backToSignIn(page);
+  await switchPersona(page);
   await signInAsOperator(page);
   await backToSignIn(page);
 
@@ -133,7 +139,7 @@ test("US-1: customer and operator sessions coexist; switching persona replaces t
   await expect(openOperatorPanel(page)).toBeVisible();
 
   await signInAs(page, "James Whitaker");
-  await backToSignIn(page);
+  await switchPersona(page);
   await expect(continueAs(page, "James Whitaker")).toBeVisible();
   await expect(continueAs(page, "Emma Carter")).toHaveCount(0);
   await expect(openOperatorPanel(page)).toBeVisible();
@@ -144,7 +150,7 @@ test("US-1: customer sign-out leaves the operator signed in", async ({
 }) => {
   await page.goto("/");
   await signInAs(page, "Emma Carter");
-  await backToSignIn(page);
+  await switchPersona(page);
   await signInAsOperator(page);
   await backToSignIn(page);
   await expect(continueAs(page, "Emma Carter")).toBeVisible();
@@ -217,7 +223,7 @@ test("US-1: sign-out on /operator and /chat ends only that role's session", asyn
 }) => {
   await page.goto("/");
   await signInAs(page, "Emma Carter");
-  await backToSignIn(page);
+  await switchPersona(page);
   await signInAsOperator(page);
 
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
