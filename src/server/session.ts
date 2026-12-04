@@ -24,6 +24,7 @@ export interface CurrentSession {
   userId: string;
   visitorId: string;
   displayName: string;
+  personaKey: string | null;
 }
 
 export interface SessionDeps {
@@ -76,7 +77,7 @@ export async function readSession(
   if (!token) return null;
   const row = await db.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: { select: { displayName: true } } },
+    include: { user: { select: { displayName: true, personaKey: true } } },
   });
   if (!row || row.role !== role || row.expiresAt <= now) return null;
 
@@ -92,6 +93,7 @@ export async function readSession(
     userId: row.userId,
     visitorId: row.visitorId,
     displayName: row.user.displayName,
+    personaKey: row.user.personaKey,
   };
 }
 

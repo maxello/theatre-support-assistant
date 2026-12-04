@@ -1,0 +1,168 @@
+// Chat data access for POST /api/chat (SPEC §3.4, §6.3, §8.1). No `next/*`.
+// Conversations are looked up by (id, userId, visitorId) from the session;
+// user messages are idempotent on (conversation_id, client_message_id).
+
+import { z } from "zod";
+import type { HistoryMessage } from "@/agent/history";
+import type { PrismaClient } from "@/generated/prisma/client";
+
+export const ChatBody = z
+  .object({
+    conversationId: z.uuid().nullable(),
+    clientMessageId: z.uuid(),
+    text: z.string().trim().min(1).max(4000),
+  })
+  .strict();
+
+export type ChatBody = z.infer<typeof ChatBody>;
+
+export interface ChatConversation {
+  id: string;
+  status: "bot" | "handed_off" | "closed";
+}
+
+export interface SavedReply {
+  id: string;
+  text: string;
+  unsourced: boolean;
+}
+
+export interface ChatData {
+  findOwnConversation(args: {
+    id: string;
+    userId: string;
+    visitorId: string;
+  }): Promise<ChatConversation | null>;
+  findOrCreateLatestConversation(args: {
+    userId: string;
+    visitorId: string;
+    sessionId: string;
+    now: Date;
+  }): Promise<ChatConversation>;
+  // `null` when (conversationId, clientMessageId) already exists.
+  insertUserMessage(args: {
+    conversationId: string;
+    clientMessageId: string;
+    text: string;
+    now: Date;
+  }): Promise<{ messageId: string } | null>;
+  findReply(args: {
+    conversationId: string;
+    clientMessageId: string;
+  }): Promise<SavedReply | null>;
+  loadHistory(conversationId: string): Promise<HistoryMessage[]>;
+  deleteUserMessage(messageId: string): Promise<void>;
+}
+
+const isUniqueViolation = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "P2002";
+
+// Messages in conversation order: created_at, then id (uuid v7) for ties.
+const IN_ORDER = [{ createdAt: "asc" as const }, { id: "asc" as const }];
+
+export function createChatData(db: PrismaClient): ChatData {
+  return {
+    // One query on all three: another persona's or visitor's conversation
+    // and a missing one look the same (SPEC §8.1).
+    async findOwnConversation({ id, userId, visitorId }) {
+      return db.conversation.findFirst({
+        where: { id, userId, visitorId },
+        select: { id: true, status: true },
+      });
+    },
+
+    // The pair's conversation with the latest activity, whatever its
+    // status, or a new one. A race creating two is accepted (Decision log
+    // "Chat route basics").
+    async findOrCreateLatestConversation({
+      userId,
+      visitorId,
+      sessionId,
+      now,
+    }) {
+      const latest = await db.conversation.findFirst({
+        where: { userId, visitorId },
+        orderBy: [{ lastActiveAt: "desc" }, { id: "desc" }],
+        select: { id: true, status: true },
+      });
+      if (latest) return latest;
+      return db.conversation.create({
+        data: {
+          userId,
+          visitorId,
+          createdInSessionId: sessionId,
+          status: "bot",
+          createdAt: now,
+          lastActiveAt: now,
+        },
+        select: { id: true, status: true },
+      });
+    },
+
+    // The message and the conversation's activity time in one transaction;
+    // the unique (conversation_id, client_message_id) detects a repeat.
+    async insertUserMessage({ conversationId, clientMessageId, text, now }) {
+      try {
+        const [message] = await db.$transaction([
+          db.message.create({
+            data: {
+              conversationId,
+              clientMessageId,
+              role: "user",
+              text,
+              createdAt: now,
+            },
+            select: { id: true },
+          }),
+          db.conversation.update({
+            where: { id: conversationId },
+            data: { lastActiveAt: now },
+          }),
+        ]);
+        return { messageId: message.id };
+      } catch (error) {
+        if (isUniqueViolation(error)) return null;
+        throw error;
+      }
+    },
+
+    // The first assistant message after the user message and before the
+    // next user message (Decision log "Chat retries and edge cases").
+    async findReply({ conversationId, clientMessageId }) {
+      const user = await db.message.findFirst({
+        where: { conversationId, clientMessageId, role: "user" },
+        select: { id: true, createdAt: true },
+      });
+      if (!user) return null;
+      const next = await db.message.findFirst({
+        where: {
+          conversationId,
+          role: { in: ["user", "assistant"] },
+          OR: [
+            { createdAt: { gt: user.createdAt } },
+            { createdAt: user.createdAt, id: { gt: user.id } },
+          ],
+        },
+        orderBy: IN_ORDER,
+        select: { id: true, role: true, text: true, unsourced: true },
+      });
+      if (next?.role !== "assistant") return null;
+      return { id: next.id, text: next.text, unsourced: next.unsourced };
+    },
+
+    async loadHistory(conversationId) {
+      return db.message.findMany({
+        where: { conversationId },
+        orderBy: IN_ORDER,
+        select: { role: true, text: true },
+      });
+    },
+
+    async deleteUserMessage(messageId) {
+      await db.message.deleteMany({ where: { id: messageId, role: "user" } });
+    },
+  };
+}
