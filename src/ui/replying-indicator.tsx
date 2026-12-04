@@ -1,6 +1,7 @@
 // "Assistant is replying" (DESIGN.md §5.9): a small gold candle flame with a
-// wick beside "One moment, please.". The flame is decorative; the caller's
-// `aria-live="polite"` region reads the text.
+// wick beside "One moment, please.". The flame and the dots are decorative;
+// the caller's `aria-live="polite"` region reads the text, full stop
+// included (it is visually hidden; the dots stand in for it).
 
 export function ReplyingIndicator() {
   return (
@@ -25,7 +26,12 @@ export function ReplyingIndicator() {
           className="fill-gold"
         />
       </svg>
-      One moment, please.
+      <span>
+        One moment, please<span className="sr-only">.</span>
+        <span aria-hidden="true" className="replying-dot" />
+        <span aria-hidden="true" className="replying-dot" />
+        <span aria-hidden="true" className="replying-dot" />
+      </span>
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { STUB_REPLY } from "../src/agent/model/stub";
 
@@ -380,13 +381,27 @@ test("US-5: the replying flame is still under reduced motion", async ({
   await sendButton(page).click();
   await expect(indicator(page)).toHaveText("One moment, please.");
 
+  // The full stop's dots: three aria-hidden empty spans (DESIGN.md §5.9).
+  const dots = indicator(page).locator(".replying-dot");
+  await expect(dots).toHaveCount(3);
+  for (const dot of await dots.all()) {
+    await expect(dot).toHaveAttribute("aria-hidden", "true");
+    await expect(dot).toHaveText("");
+  }
+
   const flame = indicator(page).locator("svg");
   const animation = () =>
     flame.evaluate((el) => getComputedStyle(el).animationName);
+  const dotAnimations = () =>
+    dots.evaluateAll((els) =>
+      els.map((el) => getComputedStyle(el).animationName),
+    );
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(animation).not.toBe("none");
+  await expect.poll(dotAnimations).not.toContain("none");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(animation).toBe("none");
+  await expect.poll(dotAnimations).toEqual(["none", "none", "none"]);
 
   release();
   await expect(announcer(page)).toHaveText(STUB_REPLY);
@@ -550,4 +565,53 @@ test("US-5: the message field grows with its text up to six lines, then scrolls"
   await box.press("Enter");
   await expect(box).toHaveValue("");
   await expect.poll(async () => (await size()).client).toBe(start);
+});
+
+test("US-5: an auto-scrolled message keeps the top scroll padding under the header", async ({
+  page,
+}) => {
+  // One reply taller than the log: the auto-scroll then aligns its top.
+  const longReply = Array.from(
+    { length: 40 },
+    (_, i) => `Line ${i + 1} of a long reply.`,
+  ).join("\n");
+  await page.route("**/api/chat", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/x-ndjson",
+      body: `${[
+        { type: "text_delta", text: longReply },
+        { type: "done", messageId: randomUUID(), unsourced: false },
+      ]
+        .map((event) => JSON.stringify(event))
+        .join("\n")}\n`,
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 480 });
+  await openChatAs(page, "Emma Carter");
+  await composer(page).fill("Tell me everything, please");
+  await sendButton(page).click();
+  await expect(messages(page).last()).toContainText("Line 40 of a long reply.");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
+
+  const log = conversation(page);
+  const padding = await log.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      top: parseFloat(style.scrollPaddingTop),
+      bottom: parseFloat(style.scrollPaddingBottom),
+    };
+  });
+  expect(padding.top).toBeGreaterThan(0);
+  expect(padding.top).toBe(padding.bottom);
+
+  await expect
+    .poll(() => log.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  const gap = async () => {
+    const logBox = await log.boundingBox();
+    const messageBox = await messages(page).last().boundingBox();
+    return messageBox!.y - logBox!.y;
+  };
+  await expect.poll(gap).toBeGreaterThanOrEqual(padding.top - 1);
 });

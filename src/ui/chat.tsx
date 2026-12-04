@@ -160,7 +160,7 @@ export function Chat({
         aria-label="Conversation"
         aria-busy={replying}
         tabIndex={0}
-        className="min-h-0 flex-1 scroll-pb-4 overflow-y-auto"
+        className="min-h-0 flex-1 scroll-pt-4 scroll-pb-4 overflow-y-auto"
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
           {showsChips(state) && (

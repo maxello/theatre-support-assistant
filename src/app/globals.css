@@ -177,6 +177,37 @@
     transform-origin: 50% 100%;
     animation: flicker 1.6s var(--ease-theatre) infinite alternate;
   }
+
+  /* DESIGN.md §5.9, §7: the full stop of "One moment, please." as three dots
+     that light up in turn. Empty aria-hidden spans, never text. The base
+     layer stops them under reduced motion; they then stay fully visible. */
+  .replying-dot {
+    display: inline-block;
+    width: 0.25em;
+    height: 0.25em;
+    margin-left: 0.15em;
+    border-radius: 50%;
+    background-color: currentColor;
+    animation: replying-dot 1.2s var(--ease-theatre) infinite;
+  }
+
+  .replying-dot + .replying-dot {
+    animation-delay: 0.2s;
+  }
+
+  .replying-dot + .replying-dot + .replying-dot {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes replying-dot {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 @keyframes flicker {
