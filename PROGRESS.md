@@ -124,7 +124,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Approved test edits: `e2e/persona-login.spec.ts` helpers moved from the US-1 placeholder to the new header; two wrong assertions in the new tests (U9, `sendAndWait`).
   - Accepted: a persona switch between the `/api/me` check and the first POST; restored history has no notice or operator rows until stage 5; no history pagination (20 messages a day and the 1-hour TTL bound it).
   - Post-merge checks:
-    - [ ] On a phone, on production: no scrollbar in the message field at the second line; it grows to six lines, then scrolls (does not reproduce in desktop Chromium; local LAN testing fails because session cookies are always `Secure`).
+    - [x] On a phone, on production (2026-12-05): no scrollbar in the message field at the second line; it grows to six lines, then scrolls (does not reproduce in desktop Chromium; local LAN testing fails because session cookies are always `Secure`).
     - [ ] Enter during IME composition does not send (no IME layout available; unverified).
   - The user decided: no CI for now; "Good evening" stays fixed; the chat stays a full page.
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
