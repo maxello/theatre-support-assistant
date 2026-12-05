@@ -18,6 +18,7 @@ import {
 import type { AssistantTurn, ConversationStore } from "./store";
 import {
   defineTool,
+  ToolResultError,
   toToolDefinitions,
   type AnyAgentTool,
   type ToolContext,
@@ -1029,5 +1030,308 @@ describe("runAgent: logs", () => {
     ]) {
       expect(logged).not.toContain(secret);
     }
+  });
+});
+
+// ---- US-6a: cards and tool result errors -----------------------------------
+
+// US-6a AC4, AC5 (SPEC §5.5; Decision log "Playbill cards", "Cards stored
+// with messages"; plan A1, A2, D6-D8): a tool with a card hook gives cards
+// only when it succeeds; the core emits them after the text and before
+// `done`, and saves them, only for a normal reply.
+
+const CARD_EVENT_IDS = [
+  "0193a0b2-0000-7000-8000-0000000000e1",
+  "0193a0b2-0000-7000-8000-0000000000e2",
+  "0193a0b2-0000-7000-8000-0000000000e3",
+];
+
+const cardData = (eventId: string) => ({
+  eventId,
+  title: `Show ${eventId.slice(-2)}`,
+  genre: "drama",
+  hall: { key: "large", name: "Main Hall" },
+  description: "A play.",
+  startsAt: "2027-02-13T19:30:00.000Z",
+  priceFromPence: 2500,
+});
+const cardOf = (eventId: string) => ({
+  kind: "event" as const,
+  data: cardData(eventId),
+});
+
+const CardInput = z.object({ ids: z.array(z.uuid()).min(1) }).strict();
+const CardOutput = z.object({ ids: z.array(z.uuid()) }).strict();
+
+const cardTool = defineTool({
+  name: "card_tool",
+  description: "Finds shows.",
+  input: CardInput,
+  output: CardOutput,
+  run: async (input) => {
+    runs.push("card");
+    return { ids: input.ids };
+  },
+  cards: (output) => output.ids.map(cardOf),
+});
+
+const badOutputCardTool = defineTool({
+  name: "bad_output_card_tool",
+  description: "Returns the wrong shape.",
+  input: CardInput,
+  output: CardOutput,
+  run: async () => ({ ids: "not-an-array" }) as never,
+  cards: (output) => output.ids.map(cardOf),
+});
+
+const hangingCardTool = defineTool({
+  name: "hanging_card_tool",
+  description: "Never finishes.",
+  input: CardInput,
+  output: CardOutput,
+  run: () => new Promise<never>(() => {}),
+  cards: (output) => output.ids.map(cardOf),
+});
+
+const NOT_FOUND_TEXT = "No upcoming performance was found with this id.";
+const notFoundTool = defineTool({
+  name: "not_found_tool",
+  description: "Finds nothing.",
+  input: CardInput,
+  output: CardOutput,
+  run: async () => {
+    throw new ToolResultError(NOT_FOUND_TEXT);
+  },
+  cards: (output) => output.ids.map(cardOf),
+});
+
+const CARD_TOOLS: AnyAgentTool[] = [
+  echoTool,
+  throwingTool,
+  cardTool,
+  badOutputCardTool,
+  hangingCardTool,
+  notFoundTool,
+];
+
+const cardEvents = (events: AgentEvent[]) =>
+  events.filter((event) => event.type === "card");
+// Cards saved with the turn; none saved counts as [] (plan A4).
+const savedCards = (fake: { saved: AssistantTurn[] }) =>
+  (savedTurn(fake) as AssistantTurn & { cards?: unknown[] }).cards ?? [];
+
+describe("runAgent: cards", () => {
+  it("emits the cards after the text and before done, and saves them", async () => {
+    const r = await run(
+      [
+        reply(
+          [
+            text("Let me look."),
+            toolUse("tu_1", "card_tool", { ids: CARD_EVENT_IDS.slice(0, 2) }),
+          ],
+          "tool_use",
+        ),
+        reply([text("Here is what's on.")]),
+      ],
+      { tools: CARD_TOOLS },
+    );
+
+    const expected = CARD_EVENT_IDS.slice(0, 2).map((id) => ({
+      type: "card",
+      ...cardOf(id),
+    }));
+    expect(r.events.slice(-3)).toEqual([
+      ...expected,
+      { type: "done", messageId: MESSAGE_ID, unsourced: false },
+    ]);
+    const lastText = r.events.findLastIndex((e) => e.type === "text_delta");
+    const firstCard = r.events.findIndex((e) => e.type === "card");
+    expect(firstCard).toBeGreaterThan(lastText);
+    expect(savedCards(r.fake)).toEqual(CARD_EVENT_IDS.slice(0, 2).map(cardOf));
+    for (const event of r.events) {
+      expect(AgentEventSchema.safeParse(event).success).toBe(true);
+    }
+    expect(r.result.outcome).toBe("reply");
+  });
+
+  it("keeps the cards of several calls in call order, without duplicates", async () => {
+    const r = await run(
+      [
+        reply(
+          [
+            toolUse("tu_1", "card_tool", { ids: CARD_EVENT_IDS.slice(0, 2) }),
+            toolUse("tu_2", "card_tool", { ids: CARD_EVENT_IDS.slice(1, 3) }),
+          ],
+          "tool_use",
+        ),
+        reply(
+          [toolUse("tu_3", "card_tool", { ids: [CARD_EVENT_IDS[0]] })],
+          "tool_use",
+        ),
+        reply([text("Here they are.")]),
+      ],
+      { tools: CARD_TOOLS },
+    );
+
+    expect(cardEvents(r.events)).toEqual(
+      CARD_EVENT_IDS.map((id) => ({ type: "card", ...cardOf(id) })),
+    );
+    expect(savedCards(r.fake)).toEqual(CARD_EVENT_IDS.map(cardOf));
+  });
+
+  it.each([
+    [
+      "invalid input",
+      toolUse("tu_1", "card_tool", { ids: [CARD_EVENT_IDS[0]], extra: true }),
+    ],
+    [
+      "invalid output",
+      toolUse("tu_1", "bad_output_card_tool", { ids: [CARD_EVENT_IDS[0]] }),
+    ],
+    [
+      "a tool result error",
+      toolUse("tu_1", "not_found_tool", { ids: [CARD_EVENT_IDS[0]] }),
+    ],
+  ])("gives no cards for %s", async (_, block) => {
+    const r = await run(
+      [reply([block], "tool_use"), reply([text("I couldn't find that.")])],
+      { tools: CARD_TOOLS },
+    );
+
+    expect(cardEvents(r.events)).toEqual([]);
+    expect(savedCards(r.fake)).toEqual([]);
+    expect(r.result.outcome).toBe("reply");
+  });
+
+  it("gives no cards for a tool that timed out", async () => {
+    vi.useFakeTimers();
+    const { events, fake, promise } = start(
+      [
+        reply(
+          [toolUse("tu_1", "hanging_card_tool", { ids: [CARD_EVENT_IDS[0]] })],
+          "tool_use",
+        ),
+        reply([text("That took too long.")]),
+      ],
+      { tools: CARD_TOOLS },
+    );
+
+    await vi.advanceTimersByTimeAsync(TOOL_TIMEOUT_MS);
+    await promise;
+
+    expect(cardEvents(events)).toEqual([]);
+    expect(savedCards(fake)).toEqual([]);
+  });
+
+  it("gives no cards from a tool without a card hook", async () => {
+    const r = await run(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Done.")]),
+      ],
+      { tools: CARD_TOOLS },
+    );
+
+    expect(cardEvents(r.events)).toEqual([]);
+    expect(savedCards(r.fake)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a model error",
+      [{ error: new Error("overloaded") }] as StubStep[],
+      FALLBACK.generic,
+    ],
+    ["an empty reply", [reply([thinking("sig")])], FALLBACK.generic],
+    ["a refusal", [reply([], "refusal")], FALLBACK.refusal],
+  ])(
+    "gives no cards when the turn ends in a fallback after a successful search (%s)",
+    async (_, ending, fallback) => {
+      const r = await run(
+        [
+          reply(
+            [toolUse("tu_1", "card_tool", { ids: [CARD_EVENT_IDS[0]] })],
+            "tool_use",
+          ),
+          ...ending,
+        ],
+        { tools: CARD_TOOLS },
+      );
+
+      expect(streamedText(r.events)).toContain(fallback);
+      expect(r.result.outcome).toBe("fallback");
+      expect(cardEvents(r.events)).toEqual([]);
+      expect(savedCards(r.fake)).toEqual([]);
+    },
+  );
+
+  it("gives no cards at the iteration limit", async () => {
+    const script = Array.from({ length: MAX_ITERATIONS }, (_, i) =>
+      reply(
+        [toolUse(`tu_${i}`, "card_tool", { ids: [CARD_EVENT_IDS[0]] })],
+        "tool_use",
+      ),
+    );
+    const r = await run(script, { tools: CARD_TOOLS });
+
+    expect(streamedText(r.events)).toContain(FALLBACK.iterationLimit);
+    expect(cardEvents(r.events)).toEqual([]);
+    expect(savedCards(r.fake)).toEqual([]);
+  });
+});
+
+describe("runAgent: tool result errors", () => {
+  it("returns a ToolResultError message as the is_error result, without a log", async () => {
+    const r = await run(
+      [
+        reply(
+          [toolUse("tu_1", "not_found_tool", { ids: [CARD_EVENT_IDS[0]] })],
+          "tool_use",
+        ),
+        reply([text("I couldn't find that performance.")]),
+      ],
+      { tools: CARD_TOOLS },
+    );
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: NOT_FOUND_TEXT,
+        is_error: true,
+      },
+    ]);
+    expect(r.events).toContainEqual({
+      type: "tool_finished",
+      tool: "not_found_tool",
+      status: "error",
+    });
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      expect.objectContaining({
+        tool: "not_found_tool",
+        result: null,
+        isError: true,
+      }),
+    ]);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it("still gives the generic text for any other error", async () => {
+    const r = await run(
+      [
+        reply([toolUse("tu_1", "throwing_tool", {})], "tool_use"),
+        reply([text("Sorry.")]),
+      ],
+      { tools: CARD_TOOLS },
+    );
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: TOOL_ERROR.failed,
+        is_error: true,
+      },
+    ]);
   });
 });

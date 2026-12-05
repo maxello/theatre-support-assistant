@@ -7,6 +7,14 @@
 
 import type { Tool } from "@anthropic-ai/sdk/resources/messages";
 import { z } from "zod";
+import type { CardEvent } from "../events";
+
+// An expected tool failure whose message is safe to show the model, e.g.
+// "not found" (SPEC §8.1). The core returns the message as the `is_error`
+// result; any other error gives the generic tool error.
+export class ToolResultError extends Error {
+  name = "ToolResultError";
+}
 
 export interface ToolContext {
   userId: string;
@@ -22,6 +30,9 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   input: I;
   output: O;
   run(input: z.output<I>, ctx: ToolContext): Promise<z.input<O>>;
+  // Cards built in code from the validated output (SPEC §5.5); emitted and
+  // stored by the core with the reply.
+  cards?(output: z.output<O>): CardEvent[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

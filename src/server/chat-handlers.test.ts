@@ -15,8 +15,15 @@ import type { HistoryMessage } from "@/agent/history";
 import type { ChatModel } from "@/agent/model/types";
 import type { AgentResult, RunAgentDeps } from "@/agent/run-agent";
 import type { ConversationStore } from "@/agent/store";
+import type { AnyAgentTool } from "@/agent/tools/registry";
+import type { PrismaClient } from "@/generated/prisma/client";
 import type { ChatConversation, ChatData, SavedReply } from "./chat";
-import { handleChat, type ChatDeps, type RunAgentFn } from "./chat-handlers";
+import {
+  createChatDeps,
+  handleChat,
+  type ChatDeps,
+  type RunAgentFn,
+} from "./chat-handlers";
 import type { CurrentSession } from "./session";
 
 // US-5b: POST /api/chat with stub deps (SPEC §5.5, §5.6, §6.3, §8.1, §8.4;
@@ -62,6 +69,9 @@ const REPLY_EVENTS: AgentEvent[] = [
   { type: "text_delta", text: "are in row C." },
   { type: "done", messageId: ASSISTANT_MESSAGE_ID, unsourced: false },
 ];
+
+// The tools handleChat must pass on to runAgent (US-6a AC6).
+const TOOLS = [{ name: "fake_tool" }] as unknown as AnyAgentTool[];
 
 const USAGE = {
   inputTokens: 0,
@@ -164,6 +174,7 @@ function makeDeps(
     store,
     runAgent,
     runInBackground,
+    tools: TOOLS,
   };
   return {
     deps,
@@ -347,7 +358,7 @@ describe("POST /api/chat: the stream", () => {
     await Promise.all(tasks);
   });
 
-  it("passes the session user, the stored history, the model and no tools or signal to runAgent", async () => {
+  it("passes the session user, the stored history, the model and the tools, without a signal, to runAgent", async () => {
     const { deps, data, runAgent, model, store, tasks } = makeDeps();
 
     const response = await handleChat(post(body()), deps);
@@ -364,7 +375,7 @@ describe("POST /api/chat: the stream", () => {
       model,
     });
     expect(agentDeps.store).toBe(store);
-    expect(agentDeps.tools).toEqual([]);
+    expect(agentDeps.tools).toBe(deps.tools);
     expect(agentDeps).not.toHaveProperty("signal");
     // The history is read after the new user message is saved.
     expect(data.loadHistory).toHaveBeenCalledWith(CONVERSATION_ID);
@@ -611,6 +622,70 @@ describe("POST /api/chat: a repeated clientMessageId", () => {
     expect(await readEvents(response)).toEqual([
       { type: "text_delta", text: SAVED.text },
       { type: "done", messageId: SAVED.id, unsourced: false },
+    ]);
+  });
+});
+
+// US-6a AC5, AC6 (Decision log "Cards stored with messages"; plan D6, A4,
+// A5): a replay emits the stored cards between the text and `done`, and the
+// real wiring passes the two playbill tools.
+describe("POST /api/chat: cards (US-6a)", () => {
+  const CARD = {
+    kind: "event" as const,
+    data: {
+      eventId: "0193a0b2-0000-7000-8000-0000000000e1",
+      title: "The Lantern Keeper",
+      genre: "drama",
+      hall: { key: "large", name: "Main Hall" },
+      description: "A lighthouse keeper and a stranded sailor.",
+      startsAt: "2027-01-16T19:30:00.000Z",
+      priceFromPence: 2500,
+    },
+  };
+  const CARD_2 = {
+    kind: "event" as const,
+    data: {
+      ...CARD.data,
+      eventId: "0193a0b2-0000-7000-8000-0000000000e2",
+      startsAt: "2027-01-17T15:00:00.000Z",
+    },
+  };
+  const SAVED_WITH_CARDS = {
+    id: ASSISTANT_MESSAGE_ID,
+    text: "Here is what's on this weekend.",
+    unsourced: false,
+    cards: [CARD, CARD_2],
+  };
+
+  it("replays the stored cards after the text and before done", async () => {
+    const { deps, runAgent } = makeDeps({
+      duplicate: true,
+      reply: SAVED_WITH_CARDS,
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual([
+      { type: "text_delta", text: SAVED_WITH_CARDS.text },
+      { type: "card", ...CARD },
+      { type: "card", ...CARD_2 },
+      { type: "done", messageId: ASSISTANT_MESSAGE_ID, unsourced: false },
+    ]);
+    expect(runAgent).not.toHaveBeenCalled();
+  });
+
+  it("wires the two playbill tools in createChatDeps", () => {
+    const deps = createChatDeps({
+      db: {} as PrismaClient,
+      now: NOW,
+      model: { stream: vi.fn() } as unknown as ChatModel,
+      runInBackground: () => {},
+    });
+
+    expect(deps.tools.map((tool) => tool.name).sort()).toEqual([
+      "get_availability",
+      "search_events",
     ]);
   });
 });

@@ -1,0 +1,64 @@
+// Date and price labels for playbill tool output (SPEC §6.2; Decision log
+// "Dates in playbill answers"). Formatted in code, in London time, relative
+// to the turn's `now`; the model quotes them and never names dates itself.
+
+import { addDays, londonDay } from "@/db/seed/london-time";
+import { THEATRE_TIME_ZONE } from "../settings";
+
+// A calendar day's own parts: the day string is read as a UTC date.
+const DAY_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+const LONDON_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: THEATRE_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+// "Saturday 12 December", plus the year when it is not today's year.
+function dayText(day: string, today: string): string {
+  const parts: Record<string, string> = {};
+  for (const part of DAY_PARTS.formatToParts(new Date(`${day}T12:00:00Z`))) {
+    if (part.type !== "literal") parts[part.type] = part.value;
+  }
+  const text = `${parts.weekday} ${parts.day} ${parts.month}`;
+  const year = day.slice(0, 4);
+  return year === today.slice(0, 4) ? text : `${text} ${year}`;
+}
+
+// The day text with "Today, " or "Tomorrow, " before it when it applies.
+function dayLabel(day: string, today: string): string {
+  const prefix =
+    day === today ? "Today, " : day === addDays(today, 1) ? "Tomorrow, " : "";
+  return `${prefix}${dayText(day, today)}`;
+}
+
+// "Saturday 12 December, 19:30"; "Today, " / "Tomorrow, " before it when
+// the London day is today or tomorrow; the year when it is not now's year.
+export function whenLabel(startsAt: Date, now: Date): string {
+  const today = londonDay(now);
+  return `${dayLabel(londonDay(startsAt), today)}, ${LONDON_TIME.format(startsAt)}`;
+}
+
+// "Saturday 5 December to Sunday 6 December", or one day; the same
+// Today/Tomorrow and year rules, the relative word on the first day only.
+// Days are "YYYY-MM-DD" (London).
+export function rangeLabel(fromDay: string, toDay: string, now: Date): string {
+  const today = londonDay(now);
+  const from = dayLabel(fromDay, today);
+  return fromDay === toDay ? from : `${from} to ${dayText(toDay, today)}`;
+}
+
+// "£22", or "£22.50" when the pence are not zero.
+export function priceLabel(pence: number): string {
+  const pounds = Math.floor(pence / 100);
+  const rest = pence % 100;
+  return rest === 0
+    ? `£${pounds}`
+    : `£${pounds}.${String(rest).padStart(2, "0")}`;
+}

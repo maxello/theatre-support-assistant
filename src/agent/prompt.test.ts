@@ -92,3 +92,56 @@ describe("STATIC_SYSTEM_PROMPT", () => {
     expect(STATIC_SYSTEM_PROMPT).not.toMatch(/\b\d{1,2}:\d{2}\b/);
   });
 });
+
+// US-6a AC7 and R1 (SPEC §6.1, §6.2; Decision log "Dates in playbill
+// answers", "Playbill cards", "Free seats in text"; PROGRESS "For US-6"):
+// playbill rules in the static prompt. Key phrases only; the behaviour is
+// checked on the preview and by evals.
+describe("STATIC_SYSTEM_PROMPT: playbill rules", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("names both playbill tools", () => {
+    expect(prompt).toContain("search_events");
+    expect(prompt).toContain("get_availability");
+  });
+
+  it("turns relative dates into days only for search_events", () => {
+    expect(prompt).toMatch(/relative dates?[^.]*search_events/);
+    expect(prompt).not.toContain("into full dates using the current date");
+  });
+
+  it("quotes dates only from tool labels and never names dates or weekdays", () => {
+    expect(prompt).toContain("label");
+    expect(prompt).toMatch(/never name a date or a weekday/);
+  });
+
+  it("leaves the listing to the cards: a short lead-in, no repetition", () => {
+    expect(prompt).toContain("cards");
+    expect(prompt).toContain("automatically");
+    expect(prompt).toContain("lead-in");
+    expect(prompt).toMatch(/do not (repeat|list)/);
+  });
+
+  it("asks the visitor to narrow down when more events matched", () => {
+    expect(prompt).toContain("narrow");
+  });
+
+  it("calls get_availability for seat questions", () => {
+    expect(prompt).toMatch(
+      /seats?[^.]*get_availability|get_availability[^.]*seats?/,
+    );
+  });
+
+  it("names no channels the demo does not have", () => {
+    for (const channel of ["website", "phone", "desk"]) {
+      expect(prompt).toContain(channel);
+    }
+    expect(prompt).toMatch(/only[^.]*tools/);
+  });
+
+  it("searches again for a performance from an earlier answer (R1)", () => {
+    expect(prompt).toContain("earlier answer");
+    expect(prompt).toMatch(/search_events again/);
+    expect(prompt).toMatch(/never reuse[^.]*ids/);
+  });
+});

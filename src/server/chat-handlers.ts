@@ -16,6 +16,8 @@ import type {
 import type { ChatModel } from "@/agent/model/types";
 import { createPrismaStore, type ConversationStore } from "@/agent/store";
 import { runAgent } from "@/agent/run-agent";
+import { createPlaybillTools } from "@/agent/tools/playbill";
+import type { AnyAgentTool } from "@/agent/tools/registry";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   ChatBody,
@@ -25,6 +27,7 @@ import {
 } from "./chat";
 import { logError } from "./log";
 import { isSameOrigin } from "./origin";
+import { createPlaybillData } from "./playbill";
 import { getRequestSession, type CurrentSession } from "./session";
 
 export const HANDED_OFF_NOTICE =
@@ -43,6 +46,8 @@ export interface ChatDeps {
   session: (request: NextRequest) => Promise<CurrentSession | null>;
   data: ChatData;
   store: ConversationStore;
+  // The agent's tools (US-6a: the playbill tools).
+  tools: readonly AnyAgentTool[];
   runAgent: RunAgentFn;
   // Keeps the turn alive after the response (after() in the route).
   runInBackground: (task: Promise<void>) => void;
@@ -66,6 +71,7 @@ export function createChatDeps({
     session: (request) => getRequestSession(request, "customer", { db, now }),
     data: createChatData(db),
     store: createPrismaStore(db),
+    tools: createPlaybillTools(createPlaybillData(db)),
     runAgent,
     runInBackground,
   };
@@ -189,6 +195,11 @@ export async function handleChat(
         return fixedResponse(
           [
             { type: "text_delta", text: reply.text },
+            // Cards after the text, as in the live turn (plan D6).
+            ...(reply.cards ?? []).map((card): AgentEvent => ({
+              type: "card",
+              ...card,
+            })),
             { type: "done", messageId: reply.id, unsourced: reply.unsourced },
           ],
           conversation.id,
@@ -229,7 +240,7 @@ export async function handleChat(
     try {
       const result = await deps.runAgent(
         { userId, conversationId, messages, now: deps.now, model: deps.model },
-        { store: deps.store, tools: [], emit: write },
+        { store: deps.store, tools: deps.tools, emit: write },
       );
       if (result.outcome === "handed_off") write(notice());
       if (result.outcome === "error") await forgetUserMessage();

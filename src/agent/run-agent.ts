@@ -14,6 +14,11 @@
 // event sink (deps.emit) is logged once and later events are dropped; the
 // turn still runs to the end and is saved.
 //
+// Cards (US-6a): a tool's card hook runs on its validated output; the cards
+// of successful calls are saved with a normal reply and emitted after the
+// text, right before `done` (none after a fallback). A ToolResultError's
+// message goes back to the model as the `is_error` result.
+//
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
 
@@ -27,7 +32,12 @@ import type {
 } from "@anthropic-ai/sdk/resources/messages";
 import { z } from "zod";
 import { logError } from "@/server/log";
-import { AgentEventSchema, type AgentEvent } from "./events";
+import {
+  AgentEventSchema,
+  StoredCard,
+  type AgentEvent,
+  type CardEvent,
+} from "./events";
 import { ERROR_MESSAGE, FALLBACK, TOOL_ERROR } from "./fallbacks";
 import { toModelMessages, type HistoryMessage } from "./history";
 import type { ChatModel, ModelRequest } from "./model/types";
@@ -41,7 +51,11 @@ import {
   TURN_DEADLINE_MS,
 } from "./settings";
 import type { ConversationStore, ToolCallRecord } from "./store";
-import { toToolDefinitions, type AnyAgentTool } from "./tools/registry";
+import {
+  ToolResultError,
+  toToolDefinitions,
+  type AnyAgentTool,
+} from "./tools/registry";
 
 export interface RunAgentArgs {
   userId: string;
@@ -106,6 +120,11 @@ class ToolTimeoutError extends Error {
 class InvalidToolOutputError extends Error {
   name = "InvalidToolOutputError";
 }
+class InvalidCardsError extends Error {
+  name = "InvalidCardsError";
+}
+
+const StoredCards = z.array(StoredCard);
 
 const STOP_FALLBACK: Partial<Record<StopReason, string>> = {
   refusal: FALLBACK.refusal,
@@ -206,16 +225,25 @@ export async function runAgent(
   const system = buildSystem(now);
   const messages: MessageParam[] = toModelMessages(args.messages);
   const toolCalls: ToolCallRecord[] = [];
+  // Cards of successful tool calls, in call order, without duplicates.
+  const cards: CardEvent[] = [];
+  const cardKeys = new Set<string>();
 
-  async function runTool(
-    block: ToolUseBlock,
-  ): Promise<{ result: ToolResultBlockParam; record: ToolCallRecord }> {
+  async function runTool(block: ToolUseBlock): Promise<{
+    result: ToolResultBlockParam;
+    record: ToolCallRecord;
+    cards: CardEvent[];
+  }> {
     const startedAt = elapsedNow();
     const started = clock();
     // Tool events only for registered tools: a model-made name never
     // reaches the client.
     const registered = toolsByName.has(block.name);
-    const finish = (output: unknown, error: string | null) => {
+    const finish = (
+      output: unknown,
+      error: string | null,
+      cards: CardEvent[] = [],
+    ) => {
       if (registered) {
         emit({
           type: "tool_finished",
@@ -244,6 +272,7 @@ export async function runAgent(
           startedAt,
           durationMs: Math.max(0, Math.round(clock() - started)),
         },
+        cards: error ? [] : cards,
       };
     };
 
@@ -269,8 +298,18 @@ export async function runAgent(
         logError("agent.tool", new InvalidToolOutputError());
         return finish(null, TOOL_ERROR.failed);
       }
-      return finish(output.data, null);
+      // Cards from the validated output only (SPEC §5.5).
+      const cards = StoredCards.safeParse(tool.cards?.(output.data) ?? []);
+      if (!cards.success) {
+        logError("agent.tool", new InvalidCardsError());
+        return finish(null, TOOL_ERROR.failed);
+      }
+      return finish(output.data, null, cards.data);
     } catch (error) {
+      // An expected outcome with a model-safe message, e.g. "not found".
+      if (error instanceof ToolResultError) {
+        return finish(null, error.message);
+      }
       logError("agent.tool", error);
       return finish(null, TOOL_ERROR.failed);
     } finally {
@@ -328,7 +367,15 @@ export async function runAgent(
         }
       }
       const outcomes = await Promise.all(blocks.map(runTool));
-      for (const outcome of outcomes) toolCalls.push(outcome.record);
+      for (const outcome of outcomes) {
+        toolCalls.push(outcome.record);
+        for (const card of outcome.cards) {
+          const key = JSON.stringify(card);
+          if (cardKeys.has(key)) continue;
+          cardKeys.add(key);
+          cards.push(card);
+        }
+      }
 
       if (turn.signal.aborted) {
         fallback = FALLBACK.generic;
@@ -352,6 +399,9 @@ export async function runAgent(
     emitText(fallback);
   }
 
+  // Cards only with a normal reply: a fallback says something went wrong.
+  const replyCards = fallback ? [] : cards;
+
   let messageId: string;
   try {
     ({ messageId } = await deps.store.saveAssistantTurn({
@@ -359,12 +409,15 @@ export async function runAgent(
       text,
       createdAt: elapsedNow(),
       toolCalls,
+      cards: replyCards,
     }));
   } catch (error) {
     logError("agent.save", error);
     return fail();
   }
 
+  // After the text and before done, as on a replay (plan D6).
+  for (const card of replyCards) emit({ type: "card", ...card });
   emit({ type: "done", messageId, unsourced: false });
   return { outcome: fallback ? "fallback" : "reply", messageId, usage };
 }

@@ -7,6 +7,17 @@ import { AgentEventSchema } from "./events";
 
 const MESSAGE_ID = "0193a0b2-7c1d-7e4f-8a9b-0c1d2e3f4a5b";
 
+// A valid event card payload (US-6a, plan D5).
+const EVENT_CARD = {
+  eventId: "0193a0b2-0000-7000-8000-0000000000e1",
+  title: "The Lantern Keeper",
+  genre: "drama",
+  hall: { key: "large", name: "Main Hall" },
+  description: "A lighthouse keeper and a stranded sailor wait out a storm.",
+  startsAt: "2027-03-27T19:30:00.000Z",
+  priceFromPence: 2500,
+};
+
 const valid = {
   text_delta: { type: "text_delta", text: "Good evening" },
   tool_started: { type: "tool_started", tool: "search_events" },
@@ -20,7 +31,7 @@ const valid = {
     tool: "search_events",
     status: "error",
   },
-  card: { type: "card", kind: "event", data: { anything: 1 } },
+  card: { type: "card", kind: "event", data: EVENT_CARD },
   card_ticket: { type: "card", kind: "ticket", data: null },
   card_seat_map: { type: "card", kind: "seat_map", data: [] },
   citation: {
@@ -75,6 +86,43 @@ describe("AgentEventSchema", () => {
     ],
     ["an unknown card kind", { type: "card", kind: "receipt", data: {} }],
     ["a card without data", { type: "card", kind: "event" }],
+    // US-6a AC4: kind event has a strict Zod payload.
+    [
+      "an event card with any data",
+      { type: "card", kind: "event", data: { anything: 1 } },
+    ],
+    [
+      "an event card without a title",
+      {
+        type: "card",
+        kind: "event",
+        data: { ...EVENT_CARD, title: undefined },
+      },
+    ],
+    [
+      "an event card with a non-ISO startsAt",
+      {
+        type: "card",
+        kind: "event",
+        data: { ...EVENT_CARD, startsAt: "Saturday 27 March, 19:30" },
+      },
+    ],
+    [
+      "an event card with a pre-formatted label",
+      {
+        type: "card",
+        kind: "event",
+        data: { ...EVENT_CARD, whenLabel: "Tomorrow, 19:30" },
+      },
+    ],
+    [
+      "an event card with a non-integer price",
+      {
+        type: "card",
+        kind: "event",
+        data: { ...EVENT_CARD, priceFromPence: 25.5 },
+      },
+    ],
     [
       "a citation without a quote",
       { type: "citation", chunkId: "a", sectionPath: "A" },

@@ -6,6 +6,7 @@
 // in-memory store instead.
 
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import type { CardEvent } from "./events";
 
 export interface StoredConversation {
   id: string;
@@ -27,6 +28,8 @@ export interface AssistantTurn {
   text: string;
   createdAt: Date;
   toolCalls: ToolCallRecord[];
+  // Cards of the reply (US-6a); absent or empty = none (stored as null).
+  cards?: CardEvent[];
 }
 
 export interface ConversationStore {
@@ -64,6 +67,7 @@ export function createPrismaStore(db: PrismaClient): ConversationStore {
             role: "assistant",
             text: turn.text,
             createdAt: turn.createdAt,
+            cards: turn.cards?.length ? toJson(turn.cards) : Prisma.DbNull,
             toolCalls: {
               create: turn.toolCalls.map((call) => ({
                 tool: call.tool,
