@@ -133,10 +133,15 @@ describe("STATIC_SYSTEM_PROMPT: playbill rules", () => {
   });
 
   it("names no channels the demo does not have", () => {
-    for (const channel of ["website", "phone", "desk"]) {
-      expect(prompt).toContain(channel);
-    }
+    expect(prompt).toMatch(
+      /never send the visitor to a website, a phone line or a desk/,
+    );
     expect(prompt).toMatch(/only[^.]*tools/);
+  });
+
+  it("offers only playbill help until US-7 adds a ticket tool", () => {
+    // Revisit in US-7 (get_my_tickets).
+    expect(prompt).not.toContain("their own tickets");
   });
 
   it("searches again for a performance from an earlier answer (R1)", () => {
