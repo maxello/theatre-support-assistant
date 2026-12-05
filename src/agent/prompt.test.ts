@@ -150,3 +150,19 @@ describe("STATIC_SYSTEM_PROMPT: playbill rules", () => {
     expect(prompt).toMatch(/never reuse[^.]*ids/);
   });
 });
+
+// US-6a preview: an empty day was explained with an invented reason ("the
+// performances have already finished"). The rule: search_events lists only
+// performances that have not started yet; on an empty result the model says
+// only that nothing (more) is on (SPEC §6.5).
+describe("STATIC_SYSTEM_PROMPT: empty playbill results", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("says search_events lists only performances not started yet", () => {
+    expect(prompt).toMatch(/search_events[^.]*not started yet/);
+  });
+
+  it("never explains why nothing is on", () => {
+    expect(prompt).toMatch(/never guess[^.]*why/);
+  });
+});
