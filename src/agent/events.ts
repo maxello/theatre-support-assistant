@@ -1,7 +1,8 @@
 // Stream events (SPEC §5.5): one schema module for the core, the HTTP layer
 // (NDJSON) and the UI. No server-only imports. `card` and `citation` are
 // produced from tool and database data only (US-6/7/8, US-11), never from
-// model text; their payloads are defined by those stories.
+// model text; their payloads are defined by those stories (the event card:
+// US-6a).
 
 import { z } from "zod";
 
@@ -21,14 +22,46 @@ const ToolFinished = z
   })
   .strict();
 
-const Card = z
+// The event card (US-6a, DESIGN.md §5.6): data from `search_events`, with an
+// ISO instant and pence, never pre-formatted labels, so a stored card never
+// goes stale; the UI words "Tomorrow", the time and the price.
+export const EventCardData = z.strictObject({
+  eventId: z.uuid(),
+  title: z.string().min(1),
+  genre: z.string().min(1),
+  hall: z.strictObject({ key: z.string().min(1), name: z.string().min(1) }),
+  description: z.string(),
+  startsAt: z.iso.datetime(),
+  priceFromPence: z.number().int().nonnegative(),
+});
+export type EventCardData = z.infer<typeof EventCardData>;
+
+const EventCard = z
   .object({
     type: z.literal("card"),
-    kind: z.enum(["event", "ticket", "seat_map"]),
-    // Card payloads are defined with their tools (US-6/7/8).
+    kind: z.literal("event"),
+    data: EventCardData,
+  })
+  .strict();
+
+const OtherCard = z
+  .object({
+    type: z.literal("card"),
+    kind: z.enum(["ticket", "seat_map"]),
+    // Payloads defined with their tools (US-7, US-8).
     data: z.unknown(),
   })
   .strict();
+
+const Card = z.discriminatedUnion("kind", [EventCard, OtherCard]);
+
+// A card without its event `type`: what a tool's card hook returns and what
+// `messages.cards` stores (an array of these).
+export const StoredCard = z.discriminatedUnion("kind", [
+  EventCard.omit({ type: true }),
+  OtherCard.omit({ type: true }),
+]);
+export type CardEvent = z.infer<typeof StoredCard>;
 
 const Citation = z
   .object({

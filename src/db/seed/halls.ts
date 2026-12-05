@@ -11,7 +11,9 @@
 
 import { z } from "zod";
 
-export type HallKey = "small" | "large";
+// Hall keys, shared with the agent tools (US-6a).
+export const HALL_KEYS = ["small", "large"] as const;
+export type HallKey = (typeof HALL_KEYS)[number];
 export type SeatSection = "studio" | "stalls" | "balcony";
 
 const Point = z.tuple([z.number(), z.number()]);

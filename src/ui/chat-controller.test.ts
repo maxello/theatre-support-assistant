@@ -400,7 +400,19 @@ describe("failures and Try again (U7-U11)", () => {
       eventsResponse([
         { type: "tool_started", tool: "search_events" },
         { type: "tool_finished", tool: "search_events", status: "ok" },
-        { type: "card", kind: "event", data: { anything: true } },
+        {
+          type: "card",
+          kind: "event",
+          data: {
+            eventId: "0193a0b2-0000-7000-8000-0000000000e1",
+            title: "The Lantern Keeper",
+            genre: "drama",
+            hall: { key: "large", name: "Main Hall" },
+            description: "A lighthouse keeper and a stranded sailor.",
+            startsAt: "2027-03-27T19:30:00.000Z",
+            priceFromPence: 2500,
+          },
+        },
         delta("Answer"),
         {
           type: "citation",

@@ -5,18 +5,22 @@
 import type { HallKey } from "./halls";
 import { weekday } from "./london-time";
 
+// Genres of the repertoire, shared with the agent tools (US-6a).
+export const GENRES = ["drama", "comedy", "family", "new writing"] as const;
+export type Genre = (typeof GENRES)[number];
+
 export interface Show {
   hallKey: HallKey;
   // Local London time, "HH:MM".
   time: string;
   title: string;
-  genre: string;
+  genre: Genre;
   description: string;
 }
 
 interface Production {
   title: string;
-  genre: string;
+  genre: Genre;
   description: string;
 }
 

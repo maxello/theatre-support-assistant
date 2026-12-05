@@ -1,6 +1,7 @@
 // Prisma schema (SPEC §4). The connection URL is set in prisma.config.ts
 // (Prisma 7). Seeded tables, demo visitors and sessions (US-1), and
-// conversations with their messages and tool calls (US-5a).
+// conversations with their messages and tool calls (US-5a); message cards
+// (US-6a).
 
 generator client {
   provider        = "prisma-client"
@@ -200,6 +201,9 @@ model Message {
   role            MessageRole
   text            String
   citations       Json?
+  // Cards of an assistant message, built from tool data (US-6a): an array of
+  // { kind, data } with ISO instants; null when there are none.
+  cards           Json?
   unsourced       Boolean     @default(false)
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 

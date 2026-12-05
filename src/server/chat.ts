@@ -3,8 +3,10 @@
 // user messages are idempotent on (conversation_id, client_message_id).
 
 import { z } from "zod";
+import { StoredCard, type CardEvent } from "@/agent/events";
 import type { HistoryMessage } from "@/agent/history";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { logError } from "./log";
 
 export const ChatBody = z
   .object({
@@ -25,6 +27,24 @@ export interface SavedReply {
   id: string;
   text: string;
   unsourced: boolean;
+  // Stored cards (US-6a); absent = none.
+  cards?: CardEvent[];
+}
+
+const StoredCards = z.array(StoredCard);
+
+class InvalidStoredCardsError extends Error {
+  name = "InvalidStoredCardsError";
+}
+
+// messages.cards → cards to replay. Invalid data is logged (no content) and
+// dropped, so the text still replays (plan A4).
+function parseStoredCards(value: unknown): CardEvent[] {
+  if (value === null || value === undefined) return [];
+  const parsed = StoredCards.safeParse(value);
+  if (parsed.success) return parsed.data;
+  logError("chat.cards", new InvalidStoredCardsError());
+  return [];
 }
 
 export interface ChatData {
@@ -147,10 +167,21 @@ export function createChatData(db: PrismaClient): ChatData {
           ],
         },
         orderBy: IN_ORDER,
-        select: { id: true, role: true, text: true, unsourced: true },
+        select: {
+          id: true,
+          role: true,
+          text: true,
+          unsourced: true,
+          cards: true,
+        },
       });
       if (next?.role !== "assistant") return null;
-      return { id: next.id, text: next.text, unsourced: next.unsourced };
+      return {
+        id: next.id,
+        text: next.text,
+        unsourced: next.unsourced,
+        cards: parseStoredCards(next.cards),
+      };
     },
 
     async loadHistory(conversationId) {
