@@ -166,3 +166,25 @@ describe("STATIC_SYSTEM_PROMPT: empty playbill results", () => {
     expect(prompt).toMatch(/never guess[^.]*why/);
   });
 });
+
+// US-6b preview (real model, PR #24): the text retold the card, named "12
+// and 13 December" itself, and "repeat" was answered from the history
+// without a search (Decision log "Playbill cards", "Dates in playbill
+// answers"; SPEC §6.5). Key phrases only; rechecked on the preview.
+describe("STATIC_SYSTEM_PROMPT: US-6b preview", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("T1: does not repeat the card fields in the text", () => {
+    expect(prompt).toMatch(/do not repeat the listing[^.]*titles[^.]*prices/);
+  });
+
+  it("T2: offers another range only in relative words", () => {
+    expect(prompt).toMatch(
+      /another range[^.]*relative words[^.]*never with a calendar date/,
+    );
+  });
+
+  it("T3: searches again to repeat or recap an earlier answer", () => {
+    expect(prompt).toMatch(/(repeat|recap)[^.]*search_events again/);
+  });
+});
