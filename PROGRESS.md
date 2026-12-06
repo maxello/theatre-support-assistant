@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-6b (event card in the chat, cards in restored history), branch `feat/us-6b-event-card`
+**Next task:** US-6b PR (`/open-pr` on `feat/us-6b-event-card`), then the preview checks below, then US-7
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -16,7 +16,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-3b | Always-fresh demo data: cron and deploy | 1 | done | 2026-12-03 |
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
 | US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route; 5c: chat page) | 2 | done | 2026-12-05 |
-| US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | in progress | |
+| US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | review | |
 | US-7 | Ask about my tickets | 2 | todo | |
 | US-8 | Explore a seat | 2 | todo | |
 | US-9 | Fair demo limits | 3 | todo | |
@@ -141,6 +141,16 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] The deployed chat page ignores the `card` events (no error, the text shows).
     - [x] Prompt cache reads (moved from 5b; checked 2026-12-06 in the Console Usage chart, "Token usage", Dec 5 UTC): 13,797 prompt caching read and 3,942 write (5m) tokens; Dec 4 (no tools yet) had none. Usage is still not logged in code (US-9, `usage_counters`).
   - Found on the preview and fixed in this PR (`1b7e054`): with a Saturday show already started, the first reply said "Today's performances have already finished for the evening" (invented; the tool returns only performances that have not started yet). The prompt now says so and tells the model never to guess why a day is empty; rechecked in a fresh conversation: no explanation.
+- US-6b (reviewed 2026-12-06, branch `feat/us-6b-event-card`): event cards under the reply text in the same "Box office" message, as `ul aria-label="Performances"` of `article`s headed by an `h2` title (`src/ui/event-card.tsx`, `event-card-view.ts`, `flourish.tsx`); the §5.1 header recipe and `.orn` in `globals.css`; `cardDayLabel`/`timeLabel` added to `src/agent/tools/labels.ts` (6a code, approved); the controller keeps `event` cards per turn and entry and announces "<reply> N performances shown." (`announcementFor`); `loadLatestConversation` returns stored cards validated entry by entry with `StoredCard` (an invalid entry is dropped and logged by name only; the key is absent without cards); the page passes the server `now` for the first render, the client clock (read once at mount) after hydration; the fixed e2e stub answers `STUB_TRIGGER` ("What's on in the next few days?") with `search_events` for tomorrow..tomorrow+6 from the system date line, then `STUB_LEAD_IN`. Decision log row 2026-12-06 "US-6b details". Notes:
+  - Approved test edits: U11 now sends a `ticket` card (kinds without UI are ignored); S6 `clock: () => 0` (the runAgent clock is a monotonic tick, not a Date).
+  - The first tech-lead prompt asked for axe; SPEC §5.9 rules it out (ARIA snapshot + keyboard scenario instead). The red-review request to prove the hydration check with a +1 day browser clock was wrong too: away from Today/Tomorrow the label is an absolute date, so it could not fail.
+  - Review: code-reviewer #1 (low, confirmed): the reload hydration check could not fail on the same London day; fixed (`0f3b65f`): P2 sets the browser clock (`page.clock.setFixedTime`) to one hour before the first show, so the client says "Today" and the server never does; the production build reports a mismatch as React error #418 (implementer's proof). Security review: no findings.
+  - Checked by the tech lead: lint, typecheck, format check, `npm test` (467), `npm run test:db` (139), `npm run e2e` (34, 1.5 min plus the build; `event-cards.spec.ts` 7 tests rerun after the fix).
+  - For US-7/8: restored `ticket`/`seat_map` cards (`data: unknown`) reach the client in RSC props and are dropped there; when their payloads are defined, filter on the server or keep them free of anything the owner should not see (security review). `.surface`, `.holes`, `.orn`, the §5.1 header (`.card`, `.hdr`) and `flourish.tsx` are ready for the ticket card and seat map. Known limit: no midnight refresh of "Today"/"Tomorrow" (decision 7).
+  - Manual checks on the PR preview (real model):
+    - [ ] "What's on this weekend?" shows the cards under a short lead-in; judge whether the model still retells the card (title, genre, price) and writes "on Tomorrow" (6a note below). If it reads badly, a prompt fix commit in this PR (Decision log "US-6b details").
+    - [ ] A reload restores the same cards under the same message.
+    - [ ] On a phone: the card header stacks, no horizontal scroll, contrast reads on the pinstripe.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
