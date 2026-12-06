@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STUB_LEAD_IN, STUB_TRIGGER } from "../src/agent/model/stub";
+import { cardDayLabel } from "../src/agent/tools/labels";
 import { addDays, londonDay } from "../src/db/seed/london-time";
 import { planSeed } from "../src/db/seed/plan";
 
@@ -35,6 +36,7 @@ function expectedShows() {
     .slice(0, SEARCH_LIMIT)
     .map((e) => ({
       title: e.title,
+      startsAt: e.startsAt,
       hallName: plan.halls.find((h) => h.key === e.hallKey)!.name,
     }));
   // An empty or one-show range would not test the list or its order.
@@ -127,7 +129,13 @@ test("US-6: after a reload the same cards show under the same message", async ({
   await expect(cards(page)).toHaveCount(shows.length);
 
   // AC3 (plan decision 7): the restored cards hydrate without a mismatch.
-  // Collected from just before the reload until the cards are visible.
+  // Only the browser clock moves, to one hour before the first show: the
+  // client words that card "Today", the server never does (the search starts
+  // tomorrow), so a first render worded by the browser clock would not match
+  // the server HTML. Timers keep running (setFixedTime). Errors are
+  // collected from just before the reload until the cards are visible.
+  const browserNow = new Date(shows[0].startsAt.getTime() - 60 * 60 * 1000);
+  await page.clock.setFixedTime(browserNow);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
   page.on("console", (message) => {
@@ -141,6 +149,10 @@ test("US-6: after a reload the same cards show under the same message", async ({
   await expect(messages(page).last()).toContainText(STUB_LEAD_IN);
   await expect(cards(page).getByRole("heading", { level: 2 })).toHaveText(
     shows.map((s) => s.title),
+  );
+  // After hydration the cards are worded by the browser clock.
+  await expect(cards(page).first()).toContainText(
+    `${cardDayLabel(shows[0].startsAt, browserNow)} · Curtain up`,
   );
   expect(problems).toEqual([]);
 });
