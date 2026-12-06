@@ -15,9 +15,11 @@ import { ChatNotice } from "./chat-notice";
 interface ChatScreenProps {
   persona: string;
   initial: ChatInitial;
+  // The server's time of this render (ISO), passed to the chat's cards.
+  now: string;
 }
 
-export function ChatScreen({ persona, initial }: ChatScreenProps) {
+export function ChatScreen({ persona, initial, now }: ChatScreenProps) {
   const router = useRouter();
   const [switchedTo, setSwitchedTo] = useState<string | null>(null);
 
@@ -34,6 +36,7 @@ export function ChatScreen({ persona, initial }: ChatScreenProps) {
         key={persona}
         persona={persona}
         initial={initial}
+        now={now}
         onSend={() => setSwitchedTo(null)}
         onUnauthorized={() => router.push("/")}
         onPersonaSwitched={(displayName) => {

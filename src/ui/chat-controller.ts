@@ -12,13 +12,14 @@
 //   SPEC §6.3). Server error text is never shown: the UI uses CHAT_ERROR.
 
 import { z } from "zod";
+import type { CardEvent, EventCardData } from "@/agent/events";
 import { readChatEvents } from "./chat-ndjson";
 
 export const CHAT_ERROR = "Something went wrong on our side. Please try again.";
 
 export type ChatEntry =
   | { kind: "user"; key: string; text: string }
-  | { kind: "assistant"; key: string; text: string }
+  | { kind: "assistant"; key: string; text: string; cards?: EventCardData[] }
   | { kind: "notice"; key: string; text: string };
 
 export interface ChatTurn {
@@ -27,6 +28,8 @@ export interface ChatTurn {
   status: "replying" | "failed";
   // Streamed text of the reply so far (dropped on failure).
   reply: string;
+  // Event cards of the reply so far (dropped on failure).
+  cards: EventCardData[];
 }
 
 export interface ChatState {
@@ -43,7 +46,12 @@ export interface ChatState {
 
 export interface ChatInitial {
   conversationId: string | null;
-  messages: { id: string; role: "user" | "assistant"; text: string }[];
+  messages: {
+    id: string;
+    role: "user" | "assistant";
+    text: string;
+    cards?: CardEvent[];
+  }[];
 }
 
 // GET /api/me (SPEC §5.6), validated where the page reads it.
@@ -82,6 +90,33 @@ export const isFailed = (state: ChatState) => state.turn?.status === "failed";
 export const showsChips = (state: ChatState) =>
   state.entries.length === 0 && state.turn === null;
 
+// The reply announcer's text after `done` (Decision log "US-6b details"):
+// the reply plus a count of its event cards, never their contents.
+export function announcementFor(reply: string, count: number): string {
+  if (count === 0) return reply;
+  const shown = count === 1 ? "1 performance" : `${count} performances`;
+  return `${reply} ${shown} shown.`;
+}
+
+// The event cards among a message's cards; ticket and seat map cards have
+// no UI until US-7/US-8.
+function eventCards(cards: readonly CardEvent[] | undefined): EventCardData[] {
+  return (cards ?? []).flatMap((card) =>
+    card.kind === "event" ? [card.data] : [],
+  );
+}
+
+// An assistant entry; `cards` only when it has event cards.
+function assistantEntry(
+  key: string,
+  text: string,
+  cards: EventCardData[],
+): ChatEntry {
+  return cards.length > 0
+    ? { kind: "assistant", key, text, cards }
+    : { kind: "assistant", key, text };
+}
+
 const ConversationId = z.uuid();
 
 export function createChatController(
@@ -90,11 +125,11 @@ export function createChatController(
 ): ChatController {
   let state: ChatState = {
     conversationId: initial.conversationId,
-    entries: initial.messages.map((m) => ({
-      kind: m.role,
-      key: m.id,
-      text: m.text,
-    })),
+    entries: initial.messages.map((m) =>
+      m.role === "user"
+        ? { kind: "user", key: m.id, text: m.text }
+        : assistantEntry(m.id, m.text, eventCards(m.cards)),
+    ),
     turn: null,
     announcement: "",
     noticeText: "",
@@ -110,8 +145,9 @@ export function createChatController(
     if (state.turn) set({ turn: { ...state.turn, ...patch } });
   };
 
-  // Any failure: the partial reply is dropped, the user entry stays.
-  const fail = () => updateTurn({ status: "failed", reply: "" });
+  // Any failure: the partial reply and its cards are dropped, the user
+  // entry stays.
+  const fail = () => updateTurn({ status: "failed", reply: "", cards: [] });
 
   // The turn of a persona this tab no longer shows: dropped with its entry.
   const switched = (turn: ChatTurn, displayName: string) => {
@@ -174,6 +210,7 @@ export function createChatController(
       // Entries of this turn, in event order, added once the stream ends.
       const added: ChatEntry[] = [];
       let reply = "";
+      const cards: EventCardData[] = [];
       let finished = false;
       for await (const event of readChatEvents(response.body)) {
         if (event.type === "text_delta") {
@@ -181,11 +218,7 @@ export function createChatController(
           updateTurn({ reply });
         } else if (event.type === "done") {
           if (reply !== "") {
-            added.push({
-              kind: "assistant",
-              key: event.messageId,
-              text: reply,
-            });
+            added.push(assistantEntry(event.messageId, reply, cards));
           }
           finished = true;
         } else if (event.type === "notice") {
@@ -198,14 +231,22 @@ export function createChatController(
         } else if (event.type === "error") {
           fail();
           return;
+        } else if (event.type === "card") {
+          // Shown as they arrive (US-6b); other kinds wait for US-7/US-8.
+          if (event.kind === "event") {
+            cards.push(event.data);
+            updateTurn({ cards: [...cards] });
+          }
         }
-        // card, citation and tool events: no UI until US-6+.
+        // citation and tool events: no UI yet (US-11).
       }
       if (!finished) {
         fail();
         return;
       }
-      const announced = added.some((e) => e.kind === "assistant") ? reply : "";
+      const announced = added.some((e) => e.kind === "assistant")
+        ? announcementFor(reply, cards.length)
+        : "";
       const notices = added.filter((e) => e.kind === "notice");
       set({
         entries: [...state.entries, ...added],
@@ -233,6 +274,7 @@ export function createChatController(
         text,
         status: "replying",
         reply: "",
+        cards: [],
       };
       // A new message replaces a failed turn: its user entry goes too (the
       // server deleted it after an `error`; after a 409 or a network
@@ -251,7 +293,12 @@ export function createChatController(
     },
     async retry() {
       if (!isFailed(state) || !state.turn) return;
-      const turn: ChatTurn = { ...state.turn, status: "replying", reply: "" };
+      const turn: ChatTurn = {
+        ...state.turn,
+        status: "replying",
+        reply: "",
+        cards: [],
+      };
       set({ turn, announcement: "", noticeText: "" });
       await runTurn(turn);
     },

@@ -1,10 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { AgentEvent } from "../events";
+import { buildSystem } from "../prompt";
 import { runAgent } from "../run-agent";
 import type { ConversationStore } from "../store";
-import type { ModelRequest } from "./types";
-import { createFixedStubModel, createStubModel, STUB_REPLY } from "./stub";
+import {
+  createPlaybillTools,
+  type PlaybillData,
+  type PlaybillEventRow,
+} from "../tools/playbill";
+import type { ChatModel, ModelRequest } from "./types";
+import {
+  createFixedStubModel,
+  createStubModel,
+  STUB_LEAD_IN,
+  STUB_REPLY,
+  STUB_TRIGGER,
+} from "./stub";
 
 // US-5a AC8: the scripted stub model used by tests instead of the Claude API
 // (SPEC §5.9).
@@ -199,6 +211,247 @@ describe("createFixedStubModel", () => {
         .map((event) => event.text)
         .join(""),
     ).toBe(STUB_REPLY);
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      messageId,
+      unsourced: false,
+    });
+  });
+});
+
+// US-6b AC7 (plan S1-S6; Decision log "US-6b details"): the fixed stub
+// answers one trigger question with a `search_events` call whose range comes
+// from the request's current date (the system line from buildSystem), then
+// a short lead-in; every other message keeps the fixed reply. Stateless:
+// the step is read from the request's last message.
+describe("createFixedStubModel: the playbill trigger", () => {
+  const SEARCH_TOOL_USE_ID = "toolu_stub_search";
+
+  const triggerRequest = (
+    now: Date,
+    text: string = STUB_TRIGGER,
+  ): ModelRequest => ({
+    model: "claude-haiku-5-5",
+    max_tokens: 10,
+    system: buildSystem(now),
+    messages: [{ role: "user", content: text }],
+  });
+
+  async function call(model: ChatModel, body: ModelRequest) {
+    const deltas: string[] = [];
+    const message = await model.stream(body, {
+      signal: new AbortController().signal,
+      onTextDelta: (text) => deltas.push(text),
+    });
+    return { message, deltas };
+  }
+
+  it("S1: the trigger is the agreed question", () => {
+    expect(STUB_TRIGGER).toBe("What's on in the next few days?");
+    expect(STUB_LEAD_IN.length).toBeGreaterThan(0);
+    expect(STUB_LEAD_IN).not.toBe(STUB_REPLY);
+  });
+
+  it("S1: the trigger gets a search_events call for tomorrow to tomorrow + 6", async () => {
+    // Wed 13 Jan 2027, 12:00 GMT.
+    const now = new Date("2027-01-13T12:00:00Z");
+    const { message, deltas } = await call(
+      createFixedStubModel(),
+      triggerRequest(now),
+    );
+    expect(deltas).toEqual([]);
+    expect(message.stop_reason).toBe("tool_use");
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        type: "tool_use",
+        name: "search_events",
+        input: { date_from: "2027-01-14", date_to: "2027-01-20" },
+      }),
+    ]);
+  });
+
+  it("S1: matches the trigger after trimming, in any case", async () => {
+    const now = new Date("2027-01-13T12:00:00Z");
+    const { message } = await call(
+      createFixedStubModel(),
+      triggerRequest(now, `  ${STUB_TRIGGER.toUpperCase()}  `),
+    );
+    expect(message.stop_reason).toBe("tool_use");
+  });
+
+  it("S1: matches the trigger in a text block as well as a string", async () => {
+    const now = new Date("2027-01-13T12:00:00Z");
+    const { message } = await call(createFixedStubModel(), {
+      ...triggerRequest(now),
+      messages: [
+        { role: "user", content: [{ type: "text", text: STUB_TRIGGER }] },
+      ],
+    });
+    expect(message.stop_reason).toBe("tool_use");
+  });
+
+  it("S2: the range starts from the London day in summer time", async () => {
+    // 23:30 UTC on 30 June is 00:30 on Thursday 1 July in London.
+    const { message } = await call(
+      createFixedStubModel(),
+      triggerRequest(new Date("2027-06-30T23:30:00Z")),
+    );
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        input: { date_from: "2027-07-02", date_to: "2027-07-08" },
+      }),
+    ]);
+  });
+
+  it("S2: the range starts from the London day in winter time, across a year end", async () => {
+    // 23:30 UTC on 30 December is still 30 December in London (GMT).
+    const { message } = await call(
+      createFixedStubModel(),
+      triggerRequest(new Date("2027-12-30T23:30:00Z")),
+    );
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        input: { date_from: "2027-12-31", date_to: "2028-01-06" },
+      }),
+    ]);
+  });
+
+  it("S3: after a tool result it streams the lead-in and ends the turn", async () => {
+    const now = new Date("2027-01-13T12:00:00Z");
+    const { message, deltas } = await call(createFixedStubModel(), {
+      ...triggerRequest(now),
+      messages: [
+        { role: "user", content: STUB_TRIGGER },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: SEARCH_TOOL_USE_ID,
+              name: "search_events",
+              input: { date_from: "2027-01-14", date_to: "2027-01-20" },
+            },
+          ],
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: SEARCH_TOOL_USE_ID,
+              content: "{}",
+            },
+          ],
+        },
+      ],
+    });
+    expect(deltas.join("")).toBe(STUB_LEAD_IN);
+    expect(message.stop_reason).toBe("end_turn");
+    expect(message.content).toEqual([
+      expect.objectContaining({ type: "text", text: STUB_LEAD_IN }),
+    ]);
+  });
+
+  it("S4: other messages keep the fixed reply, even after an earlier trigger", async () => {
+    const now = new Date("2027-01-13T12:00:00Z");
+    const model = createFixedStubModel();
+    const other = await call(model, triggerRequest(now, "What's on tonight?"));
+    expect(other.deltas.join("")).toBe(STUB_REPLY);
+    expect(other.message.stop_reason).toBe("end_turn");
+
+    const later = await call(model, {
+      ...triggerRequest(now),
+      messages: [
+        { role: "user", content: STUB_TRIGGER },
+        { role: "assistant", content: STUB_LEAD_IN },
+        { role: "user", content: "Thank you" },
+      ],
+    });
+    expect(later.deltas.join("")).toBe(STUB_REPLY);
+  });
+
+  it("S5: a trigger without the current date line fails loudly", async () => {
+    await expect(
+      call(createFixedStubModel(), {
+        ...triggerRequest(new Date("2027-01-13T12:00:00Z")),
+        system: "No date here.",
+      }),
+    ).rejects.toThrow(/current date/i);
+  });
+
+  it("S6: drives the real loop and playbill tools to a lead-in and event cards", async () => {
+    const now = new Date("2027-01-13T12:00:00Z");
+    const rows: PlaybillEventRow[] = [
+      {
+        id: "0193a0b2-0000-7000-8000-0000000000e1",
+        title: "The Lantern Keeper",
+        genre: "drama",
+        hall: { key: "large", name: "Main Hall" },
+        description: "A lighthouse keeper and a stranded sailor.",
+        startsAt: new Date("2027-01-14T19:30:00Z"),
+        priceFromPence: 2500,
+      },
+      {
+        id: "0193a0b2-0000-7000-8000-0000000000e2",
+        title: "Small Hours",
+        genre: "new writing",
+        hall: { key: "small", name: "Studio" },
+        description: "A night-shift radio host.",
+        startsAt: new Date("2027-01-16T15:00:00Z"),
+        priceFromPence: 2250,
+      },
+    ];
+    const searches: Parameters<PlaybillData["searchEvents"]>[0][] = [];
+    const data: PlaybillData = {
+      async searchEvents(args) {
+        searches.push(args);
+        return { events: rows, total: rows.length };
+      },
+      async findAvailability() {
+        return null;
+      },
+    };
+    const messageId = randomUUID();
+    const saved: string[] = [];
+    const store: ConversationStore = {
+      async findConversation(id) {
+        return { id, status: "bot" };
+      },
+      async saveAssistantTurn(turn) {
+        saved.push(turn.text);
+        return { messageId };
+      },
+    };
+    const events: AgentEvent[] = [];
+
+    const result = await runAgent(
+      {
+        userId: randomUUID(),
+        conversationId: randomUUID(),
+        messages: [{ role: "user", text: STUB_TRIGGER }],
+        now,
+        model: createFixedStubModel(),
+      },
+      {
+        store,
+        tools: createPlaybillTools(data),
+        emit: (event) => events.push(event),
+        clock: () => 0,
+      },
+    );
+
+    expect(result.outcome).toBe("reply");
+    expect(saved).toEqual([STUB_LEAD_IN]);
+    // London 00:00 of 14 January to 00:00 after 20 January.
+    expect(searches).toHaveLength(1);
+    expect(searches[0].from.toISOString()).toBe("2027-01-14T00:00:00.000Z");
+    expect(searches[0].to.toISOString()).toBe("2027-01-21T00:00:00.000Z");
+    const cards = events.filter((event) => event.type === "card");
+    expect(
+      cards.map((event) =>
+        event.kind === "event" ? event.data.title : event.kind,
+      ),
+    ).toEqual(["The Lantern Keeper", "Small Hours"]);
     expect(events.at(-1)).toEqual({
       type: "done",
       messageId,

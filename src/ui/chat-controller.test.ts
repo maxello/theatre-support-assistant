@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentEvent } from "@/agent/events";
+import type { AgentEvent, EventCardData } from "@/agent/events";
 import {
+  announcementFor,
   CHAT_ERROR,
   createChatController,
   isFailed,
@@ -402,16 +403,8 @@ describe("failures and Try again (U7-U11)", () => {
         { type: "tool_finished", tool: "search_events", status: "ok" },
         {
           type: "card",
-          kind: "event",
-          data: {
-            eventId: "0193a0b2-0000-7000-8000-0000000000e1",
-            title: "The Lantern Keeper",
-            genre: "drama",
-            hall: { key: "large", name: "Main Hall" },
-            description: "A lighthouse keeper and a stranded sailor.",
-            startsAt: "2027-03-27T19:30:00.000Z",
-            priceFromPence: 2500,
-          },
+          kind: "ticket",
+          data: { any: "payload" },
         },
         delta("Answer"),
         {
@@ -643,5 +636,227 @@ describe("turn after turn (U15)", () => {
     stream.close();
     await sending;
     expect(chat.getState().announcement).toBe("Second reply");
+  });
+});
+
+// ---- US-6b: event cards (plan C1-C8; Decision log "US-6b details") --------
+
+const card = (n: number, title: string): EventCardData => ({
+  eventId: `0193a0b2-0000-7000-8000-0000000000e${n}`,
+  title,
+  genre: "drama",
+  hall: { key: "large", name: "Main Hall" },
+  description: `About ${title}.`,
+  startsAt: "2027-03-27T19:30:00.000Z",
+  priceFromPence: 2500,
+});
+const LANTERN = card(1, "The Lantern Keeper");
+const HOURS = card(2, "Small Hours");
+const TIDE = card(3, "Low Tide");
+const eventCard = (data: EventCardData): AgentEvent => ({
+  type: "card",
+  kind: "event",
+  data,
+});
+const ticketCard: AgentEvent = {
+  type: "card",
+  kind: "ticket",
+  data: { ticketId: "t1" },
+};
+const seatMapCard: AgentEvent = {
+  type: "card",
+  kind: "seat_map",
+  data: { hall: "large" },
+};
+
+describe("cards (US-6b)", () => {
+  it("C1: event cards attach to the streaming turn in stream order, before done", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const sending = chat.send("What's on?");
+    stream.push(delta("Here is what's on."));
+    stream.push(eventCard(LANTERN));
+    stream.push(eventCard(HOURS));
+    await vi.waitFor(() =>
+      expect(chat.getState().turn?.cards).toEqual([LANTERN, HOURS]),
+    );
+    expect(chat.getState().entries).toHaveLength(3);
+    expect(chat.getState().announcement).toBe("");
+    stream.push(done());
+    stream.close();
+    await sending;
+  });
+
+  it("C2: on done the assistant entry carries the cards in order", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Here is what's on."),
+        eventCard(LANTERN),
+        eventCard(HOURS),
+        eventCard(TIDE),
+        done(),
+      ]),
+    );
+    await chat.send("What's on?");
+    expect(chat.getState().turn).toBeNull();
+    expect(chat.getState().entries.slice(2)).toEqual([
+      { kind: "user", key: ID1, text: "What's on?" },
+      {
+        kind: "assistant",
+        key: MESSAGE_ID,
+        text: "Here is what's on.",
+        cards: [LANTERN, HOURS, TIDE],
+      },
+    ]);
+  });
+
+  it("C3: ticket and seat map cards are ignored and not counted", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Answer."),
+        ticketCard,
+        eventCard(LANTERN),
+        seatMapCard,
+        done(),
+      ]),
+    );
+    await chat.send("Hello");
+    expect(chat.getState().entries.at(-1)).toEqual({
+      kind: "assistant",
+      key: MESSAGE_ID,
+      text: "Answer.",
+      cards: [LANTERN],
+    });
+    expect(chat.getState().announcement).toBe("Answer. 1 performance shown.");
+  });
+
+  it("C4: an error after cards drops them with the reply; Try again starts without cards", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Here is"),
+        eventCard(LANTERN),
+        { type: "error", message: "Internal details" },
+      ]),
+    );
+    await chat.send("What's on?");
+    let state = chat.getState();
+    expect(isFailed(state)).toBe(true);
+    expect(state.turn?.cards).toEqual([]);
+    expect(state.entries.some((e) => "cards" in e)).toBe(false);
+    expect(state.announcement).toBe("");
+
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const retrying = chat.retry();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(chat.getState().turn?.cards).toEqual([]);
+    stream.push(delta("Nothing on."));
+    stream.push(done());
+    stream.close();
+    await retrying;
+    state = chat.getState();
+    expect(state.entries.at(-1)).toEqual({
+      kind: "assistant",
+      key: MESSAGE_ID,
+      text: "Nothing on.",
+    });
+  });
+
+  it("C5: a stream that ends after cards without done fails the turn the same way", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([delta("Here is"), eventCard(LANTERN)]),
+    );
+    await chat.send("What's on?");
+    const state = chat.getState();
+    expect(isFailed(state)).toBe(true);
+    expect(state.turn?.cards).toEqual([]);
+    expect(state.entries.some((e) => "cards" in e)).toBe(false);
+  });
+
+  it("C6: the announcement is the reply plus a count, never the card contents", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Here is what's on."),
+        eventCard(LANTERN),
+        eventCard(HOURS),
+        eventCard(TIDE),
+        done(),
+      ]),
+    );
+    await chat.send("What's on?");
+    const announcement = chat.getState().announcement;
+    expect(announcement).toBe("Here is what's on. 3 performances shown.");
+    for (const title of [LANTERN.title, HOURS.title, TIDE.title]) {
+      expect(announcement).not.toContain(title);
+    }
+  });
+
+  it("C6: announcementFor words 0, 1 and several cards", () => {
+    expect(announcementFor("Reply.", 0)).toBe("Reply.");
+    expect(announcementFor("Reply.", 1)).toBe("Reply. 1 performance shown.");
+    expect(announcementFor("Reply.", 6)).toBe("Reply. 6 performances shown.");
+  });
+
+  it("C7: restored history keeps only the event cards of a message", () => {
+    const { chat } = setup({
+      conversationId: CONV,
+      messages: [
+        { id: "m1", role: "user", text: "What's on?" },
+        {
+          id: "m2",
+          role: "assistant",
+          text: "Here is what's on.",
+          cards: [
+            { kind: "event", data: LANTERN },
+            { kind: "ticket", data: { ticketId: "t1" } },
+            { kind: "event", data: HOURS },
+          ],
+        },
+        { id: "m3", role: "user", text: "Thanks" },
+        { id: "m4", role: "assistant", text: "You're welcome." },
+      ],
+    });
+    expect(chat.getState().entries).toEqual([
+      { kind: "user", key: "m1", text: "What's on?" },
+      {
+        kind: "assistant",
+        key: "m2",
+        text: "Here is what's on.",
+        cards: [LANTERN, HOURS],
+      },
+      { kind: "user", key: "m3", text: "Thanks" },
+      { kind: "assistant", key: "m4", text: "You're welcome." },
+    ]);
+  });
+
+  it("C7: a restored message whose cards are all of other kinds has no cards key", () => {
+    const { chat } = setup({
+      conversationId: CONV,
+      messages: [
+        {
+          id: "m2",
+          role: "assistant",
+          text: "Your ticket.",
+          cards: [{ kind: "ticket", data: {} }],
+        },
+      ],
+    });
+    expect(chat.getState().entries[0]).not.toHaveProperty("cards");
+  });
+
+  it("C8: a reply without event cards has no cards key", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([delta("Answer."), ticketCard, done()]),
+    );
+    await chat.send("Hello");
+    expect(chat.getState().entries.at(-1)).not.toHaveProperty("cards");
+    expect(chat.getState().announcement).toBe("Answer.");
   });
 });

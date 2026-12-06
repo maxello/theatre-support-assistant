@@ -3,6 +3,7 @@
 // of the script. Requests are recorded as deep copies, with their signals.
 
 import type { Message } from "@anthropic-ai/sdk/resources/messages";
+import { addDays } from "@/db/seed/london-time";
 import type { ChatModel, ModelRequest } from "./types";
 
 export interface StubMessage {
@@ -100,35 +101,132 @@ export function createStubModel(script: StubStep[]): StubModel {
 // imports it instead of repeating the string.
 export const STUB_REPLY = "This is a test reply from the stub model.";
 
+// The e2e playbill trigger and the lead-in after its search (US-6b; Decision
+// log "US-6b details"): the trigger gets a search_events call for tomorrow
+// to tomorrow + 6 (London), so e2e reaches cards over the real loop, tools
+// and database.
+export const STUB_TRIGGER = "What's on in the next few days?";
+export const STUB_LEAD_IN = "Here is what's on over the next few days.";
+
 const STUB_REPLY_CHUNKS = [
   "This is a test reply ",
   "from the stub ",
   "model.",
 ] as const;
 
-// Unscripted stub for e2e (CHAT_MODEL=stub): no state, the same reply in
-// three chunks on every call, so it works across any number of requests.
+const STUB_LEAD_IN_CHUNKS = ["Here is what's on ", "over the next few days."];
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+// The London day of the turn, from the line buildSystem writes after the
+// cache breakpoint: "Current date and time at the theatre: Wednesday 13
+// January 2027, 12:00 GMT ...". Throws when it is missing, so a changed
+// prompt fails the stub's tests and e2e loudly.
+function currentDay(request: ModelRequest): string {
+  const system =
+    typeof request.system === "string"
+      ? request.system
+      : (request.system ?? []).map((block) => block.text).join("\n");
+  const match =
+    /Current date and time at the theatre: [A-Za-z]+ (\d{1,2}) ([A-Za-z]+) (\d{4})/.exec(
+      system,
+    );
+  const month = match ? MONTHS.indexOf(match[2]) + 1 : 0;
+  if (!match || month === 0) {
+    throw new Error("Stub model: no current date in the system prompt");
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${match[3]}-${pad(month)}-${pad(Number(match[1]))}`;
+}
+
+type Step = "lead_in" | "search" | "fixed";
+
+// Read from the last message only, so the stub needs no state.
+function stepOf(request: ModelRequest): Step {
+  const last = request.messages.at(-1);
+  if (!last || last.role !== "user") return "fixed";
+  const blocks =
+    typeof last.content === "string"
+      ? [{ type: "text" as const, text: last.content }]
+      : last.content;
+  if (blocks.some((block) => block.type === "tool_result")) return "lead_in";
+  const text = blocks
+    .map((block) => (block.type === "text" ? block.text : ""))
+    .join("")
+    .trim()
+    .toLowerCase();
+  return text === STUB_TRIGGER.toLowerCase() ? "search" : "fixed";
+}
+
+function stubMessage(
+  request: ModelRequest,
+  content: unknown[],
+  stop_reason: string,
+): Message {
+  return {
+    id: "msg_stub_fixed",
+    type: "message",
+    role: "assistant",
+    model: request.model,
+    content,
+    stop_reason,
+    stop_sequence: null,
+    stop_details: null,
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    },
+  } as unknown as Message;
+}
+
+// Unscripted stub for e2e (CHAT_MODEL=stub): no state. The trigger question
+// gets a search_events call, a tool result gets the lead-in, and every other
+// message the same fixed reply in three chunks, on any number of requests.
 export function createFixedStubModel(): ChatModel {
   return {
     async stream(request, { signal, onTextDelta }) {
       if (signal.aborted) throw signal.reason;
-      for (const chunk of STUB_REPLY_CHUNKS) onTextDelta(chunk);
-      return {
-        id: "msg_stub_fixed",
-        type: "message",
-        role: "assistant",
-        model: request.model,
-        content: [{ type: "text", text: STUB_REPLY, citations: null }],
-        stop_reason: "end_turn",
-        stop_sequence: null,
-        stop_details: null,
-        usage: {
-          input_tokens: 0,
-          output_tokens: 0,
-          cache_read_input_tokens: 0,
-          cache_creation_input_tokens: 0,
-        },
-      } as unknown as Message;
+      const step = stepOf(request);
+      if (step === "search") {
+        const tomorrow = addDays(currentDay(request), 1);
+        return stubMessage(
+          request,
+          [
+            {
+              type: "tool_use",
+              id: "toolu_stub_search",
+              name: "search_events",
+              input: { date_from: tomorrow, date_to: addDays(tomorrow, 6) },
+            },
+          ],
+          "tool_use",
+        );
+      }
+      const [text, chunks] =
+        step === "lead_in"
+          ? [STUB_LEAD_IN, STUB_LEAD_IN_CHUNKS]
+          : [STUB_REPLY, STUB_REPLY_CHUNKS];
+      for (const chunk of chunks) onTextDelta(chunk);
+      return stubMessage(
+        request,
+        [{ type: "text", text, citations: null }],
+        "end_turn",
+      );
     },
   };
 }
