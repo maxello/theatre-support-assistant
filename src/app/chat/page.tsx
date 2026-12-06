@@ -40,6 +40,7 @@ export default async function ChatPage() {
         <ChatScreen
           persona={session.personaKey ?? ""}
           initial={history ?? { conversationId: null, messages: [] }}
+          now={new Date().toISOString()}
         />
       </main>
     </div>

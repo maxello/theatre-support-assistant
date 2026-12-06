@@ -171,6 +171,53 @@
     background-repeat: repeat-x;
   }
 
+  /* DESIGN.md §5.1: card header. Two columns when the card itself is at
+     least 480px wide, one column below (a container query, never a
+     viewport media query). */
+  .card {
+    container-type: inline-size;
+  }
+
+  .hdr {
+    display: grid;
+    gap: 12px;
+  }
+
+  .hdr-l,
+  .hdr-r {
+    display: grid;
+    justify-items: start;
+  }
+
+  .hdr-l {
+    gap: 8px;
+  }
+
+  .hdr-r {
+    gap: 12px;
+  }
+
+  @container (min-width: 480px) {
+    .hdr {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 28px;
+      align-items: start;
+    }
+
+    .hdr-r {
+      justify-items: end;
+      text-align: right;
+    }
+  }
+
+  /* DESIGN.md §5.5: the gilt flourish (inline SVG, 150 × 14). */
+  .orn {
+    display: block;
+    width: 150px;
+    height: 14px;
+    color: var(--color-gold);
+  }
+
   /* DESIGN.md §5.9, §7: the replying flame flickers (scale, 1.6s,
      alternate). The base layer stops it under reduced motion. */
   .flame {

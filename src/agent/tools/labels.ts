@@ -31,10 +31,17 @@ function dayText(day: string, today: string): string {
   return year === today.slice(0, 4) ? text : `${text} ${year}`;
 }
 
+// "Today" or "Tomorrow" for those London days, else null.
+function relativeDay(day: string, today: string): string | null {
+  if (day === today) return "Today";
+  if (day === addDays(today, 1)) return "Tomorrow";
+  return null;
+}
+
 // The day text with "Today, " or "Tomorrow, " before it when it applies.
 function dayLabel(day: string, today: string): string {
-  const prefix =
-    day === today ? "Today, " : day === addDays(today, 1) ? "Tomorrow, " : "";
+  const relative = relativeDay(day, today);
+  const prefix = relative ? `${relative}, ` : "";
   return `${prefix}${dayText(day, today)}`;
 }
 
@@ -61,4 +68,17 @@ export function priceLabel(pence: number): string {
   return rest === 0
     ? `£${pounds}`
     : `£${pounds}.${String(rest).padStart(2, "0")}`;
+}
+
+// The event card's day word (US-6b, DESIGN.md §5.6): "Today" or "Tomorrow"
+// alone, otherwise "Saturday 12 December" with the same year rule.
+export function cardDayLabel(startsAt: Date, now: Date): string {
+  const day = londonDay(startsAt);
+  const today = londonDay(now);
+  return relativeDay(day, today) ?? dayText(day, today);
+}
+
+// The London time of an instant, 24-hour: "19:30".
+export function timeLabel(startsAt: Date): string {
+  return LONDON_TIME.format(startsAt);
 }

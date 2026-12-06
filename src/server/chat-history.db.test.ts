@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
 import { loadLatestConversation } from "./chat-history";
@@ -248,6 +248,199 @@ describe("loadLatestConversation", () => {
           })
         )?.conversationId,
       ).toBe(conversation);
+    },
+    TIMEOUT,
+  );
+});
+
+// US-6b AC5 (plan H1-H5; Decision log "Cards stored with messages", "US-6b
+// details"): each assistant message's cards from `messages.cards`, validated
+// with StoredCard. An invalid entry is dropped one by one and logged without
+// text; a message without cards has no `cards` key.
+describe("loadLatestConversation: cards (US-6b)", () => {
+  const eventCard = (n: number, title: string) => ({
+    kind: "event",
+    data: {
+      eventId: `0193a0b2-0000-7000-8000-0000000000e${n}`,
+      title,
+      genre: "drama",
+      hall: { key: "large", name: "Main Hall" },
+      description: `About ${title}.`,
+      startsAt: "2027-01-14T19:30:00.000Z",
+      priceFromPence: 2500,
+    },
+  });
+
+  async function addAssistantWithCards(
+    conversationId: string,
+    text: string,
+    cards: unknown,
+    minute: number,
+  ) {
+    const message = await getDb().message.create({
+      data: {
+        conversationId,
+        role: "assistant",
+        text,
+        cards: cards as never,
+        createdAt: at(minute),
+      },
+      select: { id: true },
+    });
+    return message.id;
+  }
+
+  async function load(visitor: string) {
+    return loadLatestConversation(getDb(), {
+      userId: emma,
+      visitorId: visitor,
+    });
+  }
+
+  it(
+    "H1: returns an assistant message's cards in stored order",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addMessage(conversation, "user", "What's on?", 1);
+      const cards = [
+        eventCard(1, "The Lantern Keeper"),
+        eventCard(2, "Small Hours"),
+      ];
+      const reply = await addAssistantWithCards(
+        conversation,
+        "Here is what's on.",
+        cards,
+        2,
+      );
+
+      const history = await load(visitor);
+      expect(history?.messages.at(-1)).toEqual({
+        id: reply,
+        role: "assistant",
+        text: "Here is what's on.",
+        cards,
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H2: messages without cards have no cards key",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addMessage(conversation, "user", "Hello", 1);
+      await addMessage(conversation, "assistant", "Good evening.", 2);
+      await addMessage(conversation, "user", "What's on?", 3);
+      await addAssistantWithCards(
+        conversation,
+        "Here is what's on.",
+        [eventCard(1, "The Lantern Keeper")],
+        4,
+      );
+
+      const history = await load(visitor);
+      const messages = history?.messages ?? [];
+      expect(messages).toHaveLength(4);
+      for (const message of messages.slice(0, 3)) {
+        expect(message).not.toHaveProperty("cards");
+      }
+      expect(messages[3]).toHaveProperty("cards");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H3: drops an invalid entry, keeps the valid ones and logs no text",
+    async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const visitor = await newVisitor();
+        const conversation = await newConversation(emma, visitor, 10);
+        await addMessage(conversation, "user", "Secret question", 1);
+        const valid = [
+          eventCard(1, "The Lantern Keeper"),
+          eventCard(3, "Low Tide"),
+        ];
+        const invalid = eventCard(2, "Hidden Title");
+        delete (invalid.data as Partial<typeof invalid.data>).title;
+        await addAssistantWithCards(
+          conversation,
+          "Secret reply",
+          [valid[0], invalid, valid[1]],
+          2,
+        );
+
+        const history = await load(visitor);
+        expect(history?.messages.at(-1)).toMatchObject({
+          text: "Secret reply",
+          cards: valid,
+        });
+        expect(errors).toHaveBeenCalled();
+        expect(
+          errors.mock.calls.some((args) => args[0] === "chat-history failed"),
+        ).toBe(true);
+        const logged = JSON.stringify(errors.mock.calls);
+        for (const text of [
+          "Secret question",
+          "Secret reply",
+          "The Lantern Keeper",
+          "Low Tide",
+          "About Hidden Title.",
+        ]) {
+          expect(logged).not.toContain(text);
+        }
+      } finally {
+        errors.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H4: drops a non-array cards value as a whole and logs it",
+    async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const visitor = await newVisitor();
+        const conversation = await newConversation(emma, visitor, 10);
+        await addAssistantWithCards(
+          conversation,
+          "A reply",
+          eventCard(1, "The Lantern Keeper"),
+          1,
+        );
+
+        const history = await load(visitor);
+        expect(history?.messages).toHaveLength(1);
+        expect(history?.messages[0]).not.toHaveProperty("cards");
+        expect(
+          errors.mock.calls.some((args) => args[0] === "chat-history failed"),
+        ).toBe(true);
+        expect(JSON.stringify(errors.mock.calls)).not.toContain(
+          "The Lantern Keeper",
+        );
+      } finally {
+        errors.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H5: returns valid cards of other kinds (the UI filters them)",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      const cards = [
+        { kind: "ticket", data: { ticketId: "t1" } },
+        eventCard(1, "The Lantern Keeper"),
+      ];
+      await addAssistantWithCards(conversation, "Your ticket.", cards, 1);
+
+      const history = await load(visitor);
+      expect(history?.messages[0]).toMatchObject({ cards });
     },
     TIMEOUT,
   );

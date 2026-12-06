@@ -30,7 +30,9 @@ import {
   type ChatInitial,
   type ChatMe,
 } from "./chat-controller";
+import type { EventCardData } from "@/agent/events";
 import { ChatNotice } from "./chat-notice";
+import { EventCard } from "./event-card";
 import { ReplyingIndicator } from "./replying-indicator";
 import { useHydrated } from "./sign-in-button";
 import { SUGGESTED_QUESTIONS } from "./suggested-questions";
@@ -66,9 +68,34 @@ async function fetchMe(): Promise<ChatMe> {
 const label = "text-label text-paper-muted uppercase";
 const messageText = "mt-1 whitespace-pre-wrap wrap-anywhere";
 
+// A reply with cards takes the full width up to its cap: the card's
+// container query measures the card, which has no width of its own.
+const replyItem = (hasCards: boolean) =>
+  hasCards ? "w-full max-w-2xl self-start" : "max-w-2xl self-start";
+
+// Event cards under a reply's text (US-6b, DESIGN.md §4: 12px apart), read
+// as a named list in the log; never announced (SPEC §9.1).
+function Performances({ cards, now }: { cards: EventCardData[]; now: Date }) {
+  if (cards.length === 0) return null;
+  return (
+    <ul aria-label="Performances" className="mt-3 flex flex-col gap-3">
+      {cards.map((card) => (
+        <li key={card.eventId}>
+          <EventCard data={card} now={now} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface ChatProps {
   persona: string;
   initial: ChatInitial;
+  // The server's time of this render (ISO), for the first render's card
+  // dates, so hydration matches the server HTML.
+  now: string;
+  // The client clock, read once at mount (injectable).
+  clock?: () => Date;
   onSend: () => void;
   onUnauthorized: () => void;
   onPersonaSwitched: (displayName: string) => void;
@@ -77,11 +104,18 @@ interface ChatProps {
 export function Chat({
   persona,
   initial,
+  now: serverNow,
+  clock = () => new Date(),
   onSend,
   onUnauthorized,
   onPersonaSwitched,
 }: ChatProps) {
   const hydrated = useHydrated();
+  // Cards are worded against the server's now until hydration, then the
+  // client clock captured at mount; no refresh at midnight (known limit,
+  // plan decision 7).
+  const [clientNow] = useState(clock);
+  const now = hydrated ? clientNow : new Date(serverNow);
   // One controller per mount; the parent remounts this component for
   // another persona (key), so the props it captures stay valid.
   const [controller] = useState(() =>
@@ -105,7 +139,10 @@ export function Chat({
   const streamRef = useRef<HTMLLIElement>(null);
 
   const replying = isReplying(state);
-  const streaming = replying && state.turn !== null && state.turn.reply !== "";
+  const streaming =
+    replying &&
+    state.turn !== null &&
+    (state.turn.reply !== "" || state.turn.cards.length > 0);
 
   // On every change of the text, typing and clearing after a send alike.
   useLayoutEffect(() => {
@@ -210,16 +247,25 @@ export function Chat({
                 );
               }
               return (
-                <li key={entry.key} ref={ref} className="max-w-2xl self-start">
+                <li
+                  key={entry.key}
+                  ref={ref}
+                  className={replyItem((entry.cards ?? []).length > 0)}
+                >
                   <p className={label}>Box office</p>
                   <p className={messageText}>{entry.text}</p>
+                  <Performances cards={entry.cards ?? []} now={now} />
                 </li>
               );
             })}
             {streaming && (
-              <li ref={streamRef} className="max-w-2xl self-start">
+              <li
+                ref={streamRef}
+                className={replyItem((state.turn?.cards ?? []).length > 0)}
+              >
                 <p className={label}>Box office</p>
                 <p className={messageText}>{state.turn?.reply}</p>
+                <Performances cards={state.turn?.cards ?? []} now={now} />
               </li>
             )}
           </ol>
