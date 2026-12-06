@@ -193,4 +193,10 @@ describe("STATIC_SYSTEM_PROMPT: US-6b preview", () => {
       /answer about one performance[^.]*name it once by its title/,
     );
   });
+
+  it("T5: does not comment on earlier answers when it searches again", () => {
+    expect(prompt).toMatch(
+      /search again to repeat, recap or follow up[^.]*do not comment on your earlier answers/,
+    );
+  });
 });
