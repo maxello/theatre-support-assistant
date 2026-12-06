@@ -170,7 +170,7 @@ describe("STATIC_SYSTEM_PROMPT: empty playbill results", () => {
 // US-6b preview (real model, PR #24): the text retold the card, named "12
 // and 13 December" itself, and "repeat" was answered from the history
 // without a search (Decision log "Playbill cards", "Dates in playbill
-// answers"; SPEC §6.5). Key phrases only; rechecked on the preview.
+// answers"; SPEC §6.5). Key phrases only.
 describe("STATIC_SYSTEM_PROMPT: US-6b preview", () => {
   const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
 
@@ -186,5 +186,11 @@ describe("STATIC_SYSTEM_PROMPT: US-6b preview", () => {
 
   it("T3: searches again to repeat or recap an earlier answer", () => {
     expect(prompt).toMatch(/(repeat|recap)[^.]*search_events again/);
+  });
+
+  it("T4: names the show once in an answer about one performance", () => {
+    expect(prompt).toMatch(
+      /answer about one performance[^.]*name it once by its title/,
+    );
   });
 });
