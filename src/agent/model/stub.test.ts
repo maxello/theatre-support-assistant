@@ -15,6 +15,8 @@ import {
   createStubModel,
   STUB_LEAD_IN,
   STUB_REPLY,
+  STUB_TICKETS_LEAD_IN,
+  STUB_TICKETS_TRIGGER,
   STUB_TRIGGER,
 } from "./stub";
 
@@ -457,5 +459,106 @@ describe("createFixedStubModel: the playbill trigger", () => {
       messageId,
       unsourced: false,
     });
+  });
+});
+
+// US-7b AC10 (plan S7-S9; Decision log "US-7b details"): a second trigger
+// gets a `get_my_tickets` call with no arguments, and the lead-in after a
+// tool result follows the name of the tool the stub called.
+describe("createFixedStubModel: the tickets trigger", () => {
+  const TICKETS_TOOL_USE_ID = "toolu_stub_tickets";
+
+  // No system prompt: the tickets call needs no current date.
+  const ticketsRequest = (
+    content: ModelRequest["messages"][number]["content"] = STUB_TICKETS_TRIGGER,
+  ): ModelRequest => ({
+    model: "claude-haiku-5-5",
+    max_tokens: 10,
+    messages: [{ role: "user", content }],
+  });
+
+  async function call(model: ChatModel, body: ModelRequest) {
+    const deltas: string[] = [];
+    const message = await model.stream(body, {
+      signal: new AbortController().signal,
+      onTextDelta: (text) => deltas.push(text),
+    });
+    return { message, deltas };
+  }
+
+  it("S7: the tickets trigger and lead-in are the agreed words", () => {
+    expect(STUB_TICKETS_TRIGGER).toBe("What are my tickets?");
+    expect(STUB_TICKETS_LEAD_IN).toBe("Here are your tickets.");
+  });
+
+  it("S8: the tickets trigger gets one get_my_tickets call with no arguments", async () => {
+    const { message, deltas } = await call(
+      createFixedStubModel(),
+      ticketsRequest(),
+    );
+    expect(deltas).toEqual([]);
+    expect(message.stop_reason).toBe("tool_use");
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        type: "tool_use",
+        name: "get_my_tickets",
+        input: {},
+      }),
+    ]);
+  });
+
+  it("S8: matches the tickets trigger trimmed, in any case, in a text block", async () => {
+    const model = createFixedStubModel();
+    const shouted = await call(
+      model,
+      ticketsRequest(`  ${STUB_TICKETS_TRIGGER.toUpperCase()}  `),
+    );
+    expect(shouted.message.stop_reason).toBe("tool_use");
+    const block = await call(
+      model,
+      ticketsRequest([{ type: "text", text: STUB_TICKETS_TRIGGER }]),
+    );
+    expect(block.message.stop_reason).toBe("tool_use");
+    expect(block.message.content).toEqual([
+      expect.objectContaining({ name: "get_my_tickets" }),
+    ]);
+  });
+
+  it("S9: after a get_my_tickets result it streams the tickets lead-in in chunks", async () => {
+    const { message, deltas } = await call(createFixedStubModel(), {
+      model: "claude-haiku-5-5",
+      max_tokens: 10,
+      messages: [
+        { role: "user", content: STUB_TICKETS_TRIGGER },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: TICKETS_TOOL_USE_ID,
+              name: "get_my_tickets",
+              input: {},
+            },
+          ],
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: TICKETS_TOOL_USE_ID,
+              content: "{}",
+            },
+          ],
+        },
+      ],
+    });
+    expect(deltas.length).toBeGreaterThan(1);
+    expect(deltas.every((d) => d.length > 0)).toBe(true);
+    expect(deltas.join("")).toBe(STUB_TICKETS_LEAD_IN);
+    expect(message.stop_reason).toBe("end_turn");
+    expect(message.content).toEqual([
+      expect.objectContaining({ type: "text", text: STUB_TICKETS_LEAD_IN }),
+    ]);
   });
 });

@@ -108,6 +108,13 @@ export const STUB_REPLY = "This is a test reply from the stub model.";
 export const STUB_TRIGGER = "What's on in the next few days?";
 export const STUB_LEAD_IN = "Here is what's on over the next few days.";
 
+// The e2e tickets trigger and the lead-in after its call (US-7b; Decision
+// log "US-7b details"): the trigger gets a get_my_tickets call with no
+// arguments, so e2e reaches ticket cards over the real loop, tool and
+// database.
+export const STUB_TICKETS_TRIGGER = "What are my tickets?";
+export const STUB_TICKETS_LEAD_IN = "Here are your tickets.";
+
 const STUB_REPLY_CHUNKS = [
   "This is a test reply ",
   "from the stub ",
@@ -115,6 +122,8 @@ const STUB_REPLY_CHUNKS = [
 ] as const;
 
 const STUB_LEAD_IN_CHUNKS = ["Here is what's on ", "over the next few days."];
+
+const STUB_TICKETS_LEAD_IN_CHUNKS = ["Here are ", "your tickets."];
 
 const MONTHS = [
   "January",
@@ -152,9 +161,18 @@ function currentDay(request: ModelRequest): string {
   return `${match[3]}-${pad(month)}-${pad(Number(match[1]))}`;
 }
 
-type Step = "lead_in" | "search" | "fixed";
+type Step = "lead_in" | "tickets_lead_in" | "search" | "tickets" | "fixed";
 
-// Read from the last message only, so the stub needs no state.
+// The name of the last tool the assistant called in this message, if any.
+function lastToolName(message: ModelRequest["messages"][number] | undefined) {
+  if (!message || message.role !== "assistant") return undefined;
+  if (typeof message.content === "string") return undefined;
+  const calls = message.content.filter((block) => block.type === "tool_use");
+  return calls.at(-1)?.name;
+}
+
+// Read from the last message (and, after a tool result, the call before
+// it), so the stub needs no state.
 function stepOf(request: ModelRequest): Step {
   const last = request.messages.at(-1);
   if (!last || last.role !== "user") return "fixed";
@@ -162,13 +180,19 @@ function stepOf(request: ModelRequest): Step {
     typeof last.content === "string"
       ? [{ type: "text" as const, text: last.content }]
       : last.content;
-  if (blocks.some((block) => block.type === "tool_result")) return "lead_in";
+  if (blocks.some((block) => block.type === "tool_result")) {
+    return lastToolName(request.messages.at(-2)) === "get_my_tickets"
+      ? "tickets_lead_in"
+      : "lead_in";
+  }
   const text = blocks
     .map((block) => (block.type === "text" ? block.text : ""))
     .join("")
     .trim()
     .toLowerCase();
-  return text === STUB_TRIGGER.toLowerCase() ? "search" : "fixed";
+  if (text === STUB_TRIGGER.toLowerCase()) return "search";
+  if (text === STUB_TICKETS_TRIGGER.toLowerCase()) return "tickets";
+  return "fixed";
 }
 
 function stubMessage(
@@ -194,9 +218,10 @@ function stubMessage(
   } as unknown as Message;
 }
 
-// Unscripted stub for e2e (CHAT_MODEL=stub): no state. The trigger question
-// gets a search_events call, a tool result gets the lead-in, and every other
-// message the same fixed reply in three chunks, on any number of requests.
+// Unscripted stub for e2e (CHAT_MODEL=stub): no state. The playbill trigger
+// gets a search_events call, the tickets trigger a get_my_tickets call, a
+// tool result the lead-in for the tool called, and every other message the
+// same fixed reply in three chunks, on any number of requests.
 export function createFixedStubModel(): ChatModel {
   return {
     async stream(request, { signal, onTextDelta }) {
@@ -217,10 +242,26 @@ export function createFixedStubModel(): ChatModel {
           "tool_use",
         );
       }
+      if (step === "tickets") {
+        return stubMessage(
+          request,
+          [
+            {
+              type: "tool_use",
+              id: "toolu_stub_tickets",
+              name: "get_my_tickets",
+              input: {},
+            },
+          ],
+          "tool_use",
+        );
+      }
       const [text, chunks] =
         step === "lead_in"
           ? [STUB_LEAD_IN, STUB_LEAD_IN_CHUNKS]
-          : [STUB_REPLY, STUB_REPLY_CHUNKS];
+          : step === "tickets_lead_in"
+            ? [STUB_TICKETS_LEAD_IN, STUB_TICKETS_LEAD_IN_CHUNKS]
+            : [STUB_REPLY, STUB_REPLY_CHUNKS];
       for (const chunk of chunks) onTextDelta(chunk);
       return stubMessage(
         request,

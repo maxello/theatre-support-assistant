@@ -30,9 +30,8 @@ import {
   type ChatInitial,
   type ChatMe,
 } from "./chat-controller";
-import type { EventCardData } from "@/agent/events";
 import { ChatNotice } from "./chat-notice";
-import { EventCard } from "./event-card";
+import { ReplyCards } from "./reply-cards";
 import { ReplyingIndicator } from "./replying-indicator";
 import { useHydrated } from "./sign-in-button";
 import { SUGGESTED_QUESTIONS } from "./suggested-questions";
@@ -72,21 +71,6 @@ const messageText = "mt-1 whitespace-pre-wrap wrap-anywhere";
 // container query measures the card, which has no width of its own.
 const replyItem = (hasCards: boolean) =>
   hasCards ? "w-full max-w-2xl self-start" : "max-w-2xl self-start";
-
-// Event cards under a reply's text (US-6b, DESIGN.md §4: 12px apart), read
-// as a named list in the log; never announced (SPEC §9.1).
-function Performances({ cards, now }: { cards: EventCardData[]; now: Date }) {
-  if (cards.length === 0) return null;
-  return (
-    <ul aria-label="Performances" className="mt-3 flex flex-col gap-3">
-      {cards.map((card) => (
-        <li key={card.eventId}>
-          <EventCard data={card} now={now} />
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 interface ChatProps {
   persona: string;
@@ -254,7 +238,7 @@ export function Chat({
                 >
                   <p className={label}>Box office</p>
                   <p className={messageText}>{entry.text}</p>
-                  <Performances cards={entry.cards ?? []} now={now} />
+                  <ReplyCards cards={entry.cards ?? []} now={now} />
                 </li>
               );
             })}
@@ -265,7 +249,7 @@ export function Chat({
               >
                 <p className={label}>Box office</p>
                 <p className={messageText}>{state.turn?.reply}</p>
-                <Performances cards={state.turn?.cards ?? []} now={now} />
+                <ReplyCards cards={state.turn?.cards ?? []} now={now} />
               </li>
             )}
           </ol>

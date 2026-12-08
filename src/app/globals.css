@@ -171,6 +171,49 @@
     background-repeat: repeat-x;
   }
 
+  /* DESIGN.md §5.4: the ticket's tear line, used with .holes (decorative):
+     the holes start 12px in, clear of a half-round notch at each end. */
+  .tear {
+    position: relative;
+    background-position: 12px 0;
+  }
+
+  .tear::before,
+  .tear::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background:
+      radial-gradient(
+        circle at 50% calc(50% - 0.8px),
+        var(--color-curtain) 0 6.5px,
+        transparent 6.9px
+      ),
+      var(--color-crimson-light);
+  }
+
+  .tear::before {
+    left: -7px;
+    clip-path: inset(0 0 0 50%);
+  }
+
+  .tear::after {
+    right: -7px;
+    clip-path: inset(0 50% 0 0);
+  }
+
+  /* DESIGN.md §5.7: the ticket stub, a two-row grid. Row 1 holds the three
+     labels, row 2 the three values; each row shares a baseline. */
+  .stub {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 10px 28px;
+    align-items: last baseline;
+  }
+
   /* DESIGN.md §5.1: card header. Two columns when the card itself is at
      least 480px wide, one column below (a container query, never a
      viewport media query). */
