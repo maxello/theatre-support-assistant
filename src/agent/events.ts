@@ -2,9 +2,10 @@
 // (NDJSON) and the UI. No server-only imports. `card` and `citation` are
 // produced from tool and database data only (US-6/7/8, US-11), never from
 // model text; their payloads are defined by those stories (the event card:
-// US-6a).
+// US-6a; the ticket and seat map cards: US-7a).
 
 import { z } from "zod";
+import { HallLayout } from "@/db/seed/halls";
 
 const TextDelta = z
   .object({ type: z.literal("text_delta"), text: z.string().min(1) })
@@ -44,22 +45,88 @@ const EventCard = z
   })
   .strict();
 
-const OtherCard = z
+const Section = z.enum(["studio", "stalls", "balcony"]);
+
+// The ticket card (US-7a; Decision log "US-7 details"): one of the session
+// user's tickets from `get_my_tickets`, with the holder's display name read
+// for the session userId. Instants and pence only, as the event card.
+export const TicketCardData = z.strictObject({
+  ticketId: z.uuid(),
+  status: z.enum(["valid", "returned"]),
+  event: z.strictObject({
+    id: z.uuid(),
+    title: z.string().min(1),
+    startsAt: z.iso.datetime(),
+    genre: z.string().min(1),
+    status: z.enum(["scheduled", "cancelled"]),
+  }),
+  hall: z.strictObject({ key: z.string().min(1), name: z.string().min(1) }),
+  seat: z.strictObject({
+    section: Section,
+    row: z.number().int(),
+    number: z.number().int(),
+    priceZone: z.string().min(1),
+    pricePence: z.number().int().nonnegative(),
+  }),
+  holderName: z.string().min(1),
+});
+export type TicketCardData = z.infer<typeof TicketCardData>;
+
+// One state per seat, computed in code: yours > sold > available (Decision
+// log "Seat states"). No user or ticket ids (Decision log "US-7 details").
+export const SeatMapSeat = z.strictObject({
+  section: Section,
+  row: z.number().int(),
+  number: z.number().int(),
+  x: z.number(),
+  y: z.number(),
+  angle: z.number(),
+  isWheelchair: z.boolean(),
+  state: z.enum(["available", "sold", "yours"]),
+});
+export type SeatMapSeat = z.infer<typeof SeatMapSeat>;
+
+// The seat map card (US-7a): every seat of the performance's hall, with the
+// hall layout from the seed's contract.
+export const SeatMapCardData = z.strictObject({
+  event: z.strictObject({
+    id: z.uuid(),
+    title: z.string().min(1),
+    startsAt: z.iso.datetime(),
+  }),
+  hall: z.strictObject({
+    key: z.string().min(1),
+    name: z.string().min(1),
+    layout: HallLayout,
+  }),
+  seats: z.array(SeatMapSeat).min(1),
+});
+export type SeatMapCardData = z.infer<typeof SeatMapCardData>;
+
+const TicketCard = z
   .object({
     type: z.literal("card"),
-    kind: z.enum(["ticket", "seat_map"]),
-    // Payloads defined with their tools (US-7, US-8).
-    data: z.unknown(),
+    kind: z.literal("ticket"),
+    data: TicketCardData,
   })
   .strict();
 
-const Card = z.discriminatedUnion("kind", [EventCard, OtherCard]);
+const SeatMapCard = z
+  .object({
+    type: z.literal("card"),
+    kind: z.literal("seat_map"),
+    data: SeatMapCardData,
+  })
+  .strict();
+
+const Card = z.discriminatedUnion("kind", [EventCard, TicketCard, SeatMapCard]);
 
 // A card without its event `type`: what a tool's card hook returns and what
 // `messages.cards` stores (an array of these).
 export const StoredCard = z.discriminatedUnion("kind", [
   EventCard.omit({ type: true }),
-  OtherCard.omit({ type: true }),
+  TicketCard.omit({ type: true }),
+  SeatMapCard.omit({ type: true }),
 ]);
 export type CardEvent = z.infer<typeof StoredCard>;
 

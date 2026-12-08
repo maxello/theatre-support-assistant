@@ -15,6 +15,7 @@ import {
   type ChatDeps,
   type RunAgentFn,
 } from "./chat-handlers";
+import { loadLatestConversation } from "./chat-history";
 import { signIn } from "./session";
 
 // US-6a AC4-AC6 (SPEC §5.5, §6.3; Decision log "Playbill cards", "Cards
@@ -294,6 +295,113 @@ describe("cards through POST /api/chat", () => {
         { type: "text_delta", text: "Good evening." },
         doneOf(first.events),
       ]);
+    },
+    TIMEOUT,
+  );
+});
+
+// US-7a AC5, AC8 (Decision log "US-7 details", "US-7a details"; plan K1,
+// K2): get_my_tickets through the real wiring. A scripted stub model calls
+// it as persona A; the ticket cards and the seat map are streamed after the
+// text, stored, restored by loadLatestConversation, and tool_calls keeps
+// only the model view.
+
+const TICKETS_LEAD_IN = "Here are your tickets.";
+
+const ticketsModel = (): ChatModel =>
+  createStubModel([
+    {
+      message: {
+        content: [
+          { type: "tool_use", id: "tu_1", name: "get_my_tickets", input: {} },
+        ],
+        stop_reason: "tool_use",
+      },
+    },
+    {
+      message: {
+        content: [{ type: "text", text: TICKETS_LEAD_IN, citations: null }],
+        stop_reason: "end_turn",
+      },
+    },
+  ]);
+
+async function personaAId() {
+  const user = await getDb().user.findUniqueOrThrow({
+    where: { personaKey: "a" },
+    select: { id: true },
+  });
+  return user.id;
+}
+
+describe("ticket cards through POST /api/chat (US-7a)", () => {
+  it(
+    "K1: streams A's ticket cards and seat map after the text, stores them and restores them",
+    async () => {
+      const jar = await signInAsA();
+
+      const { events } = await send(jar, { model: ticketsModel() });
+
+      expect(events).toContainEqual({
+        type: "tool_finished",
+        tool: "get_my_tickets",
+        status: "ok",
+      });
+      const cards = cardsOf(events);
+      expect(cards.map((card) => card.kind)).toEqual([
+        "ticket",
+        "ticket",
+        "seat_map",
+      ]);
+      const lastText = events.findLastIndex((e) => e.type === "text_delta");
+      expect(events.findIndex((e) => e.type === "card")).toBeGreaterThan(
+        lastText,
+      );
+      expect(events.slice(-cards.length - 1, -1)).toEqual(cards);
+
+      const done = doneOf(events);
+      const stored = await getDb().message.findUniqueOrThrow({
+        where: { id: done.messageId },
+        select: { cards: true, text: true },
+      });
+      const expected = cards.map(({ kind, data }) => ({ kind, data }));
+      expect(stored.text).toBe(TICKETS_LEAD_IN);
+      expect(stored.cards).toEqual(expected);
+
+      const history = await loadLatestConversation(getDb(), {
+        userId: await personaAId(),
+        visitorId: jar.demo_visitor_id,
+      });
+      expect(history?.messages.at(-1)).toEqual({
+        id: done.messageId,
+        role: "assistant",
+        text: TICKETS_LEAD_IN,
+        cards: expected,
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "K2: tool_calls stores the model view of get_my_tickets, not the cards' data",
+    async () => {
+      const jar = await signInAsA();
+      const { events } = await send(jar, { model: ticketsModel() });
+
+      const calls = await getDb().toolCall.findMany({
+        where: { messageId: doneOf(events).messageId },
+        select: { tool: true, result: true, isError: true },
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0].tool).toBe("get_my_tickets");
+      expect(calls[0].isError).toBe(false);
+      const result = calls[0].result as Record<string, unknown>;
+      expect(Object.keys(result).sort()).toEqual(["moreCount", "tickets"]);
+      expect(result.tickets).toHaveLength(2);
+      const json = JSON.stringify(result);
+      for (const hidden of ["seats", "layout", "holderName", "Emma Carter"]) {
+        expect(json, hidden).not.toContain(hidden);
+      }
     },
     TIMEOUT,
   );

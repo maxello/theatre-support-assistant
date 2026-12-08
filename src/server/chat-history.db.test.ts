@@ -271,6 +271,63 @@ describe("loadLatestConversation: cards (US-6b)", () => {
     },
   });
 
+  // Valid ticket and seat map payloads (US-7a).
+  const TICKET_CARD = {
+    ticketId: "0193a0b2-0000-7000-8000-0000000000a1",
+    status: "valid",
+    event: {
+      id: "0193a0b2-0000-7000-8000-0000000000e1",
+      title: "The Lantern Keeper",
+      startsAt: "2027-01-14T19:30:00.000Z",
+      genre: "drama",
+      status: "scheduled",
+    },
+    hall: { key: "large", name: "Main Hall" },
+    seat: {
+      section: "stalls",
+      row: 1,
+      number: 2,
+      priceZone: "Front stalls",
+      pricePence: 2500,
+    },
+    holderName: "Emma Carter",
+  };
+  const SEAT_MAP_CARD = {
+    event: {
+      id: "0193a0b2-0000-7000-8000-0000000000e1",
+      title: "The Lantern Keeper",
+      startsAt: "2027-01-14T19:30:00.000Z",
+    },
+    hall: {
+      key: "large",
+      name: "Main Hall",
+      layout: {
+        viewBox: { x: 0, y: 0, width: 100, height: 100 },
+        stage: {
+          points: [
+            [0, 0],
+            [100, 0],
+            [50, 20],
+          ],
+        },
+        sections: [{ section: "stalls", label: "Stalls", x: 50, y: 90 }],
+        aisles: [],
+      },
+    },
+    seats: [
+      {
+        section: "stalls",
+        row: 1,
+        number: 2,
+        x: 20,
+        y: 10,
+        angle: 0,
+        isWheelchair: false,
+        state: "yours",
+      },
+    ],
+  };
+
   async function addAssistantWithCards(
     conversationId: string,
     text: string,
@@ -434,13 +491,48 @@ describe("loadLatestConversation: cards (US-6b)", () => {
       const visitor = await newVisitor();
       const conversation = await newConversation(emma, visitor, 10);
       const cards = [
-        { kind: "ticket", data: { ticketId: "t1" } },
+        { kind: "ticket", data: TICKET_CARD },
         eventCard(1, "The Lantern Keeper"),
       ];
       await addAssistantWithCards(conversation, "Your ticket.", cards, 1);
 
       const history = await load(visitor);
       expect(history?.messages[0]).toMatchObject({ cards });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H6: drops an invalid ticket card next to a valid seat map and logs it by name (US-7a)",
+    async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const visitor = await newVisitor();
+        const conversation = await newConversation(emma, visitor, 10);
+        const seatMap = { kind: "seat_map", data: SEAT_MAP_CARD };
+        await addAssistantWithCards(
+          conversation,
+          "Your tickets.",
+          [
+            {
+              kind: "ticket",
+              data: { ...TICKET_CARD, holderName: undefined },
+            },
+            seatMap,
+          ],
+          1,
+        );
+
+        const history = await load(visitor);
+        expect(history?.messages[0].cards).toEqual([seatMap]);
+        expect(errors).toHaveBeenCalledOnce();
+        expect(errors.mock.calls[0][0]).toBe("chat-history failed");
+        const logged = JSON.stringify(errors.mock.calls);
+        expect(logged).not.toContain("The Lantern Keeper");
+        expect(logged).not.toContain("Front stalls");
+      } finally {
+        errors.mockRestore();
+      }
     },
     TIMEOUT,
   );

@@ -139,9 +139,8 @@ describe("STATIC_SYSTEM_PROMPT: playbill rules", () => {
     expect(prompt).toMatch(/only[^.]*tools/);
   });
 
-  it("offers only playbill help until US-7 adds a ticket tool", () => {
-    // Revisit in US-7 (get_my_tickets).
-    expect(prompt).not.toContain("their own tickets");
+  it("offers help with the playbill and the visitor's own tickets (US-7a)", () => {
+    expect(prompt).toContain("their own tickets");
   });
 
   it("searches again for a performance from an earlier answer (R1)", () => {
@@ -198,5 +197,87 @@ describe("STATIC_SYSTEM_PROMPT: US-6b preview", () => {
     expect(prompt).toMatch(
       /search again to repeat, recap or follow up[^.]*do not comment on your earlier answers/,
     );
+  });
+});
+
+// US-7a AC6, AC7 (SPEC §6.5; Decision log "US-7 details", "US-7a details";
+// PROGRESS reseed note; plan P1-P9): the ticket rules.
+describe("STATIC_SYSTEM_PROMPT: ticket rules (US-7a)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("P1: offers help with the playbill and their own tickets", () => {
+    expect(prompt).toContain("the playbill and their own tickets");
+  });
+
+  it("P2: calls get_my_tickets for every ticket question, never from earlier answers", () => {
+    expect(prompt).toMatch(
+      /for every question about the visitor's own tickets[^.]*call get_my_tickets/,
+    );
+    expect(prompt).toMatch(/also when you answered[^.]*earlier/);
+    expect(prompt).toContain("never answer from earlier answers");
+  });
+
+  it("P3: leaves the tickets and the map to the cards, with a short lead-in", () => {
+    expect(prompt).toMatch(
+      /tickets and the seat map that get_my_tickets returns are shown to the visitor automatically as cards/,
+    );
+    expect(prompt).toMatch(
+      /short lead-in[^.]*do not repeat the ticket details/,
+    );
+  });
+
+  it("P4: no tickets: says so plainly and invents nothing", () => {
+    expect(prompt).toMatch(/returns no tickets, say plainly/);
+    expect(prompt).toContain("never invent bookings, tickets or seats");
+    expect(prompt).toMatch(/never suggest[^.]*another name or another account/);
+  });
+
+  it("P5: a returned ticket is no longer valid, with no refund claims", () => {
+    expect(prompt).toMatch(
+      /returned ticket is no longer valid: say so plainly/,
+    );
+    expect(prompt).toContain("say nothing about refunds");
+  });
+
+  it("P6: a cancelled performance is said plainly, nothing invented", () => {
+    expect(prompt).toMatch(/cancelled, say plainly that it is cancelled/);
+    expect(prompt).toContain("invent nothing about it, refunds included");
+  });
+
+  it("P7: asks to narrow down by day when more tickets matched", () => {
+    expect(prompt).toMatch(
+      /moreCount[^.]*more tickets[^.]*narrow down by day/i,
+    );
+  });
+
+  it("P8: lists only upcoming tickets and says so for earlier performances", () => {
+    expect(prompt).toContain(
+      "get_my_tickets lists only tickets for performances that have not started yet",
+    );
+    expect(prompt).toContain("you can only see upcoming tickets");
+  });
+
+  // Decision log "Ticket date range": the model resolves the range like
+  // search_events, and code decides which tickets fall inside it.
+  it("P9: resolves time words into date_from/date_to like search_events; no range without them", () => {
+    for (const words of [
+      "tomorrow",
+      "this weekend",
+      "next week",
+      "in december",
+    ]) {
+      expect(prompt, words).toContain(words);
+    }
+    expect(prompt).toMatch(
+      /into date_from and date_to[^.]*the same way as for search_events/,
+    );
+    expect(prompt).toMatch(
+      /no time words[^.]*call get_my_tickets without a range/,
+    );
+    expect(prompt).toMatch(
+      /call with a range returns no tickets, say plainly[^.]*none in that period/,
+    );
+    expect(prompt).not.toContain("without a date");
+    expect(prompt).not.toContain("fall inside or outside");
   });
 });

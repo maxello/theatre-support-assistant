@@ -404,7 +404,7 @@ describe("failures and Try again (U7-U11)", () => {
         {
           type: "card",
           kind: "ticket",
-          data: { any: "payload" },
+          data: TICKET_CARD,
         },
         delta("Answer"),
         {
@@ -658,15 +658,71 @@ const eventCard = (data: EventCardData): AgentEvent => ({
   kind: "event",
   data,
 });
+// Valid ticket and seat map payloads (US-7a); the UI ignores both kinds.
+const TICKET_CARD = {
+  ticketId: "0193a0b2-0000-7000-8000-0000000000a1",
+  status: "valid" as const,
+  event: {
+    id: "0193a0b2-0000-7000-8000-0000000000e1",
+    title: "The Lantern Keeper",
+    startsAt: "2027-03-27T19:30:00.000Z",
+    genre: "drama",
+    status: "scheduled" as const,
+  },
+  hall: { key: "large", name: "Main Hall" },
+  seat: {
+    section: "stalls" as const,
+    row: 1,
+    number: 2,
+    priceZone: "Front stalls",
+    pricePence: 2500,
+  },
+  holderName: "Emma Carter",
+};
+const SEAT_MAP_CARD = {
+  event: {
+    id: "0193a0b2-0000-7000-8000-0000000000e1",
+    title: "The Lantern Keeper",
+    startsAt: "2027-03-27T19:30:00.000Z",
+  },
+  hall: {
+    key: "large",
+    name: "Main Hall",
+    layout: {
+      viewBox: { x: 0, y: 0, width: 100, height: 100 },
+      stage: {
+        points: [
+          [0, 0],
+          [100, 0],
+          [50, 20],
+        ] as [number, number][],
+      },
+      sections: [{ section: "stalls" as const, label: "Stalls", x: 50, y: 90 }],
+      aisles: [],
+    },
+  },
+  seats: [
+    {
+      section: "stalls" as const,
+      row: 1,
+      number: 2,
+      x: 20,
+      y: 10,
+      angle: 0,
+      isWheelchair: false,
+      state: "yours" as const,
+    },
+  ],
+};
 const ticketCard: AgentEvent = {
   type: "card",
   kind: "ticket",
-  data: { ticketId: "t1" },
+  data: TICKET_CARD,
 };
 const seatMapCard: AgentEvent = {
   type: "card",
   kind: "seat_map",
-  data: { hall: "large" },
+  data: SEAT_MAP_CARD,
 };
 
 describe("cards (US-6b)", () => {
@@ -814,7 +870,7 @@ describe("cards (US-6b)", () => {
           text: "Here is what's on.",
           cards: [
             { kind: "event", data: LANTERN },
-            { kind: "ticket", data: { ticketId: "t1" } },
+            { kind: "ticket", data: TICKET_CARD },
             { kind: "event", data: HOURS },
           ],
         },
@@ -843,7 +899,7 @@ describe("cards (US-6b)", () => {
           id: "m2",
           role: "assistant",
           text: "Your ticket.",
-          cards: [{ kind: "ticket", data: {} }],
+          cards: [{ kind: "ticket", data: TICKET_CARD }],
         },
       ],
     });
