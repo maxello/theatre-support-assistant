@@ -189,7 +189,12 @@ test("US-7: after a reload the same ticket cards show under the same message", a
     tickets.map((t) => t.title),
   );
   for (const [i, t] of tickets.entries()) {
-    await expect(cards(page).nth(i)).toContainText(String(t.number));
+    await expect(cards(page).nth(i)).toContainText(
+      new RegExp(
+        `Row\\s*Seat\\s*${escapeRegExp(t.zone)}\\s*${t.row}\\s*${t.number}\\s*${escapeRegExp(t.price)}`,
+        "i",
+      ),
+    );
   }
   await expect(cards(page).first()).toContainText(
     `${cardDayLabel(tickets[0].startsAt, browserNow)} · Curtain up`,
