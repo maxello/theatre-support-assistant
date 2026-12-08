@@ -173,12 +173,12 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Red-test review: E1 checked row and seat as any digit in the card; now one ordered stub sequence (labels, row, seat, price); the same fix in E2 after the code review (`64e72c2`).
   - Review: code-reviewer and security-reviewer, no findings. The hydration check in E2 was proved to fail on a first render worded by the browser clock (implementer, breakage round H).
   - Checked by the tech lead: lint, typecheck, format check, `npm test` (570), full `npm run e2e` (42); red tests reviewed before implementation (15 failing tests and 4 missing modules, for the right reasons).
-  - Manual checks on the PR preview (real model), to do:
-    - [ ] Card look at 320, 360 and 1024px: pinstripe, tear-line notches in place, stub labels on one line and values on one baseline, Status frame, gold time.
-    - [ ] Persona B: the 2px strike-through is visible on both stripe shades; Status frame and strike-through readable (no new colour pairs).
-    - [ ] Real model: persona A "What are my tickets?" shows the cards under the reply, no seat map, the same after a reload; persona B the returned card; persona C no cards.
-    - [ ] Mixed reply (event and ticket cards in one turn), if the model produces one: two lists in stored order.
-    - [ ] Screen reader (optional): "… 2 tickets shown.", the "Your tickets" list, cards read by their title.
+  - Manual checks on the PR #26 preview (real model, 2026-12-09):
+    - [x] Card look at 320, 360 and 1024px: pinstripe, tear-line notches in place, stub labels on one line and values on one baseline, Status frame, gold time.
+    - [x] Persona B: the 2px strike-through is visible on both stripe shades; Status frame and strike-through readable (no new colour pairs).
+    - [x] Real model: persona A "What are my tickets?": two valid cards under the reply, no seat map, the same after a reload; the text retells hall, row and seats (accepted, Decision log "Playbill text next to cards"). Persona B "Do I have any tickets?": one returned card, the text says returned and no longer valid, nothing about refunds. Persona C: "no upcoming tickets", no cards.
+    - [ ] Mixed reply: not observed. Persona A "What's on this weekend, and which of those do I have tickets for?" gave three event cards and "You have no tickets for performances this weekend." (an empty `get_my_tickets` range, so no ticket cards; persona A's show is before the weekend). Two lists in one reply stay covered by L1, T2, R3 only.
+    - [ ] Screen reader (optional): not checked.
     - Not checkable in the browser: a cancelled performance (none in the seed; unit and component tests K4, K5, V5 only).
   - For US-7c: the seat map is already a member of the "Your tickets" run (`cardRuns`) and is skipped in `ReplyCards`; render it there. Seat maps are not counted in the announcement (7c decides). A reply whose only cards are seat maps renders no list but its item still gets the full-width class (`replyItem` keys on any cards); harmless until 7c renders the map.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
