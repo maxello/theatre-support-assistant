@@ -251,27 +251,62 @@ afterEach(() => {
 describe("get_my_tickets input", () => {
   const tool = toolOf(fakeData());
 
-  it("I1: accepts no date and one calendar day", () => {
+  it("I1: accepts no range, one day as the same day twice, and a multi-day range", () => {
     expect(tool.input.safeParse({}).success).toBe(true);
-    expect(tool.input.safeParse({ date: "2027-03-27" }).success).toBe(true);
+    expect(
+      tool.input.safeParse({ date_from: "2027-03-27", date_to: "2027-03-27" })
+        .success,
+    ).toBe(true);
+    expect(
+      tool.input.safeParse({ date_from: "2027-03-22", date_to: "2027-04-30" })
+        .success,
+    ).toBe(true);
   });
 
-  it.each([
+  const BAD_DAYS = [
     ["a day that does not exist", "2027-02-30"],
     ["a British date", "27/03/2027"],
     ["a relative word", "tomorrow"],
     ["a day without zero padding", "2027-3-7"],
     ["a date with a time", "2027-03-27T19:30"],
-  ])("I2: rejects %s", (_label, date) => {
-    expect(tool.input.safeParse({ date }).success).toBe(false);
+  ];
+
+  it.each(BAD_DAYS)("I2: rejects %s as date_from", (_label, day) => {
+    expect(
+      tool.input.safeParse({ date_from: day, date_to: "2027-12-31" }).success,
+    ).toBe(false);
+  });
+
+  it.each(BAD_DAYS)("I2: rejects %s as date_to", (_label, day) => {
+    expect(
+      tool.input.safeParse({ date_from: "2027-01-01", date_to: day }).success,
+    ).toBe(false);
   });
 
   it.each([
     ["a user_id", { user_id: OTHER_USER }],
     ["a userId", { userId: OTHER_USER }],
-    ["a limit next to the date", { date: "2027-03-27", limit: 20 }],
+    [
+      "a limit next to the range",
+      { date_from: "2027-03-27", date_to: "2027-03-27", limit: 20 },
+    ],
+    ["the old single date", { date: "2027-03-27" }],
   ])("I3: rejects %s (no user parameter, strict)", (_label, raw) => {
     expect(tool.input.safeParse(raw).success).toBe(false);
+  });
+
+  it.each([
+    ["only date_from", { date_from: "2027-03-27" }],
+    ["only date_to", { date_to: "2027-03-27" }],
+  ])("I6: rejects %s (both or neither)", (_label, raw) => {
+    expect(tool.input.safeParse(raw).success).toBe(false);
+  });
+
+  it("I7: rejects date_from after date_to", () => {
+    expect(
+      tool.input.safeParse({ date_from: "2027-03-28", date_to: "2027-03-27" })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -279,19 +314,21 @@ describe("get_my_tickets definition", () => {
   const tool = toolOf(fakeData());
   const [definition] = toToolDefinitions([tool]);
 
-  it("I4: is strict with one optional date and no user parameter", () => {
+  it("I4: is strict with an optional date range and no user parameter", () => {
     expect(definition.name).toBe("get_my_tickets");
     expect(definition.strict).toBe(true);
     const schema = definition.input_schema as Record<string, unknown> & {
       properties: Record<string, Record<string, unknown>>;
     };
     expect(schema.additionalProperties).toBe(false);
-    expect(Object.keys(schema.properties)).toEqual(["date"]);
+    expect(Object.keys(schema.properties)).toEqual(["date_from", "date_to"]);
     expect(schema.required ?? []).toEqual([]);
-    expect(schema.properties.date).toEqual({
-      type: "string",
-      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-    });
+    for (const key of ["date_from", "date_to"]) {
+      expect(schema.properties[key]).toEqual({
+        type: "string",
+        pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      });
+    }
   });
 
   it("I5: describes what, when, when not and the format", () => {
@@ -300,6 +337,11 @@ describe("get_my_tickets definition", () => {
       "own tickets",
       "every question",
       "again",
+      "date_from",
+      "date_to",
+      "both or neither",
+      "same day",
+      "only tickets in that range",
       "yyyy-mm-dd",
       "london",
       "returned",
@@ -343,10 +385,10 @@ describe("get_my_tickets run", () => {
       "2027-03-28T23:00:00.000Z",
     ],
   ])(
-    "R2: a date gives London-midnight bounds on %s",
+    "R2: one day as a range gives London-midnight bounds on %s",
     async (_l, date, from, to) => {
       const data = fakeData();
-      await call(toolOf(data), { date });
+      await call(toolOf(data), { date_from: date, date_to: date });
       expect(data.listUpcoming).toHaveBeenCalledOnce();
       const args = data.listUpcoming.mock.calls[0][0];
       expect(args.userId).toBe(USER);
@@ -356,6 +398,20 @@ describe("get_my_tickets run", () => {
       expect(args.to?.toISOString()).toBe(to);
     },
   );
+
+  it("R6: a week across the clocks change gives London 00:00 of date_from to London 00:00 after date_to", async () => {
+    const data = fakeData();
+    // Mon 22 Mar (GMT) to Sun 28 Mar 2027 (BST from 01:00 UTC).
+    await call(toolOf(data), {
+      date_from: "2027-03-22",
+      date_to: "2027-03-28",
+    });
+    expect(data.listUpcoming).toHaveBeenCalledOnce();
+    const args = data.listUpcoming.mock.calls[0][0];
+    expect(args.now).toEqual(NOW);
+    expect(args.from?.toISOString()).toBe("2027-03-22T00:00:00.000Z");
+    expect(args.to?.toISOString()).toBe("2027-03-28T23:00:00.000Z");
+  });
 
   it("R3: returns the tickets with code-made labels, moreCount and the holder", async () => {
     const data = fakeData({ total: 9 });

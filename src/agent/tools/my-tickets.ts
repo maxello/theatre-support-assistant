@@ -24,7 +24,35 @@ import { defineTool, type AnyAgentTool } from "./registry";
 // "US-7 details").
 export const MY_TICKETS_LIMIT = 6;
 
-export const GetMyTicketsInput = z.strictObject({ date: Day.optional() });
+// An optional range of London days, both or neither, date_from <= date_to,
+// no maximum length (Decision log "Ticket date range").
+export const GetMyTicketsInput = z
+  .strictObject({ date_from: Day.optional(), date_to: Day.optional() })
+  .superRefine((input, ctx) => {
+    const { date_from: from, date_to: to } = input;
+    if ((from === undefined) !== (to === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Give both date_from and date_to, or neither",
+        path: [from === undefined ? "date_from" : "date_to"],
+      });
+      return;
+    }
+    // Runs even when a field failed: compare only two valid days.
+    if (
+      typeof from === "string" &&
+      typeof to === "string" &&
+      Day.safeParse(from).success &&
+      Day.safeParse(to).success &&
+      from > to
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "date_from is after date_to",
+        path: ["date_to"],
+      });
+    }
+  });
 
 const ToolTicket = MyTicket.extend({
   whenLabel: z.string().min(1),
@@ -208,7 +236,7 @@ function toModelView(output: GetMyTicketsOutput) {
 
 // What, when, when not and formats (SPEC §6.2). No dates: these are part of
 // the cached prefix.
-const GET_MY_TICKETS_DESCRIPTION = `Lists the visitor's own tickets for performances that have not started yet, both valid and returned, with the performance, hall and seat. Use it for every question about the visitor's tickets, seats or bookings, and again whenever the visitor refers to a ticket from an earlier answer. Optional date: one London calendar day as YYYY-MM-DD, only for a question about that one day; leave it out for any other question. Returns at most ${MY_TICKETS_LIMIT} tickets in start order, each with its status (valid, or returned and no longer valid), the performance's eventId, title, genre and status, the hall, a when label, the seat and a price label, plus moreCount, the number of further tickets. Quote dates, times and prices only from these labels. The visitor sees every ticket in the result as a card, and a seat map card for each performance with a valid ticket. Do not use it for the playbill (use search_events) or for free seats (use get_availability).`;
+const GET_MY_TICKETS_DESCRIPTION = `Lists the visitor's own tickets for performances that have not started yet, both valid and returned, with the performance, hall and seat. Use it for every question about the visitor's tickets, seats or bookings, and again whenever the visitor refers to a ticket from an earlier answer. Optional range: date_from and date_to, London calendar days as YYYY-MM-DD, both or neither, from date_from to date_to inclusive; for one day give the same day twice. With a range the result holds only tickets in that range; leave both out for a question without a time. Returns at most ${MY_TICKETS_LIMIT} tickets in start order, each with its status (valid, or returned and no longer valid), the performance's eventId, title, genre and status, the hall, a when label, the seat and a price label, plus moreCount, the number of further tickets. Quote dates, times and prices only from these labels. The visitor sees every ticket in the result as a card, and a seat map card for each performance with a valid ticket. Do not use it for the playbill (use search_events) or for free seats (use get_availability).`;
 
 export function createMyTicketsTools(data: MyTicketsData): AnyAgentTool[] {
   return [
@@ -221,11 +249,11 @@ export function createMyTicketsTools(data: MyTicketsData): AnyAgentTool[] {
         const { holderName, tickets, total } = await data.listUpcoming({
           userId: ctx.userId,
           now: ctx.now,
-          // [London 00:00 of date, London 00:00 of the next day)
-          ...(input.date
+          // [London 00:00 of date_from, London 00:00 after date_to)
+          ...(input.date_from && input.date_to
             ? {
-                from: londonInstant(input.date, "00:00"),
-                to: londonInstant(addDays(input.date, 1), "00:00"),
+                from: londonInstant(input.date_from, "00:00"),
+                to: londonInstant(addDays(input.date_to, 1), "00:00"),
               }
             : {}),
           limit: MY_TICKETS_LIMIT,

@@ -257,13 +257,27 @@ describe("STATIC_SYSTEM_PROMPT: ticket rules (US-7a)", () => {
     expect(prompt).toContain("you can only see upcoming tickets");
   });
 
-  it("P9: a range other than one day: no date, and no claims about the range", () => {
-    expect(prompt).toMatch(/date only for one calendar day/);
+  // Decision log "Ticket date range": the model resolves the range like
+  // search_events, and code decides which tickets fall inside it.
+  it("P9: resolves time words into date_from/date_to like search_events; no range without them", () => {
+    for (const words of [
+      "tomorrow",
+      "this weekend",
+      "next week",
+      "in december",
+    ]) {
+      expect(prompt, words).toContain(words);
+    }
     expect(prompt).toMatch(
-      /any other range[^.]*call get_my_tickets without a date/,
+      /into date_from and date_to[^.]*the same way as for search_events/,
     );
-    expect(prompt).toContain(
-      "never say which tickets fall inside or outside that range",
+    expect(prompt).toMatch(
+      /no time words[^.]*call get_my_tickets without a range/,
     );
+    expect(prompt).toMatch(
+      /call with a range returns no tickets, say plainly[^.]*none in that period/,
+    );
+    expect(prompt).not.toContain("without a date");
+    expect(prompt).not.toContain("fall inside or outside");
   });
 });

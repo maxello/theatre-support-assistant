@@ -172,15 +172,41 @@ describe("get_my_tickets on the seeded data", () => {
   );
 
   it(
-    "D6: date filters on one London day",
+    "D6: one London day as a range filters on that day",
     async () => {
       const a = userId.get("a")!;
       const day = londonDay(eventOf(planOf("a")[0]).startsAt);
-      const onDay = await call(a, { date: day });
+      const onDay = await call(a, { date_from: day, date_to: day });
       expect(onDay.output.tickets).toHaveLength(2);
-      const dayBefore = await call(a, { date: addDays(day, -1) });
+      const before = addDays(day, -1);
+      const dayBefore = await call(a, { date_from: before, date_to: before });
       expect(dayBefore.output.tickets).toEqual([]);
       expect(dayBefore.cards).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "D10: a multi-day range that covers A's performance returns A's tickets; one that ends the day before returns none",
+    async () => {
+      const a = userId.get("a")!;
+      const day = londonDay(eventOf(planOf("a")[0]).startsAt);
+      const covering = await call(a, {
+        date_from: addDays(day, -3),
+        date_to: addDays(day, 3),
+      });
+      expect(covering.output.tickets).toHaveLength(2);
+      expect(covering.cards.map((card) => card.kind)).toEqual([
+        "ticket",
+        "ticket",
+        "seat_map",
+      ]);
+      const endingBefore = await call(a, {
+        date_from: addDays(day, -7),
+        date_to: addDays(day, -1),
+      });
+      expect(endingBefore.output.tickets).toEqual([]);
+      expect(endingBefore.cards).toEqual([]);
     },
     TIMEOUT,
   );
