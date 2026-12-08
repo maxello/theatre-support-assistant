@@ -58,3 +58,4 @@ Arguments:
 - Do not commit unless asked.
 - Be concise: recommendations, not surveys. Explain concepts only when asked.
 - Reply in the user's language; everything written to the repo is in English.
+- When the user must act, end the reply with a separate block, never buried mid-text: 🟥 for the user's actions (manual checks, redeploys, Neon or Vercel console) and 🟨 for the user's decisions (choices, test-change approvals, commits). Only items that block progress. Use emoji markers, not GitHub alerts (`> [!IMPORTANT]` does not render in the VS Code panel).
