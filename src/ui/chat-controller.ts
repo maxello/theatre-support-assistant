@@ -12,14 +12,14 @@
 //   SPEC §6.3). Server error text is never shown: the UI uses CHAT_ERROR.
 
 import { z } from "zod";
-import type { CardEvent, EventCardData } from "@/agent/events";
+import type { CardEvent } from "@/agent/events";
 import { readChatEvents } from "./chat-ndjson";
 
 export const CHAT_ERROR = "Something went wrong on our side. Please try again.";
 
 export type ChatEntry =
   | { kind: "user"; key: string; text: string }
-  | { kind: "assistant"; key: string; text: string; cards?: EventCardData[] }
+  | { kind: "assistant"; key: string; text: string; cards?: CardEvent[] }
   | { kind: "notice"; key: string; text: string };
 
 export interface ChatTurn {
@@ -28,8 +28,8 @@ export interface ChatTurn {
   status: "replying" | "failed";
   // Streamed text of the reply so far (dropped on failure).
   reply: string;
-  // Event cards of the reply so far (dropped on failure).
-  cards: EventCardData[];
+  // Cards of the reply so far, in stream order (dropped on failure).
+  cards: CardEvent[];
 }
 
 export interface ChatState {
@@ -90,27 +90,35 @@ export const isFailed = (state: ChatState) => state.turn?.status === "failed";
 export const showsChips = (state: ChatState) =>
   state.entries.length === 0 && state.turn === null;
 
-// The reply announcer's text after `done` (Decision log "US-6b details"):
-// the reply plus a count of its event cards, never their contents.
-export function announcementFor(reply: string, count: number): string {
-  if (count === 0) return reply;
-  const shown = count === 1 ? "1 performance" : `${count} performances`;
-  return `${reply} ${shown} shown.`;
+const counted = (n: number, one: string, many: string) =>
+  n === 1 ? `1 ${one}` : `${n} ${many}`;
+
+// The reply announcer's text after `done` (Decision log "US-6b details",
+// "US-7b details"): the reply plus a count per kind, performances first,
+// never the card contents. Seat maps are not counted.
+export function announcementFor(
+  reply: string,
+  performances: number,
+  tickets = 0,
+): string {
+  const parts = [
+    ...(performances > 0
+      ? [counted(performances, "performance", "performances")]
+      : []),
+    ...(tickets > 0 ? [counted(tickets, "ticket", "tickets")] : []),
+  ];
+  return parts.length === 0 ? reply : `${reply} ${parts.join(" and ")} shown.`;
 }
 
-// The event cards among a message's cards; ticket and seat map cards have
-// no UI until US-7/US-8.
-function eventCards(cards: readonly CardEvent[] | undefined): EventCardData[] {
-  return (cards ?? []).flatMap((card) =>
-    card.kind === "event" ? [card.data] : [],
-  );
-}
+const countOf = (cards: readonly CardEvent[], kind: CardEvent["kind"]) =>
+  cards.filter((card) => card.kind === kind).length;
 
-// An assistant entry; `cards` only when it has event cards.
+// An assistant entry; `cards` only when it has cards (every kind is kept,
+// in stored order; seat maps are not rendered until US-7c).
 function assistantEntry(
   key: string,
   text: string,
-  cards: EventCardData[],
+  cards: CardEvent[],
 ): ChatEntry {
   return cards.length > 0
     ? { kind: "assistant", key, text, cards }
@@ -128,7 +136,7 @@ export function createChatController(
     entries: initial.messages.map((m) =>
       m.role === "user"
         ? { kind: "user", key: m.id, text: m.text }
-        : assistantEntry(m.id, m.text, eventCards(m.cards)),
+        : assistantEntry(m.id, m.text, [...(m.cards ?? [])]),
     ),
     turn: null,
     announcement: "",
@@ -210,7 +218,7 @@ export function createChatController(
       // Entries of this turn, in event order, added once the stream ends.
       const added: ChatEntry[] = [];
       let reply = "";
-      const cards: EventCardData[] = [];
+      const cards: CardEvent[] = [];
       let finished = false;
       for await (const event of readChatEvents(response.body)) {
         if (event.type === "text_delta") {
@@ -232,11 +240,15 @@ export function createChatController(
           fail();
           return;
         } else if (event.type === "card") {
-          // Shown as they arrive (US-6b); other kinds wait for US-7/US-8.
-          if (event.kind === "event") {
-            cards.push(event.data);
-            updateTurn({ cards: [...cards] });
-          }
+          // Kept as they arrive, in the stored shape (US-6b, US-7b).
+          cards.push(
+            event.kind === "event"
+              ? { kind: "event", data: event.data }
+              : event.kind === "ticket"
+                ? { kind: "ticket", data: event.data }
+                : { kind: "seat_map", data: event.data },
+          );
+          updateTurn({ cards: [...cards] });
         }
         // citation and tool events: no UI yet (US-11).
       }
@@ -245,7 +257,11 @@ export function createChatController(
         return;
       }
       const announced = added.some((e) => e.kind === "assistant")
-        ? announcementFor(reply, cards.length)
+        ? announcementFor(
+            reply,
+            countOf(cards, "event"),
+            countOf(cards, "ticket"),
+          )
         : "";
       const notices = added.filter((e) => e.kind === "notice");
       set({

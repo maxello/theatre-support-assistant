@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentEvent, EventCardData } from "@/agent/events";
+import type { AgentEvent, CardEvent, EventCardData } from "@/agent/events";
 import {
   announcementFor,
   CHAT_ERROR,
@@ -395,7 +395,7 @@ describe("failures and Try again (U7-U11)", () => {
     expect(chat.getState().turn?.reply).toBe("");
   });
 
-  it("U11: ignores card, citation and tool events", async () => {
+  it("U11: ignores citation and tool events; keeps the ticket card", async () => {
     const { chat, fetch } = setup(WITH_CONVERSATION);
     fetch.mockResolvedValueOnce(
       eventsResponse([
@@ -420,7 +420,12 @@ describe("failures and Try again (U7-U11)", () => {
     expect(chat.getState().turn).toBeNull();
     expect(chat.getState().entries.slice(2)).toEqual([
       { kind: "user", key: ID1, text: "Hello" },
-      { kind: "assistant", key: expect.any(String), text: "Answer" },
+      {
+        kind: "assistant",
+        key: expect.any(String),
+        text: "Answer",
+        cards: [{ kind: "ticket", data: TICKET_CARD }],
+      },
     ]);
   });
 
@@ -724,6 +729,11 @@ const seatMapCard: AgentEvent = {
   kind: "seat_map",
   data: SEAT_MAP_CARD,
 };
+// A card as the controller keeps it (US-7b): the stored shape, kind and data.
+const stored = <K extends CardEvent["kind"]>(
+  kind: K,
+  data: Extract<CardEvent, { kind: K }>["data"],
+) => ({ kind, data });
 
 describe("cards (US-6b)", () => {
   it("C1: event cards attach to the streaming turn in stream order, before done", async () => {
@@ -735,7 +745,10 @@ describe("cards (US-6b)", () => {
     stream.push(eventCard(LANTERN));
     stream.push(eventCard(HOURS));
     await vi.waitFor(() =>
-      expect(chat.getState().turn?.cards).toEqual([LANTERN, HOURS]),
+      expect(chat.getState().turn?.cards).toEqual([
+        stored("event", LANTERN),
+        stored("event", HOURS),
+      ]),
     );
     expect(chat.getState().entries).toHaveLength(3);
     expect(chat.getState().announcement).toBe("");
@@ -763,12 +776,16 @@ describe("cards (US-6b)", () => {
         kind: "assistant",
         key: MESSAGE_ID,
         text: "Here is what's on.",
-        cards: [LANTERN, HOURS, TIDE],
+        cards: [
+          stored("event", LANTERN),
+          stored("event", HOURS),
+          stored("event", TIDE),
+        ],
       },
     ]);
   });
 
-  it("C3: ticket and seat map cards are ignored and not counted", async () => {
+  it("C3: ticket and seat map cards are kept in stream order; seat maps are not counted", async () => {
     const { chat, fetch } = setup(WITH_CONVERSATION);
     fetch.mockResolvedValueOnce(
       eventsResponse([
@@ -784,9 +801,15 @@ describe("cards (US-6b)", () => {
       kind: "assistant",
       key: MESSAGE_ID,
       text: "Answer.",
-      cards: [LANTERN],
+      cards: [
+        stored("ticket", TICKET_CARD),
+        stored("event", LANTERN),
+        stored("seat_map", SEAT_MAP_CARD),
+      ],
     });
-    expect(chat.getState().announcement).toBe("Answer. 1 performance shown.");
+    expect(chat.getState().announcement).toBe(
+      "Answer. 1 performance and 1 ticket shown.",
+    );
   });
 
   it("C4: an error after cards drops them with the reply; Try again starts without cards", async () => {
@@ -859,7 +882,7 @@ describe("cards (US-6b)", () => {
     expect(announcementFor("Reply.", 6)).toBe("Reply. 6 performances shown.");
   });
 
-  it("C7: restored history keeps only the event cards of a message", () => {
+  it("C7: restored history keeps every card of a message in stored order", () => {
     const { chat } = setup({
       conversationId: CONV,
       messages: [
@@ -884,14 +907,18 @@ describe("cards (US-6b)", () => {
         kind: "assistant",
         key: "m2",
         text: "Here is what's on.",
-        cards: [LANTERN, HOURS],
+        cards: [
+          stored("event", LANTERN),
+          stored("ticket", TICKET_CARD),
+          stored("event", HOURS),
+        ],
       },
       { kind: "user", key: "m3", text: "Thanks" },
       { kind: "assistant", key: "m4", text: "You're welcome." },
     ]);
   });
 
-  it("C7: a restored message whose cards are all of other kinds has no cards key", () => {
+  it("C7: a restored message with only a seat map keeps it in state", () => {
     const { chat } = setup({
       conversationId: CONV,
       messages: [
@@ -899,20 +926,139 @@ describe("cards (US-6b)", () => {
           id: "m2",
           role: "assistant",
           text: "Your ticket.",
-          cards: [{ kind: "ticket", data: TICKET_CARD }],
+          cards: [{ kind: "seat_map", data: SEAT_MAP_CARD }],
         },
       ],
     });
-    expect(chat.getState().entries[0]).not.toHaveProperty("cards");
+    expect(chat.getState().entries[0]).toEqual({
+      kind: "assistant",
+      key: "m2",
+      text: "Your ticket.",
+      cards: [stored("seat_map", SEAT_MAP_CARD)],
+    });
   });
 
   it("C8: a reply without event cards has no cards key", async () => {
     const { chat, fetch } = setup(WITH_CONVERSATION);
-    fetch.mockResolvedValueOnce(
-      eventsResponse([delta("Answer."), ticketCard, done()]),
-    );
+    fetch.mockResolvedValueOnce(eventsResponse([delta("Answer."), done()]));
     await chat.send("Hello");
     expect(chat.getState().entries.at(-1)).not.toHaveProperty("cards");
     expect(chat.getState().announcement).toBe("Answer.");
+  });
+});
+
+// ---- US-7b: ticket cards (plan T1-T5; Decision log "US-7b details") ------
+
+const TICKET_2 = {
+  ...TICKET_CARD,
+  ticketId: "0193a0b2-0000-7000-8000-0000000000a2",
+  seat: { ...TICKET_CARD.seat, number: 3 },
+};
+const ticketCard2: AgentEvent = {
+  type: "card",
+  kind: "ticket",
+  data: TICKET_2,
+};
+
+describe("cards (US-7b)", () => {
+  it("T1: ticket and seat map cards attach to the streaming turn in stream order", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const sending = chat.send("What are my tickets?");
+    stream.push(delta("Here are your tickets."));
+    stream.push(ticketCard);
+    stream.push(ticketCard2);
+    stream.push(seatMapCard);
+    await vi.waitFor(() =>
+      expect(chat.getState().turn?.cards).toEqual([
+        stored("ticket", TICKET_CARD),
+        stored("ticket", TICKET_2),
+        stored("seat_map", SEAT_MAP_CARD),
+      ]),
+    );
+    expect(chat.getState().announcement).toBe("");
+    stream.push(done());
+    stream.close();
+    await sending;
+  });
+
+  it("T2: on done the entry carries event, ticket and seat map cards in stream order", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Here you are."),
+        eventCard(LANTERN),
+        ticketCard,
+        seatMapCard,
+        ticketCard2,
+        done(),
+      ]),
+    );
+    await chat.send("What are my tickets?");
+    expect(chat.getState().turn).toBeNull();
+    expect(chat.getState().entries.at(-1)).toEqual({
+      kind: "assistant",
+      key: MESSAGE_ID,
+      text: "Here you are.",
+      cards: [
+        stored("event", LANTERN),
+        stored("ticket", TICKET_CARD),
+        stored("seat_map", SEAT_MAP_CARD),
+        stored("ticket", TICKET_2),
+      ],
+    });
+  });
+
+  it("T3: restored history keeps every kind in stored order, in the live shape", () => {
+    const cards = [
+      stored("ticket", TICKET_CARD),
+      stored("ticket", TICKET_2),
+      stored("seat_map", SEAT_MAP_CARD),
+      stored("event", HOURS),
+    ];
+    const { chat } = setup({
+      conversationId: CONV,
+      messages: [
+        { id: "m1", role: "user", text: "What are my tickets?" },
+        { id: "m2", role: "assistant", text: "Here you are.", cards },
+      ],
+    });
+    expect(chat.getState().entries[1]).toEqual({
+      kind: "assistant",
+      key: "m2",
+      text: "Here you are.",
+      cards,
+    });
+  });
+
+  it("T4: announcementFor words performances and tickets, performances first", () => {
+    expect(announcementFor("Reply.", 0, 1)).toBe("Reply. 1 ticket shown.");
+    expect(announcementFor("Reply.", 0, 2)).toBe("Reply. 2 tickets shown.");
+    expect(announcementFor("Reply.", 3, 2)).toBe(
+      "Reply. 3 performances and 2 tickets shown.",
+    );
+    expect(announcementFor("Reply.", 1, 1)).toBe(
+      "Reply. 1 performance and 1 ticket shown.",
+    );
+    expect(announcementFor("Reply.", 0, 0)).toBe("Reply.");
+  });
+
+  it("T5: a ticket reply announces the ticket count only; seat maps are not counted", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Here are your tickets."),
+        ticketCard,
+        ticketCard2,
+        seatMapCard,
+        done(),
+      ]),
+    );
+    await chat.send("What are my tickets?");
+    const announcement = chat.getState().announcement;
+    expect(announcement).toBe("Here are your tickets. 2 tickets shown.");
+    expect(announcement).not.toContain(TICKET_CARD.event.title);
+    expect(announcement).not.toContain(TICKET_CARD.holderName);
   });
 });
