@@ -33,7 +33,7 @@ function isCalendarDay(day: string): boolean {
 
 // A London calendar day, "YYYY-MM-DD". A simple pattern for strict tool use
 // (no lookaround, character ranges only); the real-day check is Zod's.
-const Day = z
+export const Day = z
   .string()
   .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)
   .refine(isCalendarDay, { message: "Not a calendar day" });

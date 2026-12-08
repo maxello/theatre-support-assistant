@@ -675,7 +675,7 @@ describe("POST /api/chat: cards (US-6a)", () => {
     expect(runAgent).not.toHaveBeenCalled();
   });
 
-  it("wires the two playbill tools in createChatDeps", () => {
+  it("wires the playbill and ticket tools in createChatDeps", () => {
     const deps = createChatDeps({
       db: {} as PrismaClient,
       now: NOW,
@@ -685,6 +685,7 @@ describe("POST /api/chat: cards (US-6a)", () => {
 
     expect(deps.tools.map((tool) => tool.name).sort()).toEqual([
       "get_availability",
+      "get_my_tickets",
       "search_events",
     ]);
   });

@@ -2,12 +2,14 @@
 // `userId`, `valid` and `returned`, with event, hall and seat. Shared by
 // GET /api/me/tickets(/:id) and, from US-7, the agent tool get_my_tickets.
 //
-// Imports only zod and Prisma types: src/agent/ must be able to import this
+// Imports only zod, Prisma types and the tool's data contract (a type):
+// src/agent/ must be able to import this
 // module, and its lint rule does not see imports reached through it.
 // `userId` is always a parameter from the server session, never from the
 // request, the model or the client.
 
 import { z } from "zod";
+import type { MyTicketsData } from "@/agent/tools/my-tickets";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 // A ticket id from a URL or a tool call. Anything z.uuid() accepts is valid
@@ -106,6 +108,116 @@ export async function listMyTickets(
     orderBy: ORDER,
   });
   return rows.map(toMyTicket);
+}
+
+// The user's tickets for events that start after `now` (and from <= startsAt
+// < to when given), in the same order, at most `limit` (US-7a,
+// get_my_tickets); `total` counts every match.
+export async function listUpcomingTickets(
+  db: PrismaClient,
+  userId: string,
+  {
+    now,
+    from,
+    to,
+    limit,
+  }: { now: Date; from?: Date; to?: Date; limit: number },
+): Promise<{ tickets: MyTicket[]; total: number }> {
+  const where: Prisma.EventTicketWhereInput = {
+    userId,
+    event: {
+      startsAt: {
+        gt: now,
+        ...(from ? { gte: from } : {}),
+        ...(to ? { lt: to } : {}),
+      },
+    },
+  };
+  const [rows, total] = await Promise.all([
+    db.eventTicket.findMany({
+      where,
+      select: SELECT,
+      orderBy: ORDER,
+      take: limit,
+    }),
+    db.eventTicket.count({ where }),
+  ]);
+  return { tickets: rows.map(toMyTicket), total };
+}
+
+const SEAT_ORDER: Prisma.SeatOrderByWithRelationInput[] = [
+  { section: "asc" },
+  { row: "asc" },
+  { number: "asc" },
+];
+
+// Data for the get_my_tickets tool (US-7a). Every query is scoped by the
+// session `userId` except the seat maps, which carry only hall seats and
+// sold seat positions of the events the tool asks for, never user or
+// ticket ids (Decision log "US-7 details").
+export function createMyTicketsData(db: PrismaClient): MyTicketsData {
+  return {
+    async listUpcoming({ userId, now, from, to, limit }) {
+      const [user, list] = await Promise.all([
+        db.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { displayName: true },
+        }),
+        listUpcomingTickets(db, userId, { now, from, to, limit }),
+      ]);
+      return { holderName: user.displayName, ...list };
+    },
+
+    async seatMaps({ eventIds }) {
+      if (eventIds.length === 0) return [];
+      const [events, sold] = await Promise.all([
+        db.event.findMany({
+          where: { id: { in: eventIds } },
+          select: {
+            id: true,
+            hall: {
+              select: {
+                key: true,
+                name: true,
+                layout: true,
+                seats: {
+                  select: {
+                    section: true,
+                    row: true,
+                    number: true,
+                    x: true,
+                    y: true,
+                    angle: true,
+                    isWheelchair: true,
+                  },
+                  orderBy: SEAT_ORDER,
+                },
+              },
+            },
+          },
+        }),
+        db.eventTicket.findMany({
+          where: { eventId: { in: eventIds }, status: "valid" },
+          select: {
+            eventId: true,
+            seat: { select: { section: true, row: true, number: true } },
+          },
+        }),
+      ]);
+      return events.map((event) => ({
+        eventId: event.id,
+        hall: {
+          key: event.hall.key,
+          name: event.hall.name,
+          layout: event.hall.layout,
+        },
+        seats: event.hall.seats,
+        soldSeats: sold
+          .filter((ticket) => ticket.eventId === event.id)
+          .map((ticket) => ticket.seat),
+      }));
+    },
+  };
 }
 
 // The user's ticket with this id, or null: another user's ticket is the same

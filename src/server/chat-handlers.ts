@@ -16,6 +16,7 @@ import type {
 import type { ChatModel } from "@/agent/model/types";
 import { createPrismaStore, type ConversationStore } from "@/agent/store";
 import { runAgent } from "@/agent/run-agent";
+import { createMyTicketsTools } from "@/agent/tools/my-tickets";
 import { createPlaybillTools } from "@/agent/tools/playbill";
 import type { AnyAgentTool } from "@/agent/tools/registry";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -27,6 +28,7 @@ import {
 } from "./chat";
 import { logError } from "./log";
 import { isSameOrigin } from "./origin";
+import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
 import { getRequestSession, type CurrentSession } from "./session";
 
@@ -71,7 +73,10 @@ export function createChatDeps({
     session: (request) => getRequestSession(request, "customer", { db, now }),
     data: createChatData(db),
     store: createPrismaStore(db),
-    tools: createPlaybillTools(createPlaybillData(db)),
+    tools: [
+      ...createPlaybillTools(createPlaybillData(db)),
+      ...createMyTicketsTools(createMyTicketsData(db)),
+    ],
     runAgent,
     runInBackground,
   };

@@ -1335,3 +1335,142 @@ describe("runAgent: tool result errors", () => {
     ]);
   });
 });
+
+// ---- US-7a: the model view ---------------------------------------------------
+
+// US-7a (Decision log "US-7a details", answer 1; plan M1-M5): a tool with a
+// `forModel` hook gives the model, and `tool_calls`, only the validated view;
+// its cards come from the full output. Tools without the hook are unchanged.
+
+const ViewOutput = z.strictObject({
+  ids: z.array(z.uuid()),
+  secret: z.string(),
+});
+const ViewSchema = z.strictObject({ count: z.number().int() });
+
+const viewTool = defineTool({
+  name: "view_tool",
+  description: "Finds shows with a hidden part.",
+  input: CardInput,
+  output: ViewOutput,
+  run: async (input) => ({ ids: input.ids, secret: "Hidden Title" }),
+  // The card uses the field the view leaves out.
+  cards: (output) =>
+    output.ids.map((id) => ({
+      kind: "event" as const,
+      data: { ...cardData(id), title: output.secret },
+    })),
+  forModel: {
+    schema: ViewSchema,
+    view: (output) => ({ count: output.ids.length }),
+  },
+});
+
+const badViewTool = defineTool({
+  name: "bad_view_tool",
+  description: "Gives a view that fails its schema.",
+  input: CardInput,
+  output: ViewOutput,
+  run: async (input) => ({ ids: input.ids, secret: "Hidden Title" }),
+  cards: (output) => output.ids.map(cardOf),
+  forModel: {
+    schema: ViewSchema,
+    view: (output) => ({ count: output.ids.length, secret: output.secret }),
+  },
+});
+
+const VIEW_TOOLS: AnyAgentTool[] = [cardTool, viewTool, badViewTool];
+
+describe("runAgent: model view (US-7a)", () => {
+  const viewRun = (name: string) =>
+    run(
+      [
+        reply(
+          [toolUse("tu_1", name, { ids: CARD_EVENT_IDS.slice(0, 2) })],
+          "tool_use",
+        ),
+        reply([text("Here they are.")]),
+      ],
+      { tools: VIEW_TOOLS },
+    );
+
+  it("M1: the model gets the view, not the full output", async () => {
+    const r = await viewRun("view_tool");
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: JSON.stringify({ count: 2 }),
+      },
+    ]);
+    expect(JSON.stringify(r.model.requests)).not.toContain("Hidden Title");
+  });
+
+  it("M2: tool_calls stores the view", async () => {
+    const r = await viewRun("view_tool");
+
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      expect.objectContaining({
+        tool: "view_tool",
+        result: { count: 2 },
+        isError: false,
+      }),
+    ]);
+  });
+
+  it("M3: cards come from the full output", async () => {
+    const r = await viewRun("view_tool");
+
+    const expected = CARD_EVENT_IDS.slice(0, 2).map((id) => ({
+      kind: "event" as const,
+      data: { ...cardData(id), title: "Hidden Title" },
+    }));
+    expect(cardEvents(r.events)).toEqual(
+      expected.map((card) => ({ type: "card", ...card })),
+    );
+    expect(savedCards(r.fake)).toEqual(expected);
+  });
+
+  it("M4: a view that fails its schema is a generic tool error, without cards", async () => {
+    const r = await viewRun("bad_view_tool");
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: TOOL_ERROR.failed,
+        is_error: true,
+      },
+    ]);
+    expect(cardEvents(r.events)).toEqual([]);
+    expect(savedCards(r.fake)).toEqual([]);
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      expect.objectContaining({ tool: "bad_view_tool", result: null }),
+    ]);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith("agent.tool failed", {
+      name: "InvalidModelViewError",
+      code: undefined,
+    });
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(
+      "Hidden Title",
+    );
+  });
+
+  it("M5: a tool without the hook still sends and stores the full output", async () => {
+    const r = await viewRun("card_tool");
+
+    const full = { ids: CARD_EVENT_IDS.slice(0, 2) };
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: JSON.stringify(full),
+      },
+    ]);
+    expect(savedTurn(r.fake).toolCalls).toEqual([
+      expect.objectContaining({ tool: "card_tool", result: full }),
+    ]);
+  });
+});

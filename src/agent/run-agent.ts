@@ -123,6 +123,9 @@ class InvalidToolOutputError extends Error {
 class InvalidCardsError extends Error {
   name = "InvalidCardsError";
 }
+class InvalidModelViewError extends Error {
+  name = "InvalidModelViewError";
+}
 
 const StoredCards = z.array(StoredCard);
 
@@ -303,6 +306,18 @@ export async function runAgent(
       if (!cards.success) {
         logError("agent.tool", new InvalidCardsError());
         return finish(null, TOOL_ERROR.failed);
+      }
+      // What the model gets and tool_calls stores (US-7a); without the hook,
+      // the full output.
+      if (tool.forModel) {
+        const view = tool.forModel.schema.safeParse(
+          tool.forModel.view(output.data),
+        );
+        if (!view.success) {
+          logError("agent.tool", new InvalidModelViewError());
+          return finish(null, TOOL_ERROR.failed);
+        }
+        return finish(view.data, null, cards.data);
       }
       return finish(output.data, null, cards.data);
     } catch (error) {

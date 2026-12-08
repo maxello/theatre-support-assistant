@@ -33,6 +33,9 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   // Cards built in code from the validated output (SPEC §5.5); emitted and
   // stored by the core with the reply.
   cards?(output: z.output<O>): CardEvent[];
+  // What the model gets and `tool_calls` stores instead of the full output
+  // (US-7a), validated with `schema`; cards still use the full output.
+  forModel?: { schema: z.ZodType; view(output: z.output<O>): unknown };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
