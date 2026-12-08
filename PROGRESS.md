@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-7b on `feat/us-7b-ticket-card` (Decision log "US-7b details"), then US-7c (Decision log "US-7 split")
+**Next task:** `/open-pr` for US-7b, the manual preview checks (US-7b notes), then US-7c (Decision log "US-7 split")
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -168,6 +168,19 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [ ] Screen reader and card UI: not applicable until 7b/7c.
   - For US-7b/7c: render `holderName`, `title`, `hall.name`, `priceZone` as escaped text; ticket and seat map snapshots stay as stored (a returned-after-the-fact ticket still shows `valid`, accepted); the e2e fixed stub needs a ticket trigger (7b). Cancelled performances have tickets but no map and no designed look yet (none in the seed).
   - For US-19 (evals): A/B/C ticket answers, ranges ("next week", "this weekend") resolved into `date_from`/`date_to` like search_events, retelling next to ticket cards, two calls in one turn (the known limit above).
+- US-7b (reviewed 2026-12-08, branch `feat/us-7b-ticket-card`): `TicketCard` (`src/ui/ticket-card.tsx`, DESIGN.md §5.7: header, `dl` facts, tear line, stub; `<s>` 2px for returned/cancelled) and `ticketCardView`/`priceZoneLabel` (`src/ui/ticket-card-view.ts`, reuses the tool labels); `cardRuns` (`src/ui/card-runs.ts`) and `ReplyCards` (`src/ui/reply-cards.tsx`, replaces `Performances` in `chat.tsx`: "Performances" / "Your tickets" lists in stored order, `li` keys = index in the message); the controller keeps every card kind as `CardEvent[]` live and restored, `announcementFor(reply, performances, tickets = 0)`; `.tear` and `.stub` in `globals.css`; the fixed stub's `STUB_TICKETS_TRIGGER` "What are my tickets?" → `get_my_tickets({})` → `STUB_TICKETS_LEAD_IN` (lead-in chosen by the previous `tool_use` name). Decision log "US-7b details". Notes:
+  - Approved test edits: controller tests U11, C1, C2, C3, C7 (both), C8 for the `CardEvent[]` shape and the 7b behaviour (C8 now streams no card at all).
+  - Red-test review: E1 checked row and seat as any digit in the card; now one ordered stub sequence (labels, row, seat, price); the same fix in E2 after the code review (`64e72c2`).
+  - Review: code-reviewer and security-reviewer, no findings. The hydration check in E2 was proved to fail on a first render worded by the browser clock (implementer, breakage round H).
+  - Checked by the tech lead: lint, typecheck, format check, `npm test` (570), full `npm run e2e` (42); red tests reviewed before implementation (15 failing tests and 4 missing modules, for the right reasons).
+  - Manual checks on the PR preview (real model), to do:
+    - [ ] Card look at 320, 360 and 1024px: pinstripe, tear-line notches in place, stub labels on one line and values on one baseline, Status frame, gold time.
+    - [ ] Persona B: the 2px strike-through is visible on both stripe shades; Status frame and strike-through readable (no new colour pairs).
+    - [ ] Real model: persona A "What are my tickets?" shows the cards under the reply, no seat map, the same after a reload; persona B the returned card; persona C no cards.
+    - [ ] Mixed reply (event and ticket cards in one turn), if the model produces one: two lists in stored order.
+    - [ ] Screen reader (optional): "… 2 tickets shown.", the "Your tickets" list, cards read by their title.
+    - Not checkable in the browser: a cancelled performance (none in the seed; unit and component tests K4, K5, V5 only).
+  - For US-7c: the seat map is already a member of the "Your tickets" run (`cardRuns`) and is skipped in `ReplyCards`; render it there. Seat maps are not counted in the announcement (7c decides). A reply whose only cards are seat maps renders no list but its item still gets the full-width class (`replyItem` keys on any cards); harmless until 7c renders the map.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
