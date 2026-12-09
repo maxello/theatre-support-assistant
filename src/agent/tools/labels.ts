@@ -70,6 +70,21 @@ export function priceLabel(pence: number): string {
     : `£${pounds}.${String(rest).padStart(2, "0")}`;
 }
 
+// The seed's price zone keys and their words (US-7b ticket card, US-8a
+// get_seat_info).
+const PRICE_ZONE_LABELS = new Map<string, string>([
+  ["stalls-front", "Front stalls"],
+  ["stalls-rear", "Rear stalls"],
+  ["studio-front", "Front studio"],
+  ["studio-rear", "Rear studio"],
+  ["balcony", "Balcony"],
+]);
+
+// "Front stalls" for "stalls-front"; null for a key the seed does not use.
+export function zoneLabel(key: string): string | null {
+  return PRICE_ZONE_LABELS.get(key) ?? null;
+}
+
 // The event card's day word (US-6b, DESIGN.md §5.6): "Today" or "Tomorrow"
 // alone, otherwise "Saturday 12 December" with the same year rule.
 export function cardDayLabel(startsAt: Date, now: Date): string {

@@ -281,3 +281,38 @@ describe("STATIC_SYSTEM_PROMPT: ticket rules (US-7a)", () => {
     expect(prompt).not.toContain("fall inside or outside");
   });
 });
+
+// US-8a AC4 (SPEC §6.5; Decision log "Seat details"; plan D8): seat facts
+// come only from get_seat_info, and the agent never says whether a single
+// seat is free. Key phrases only.
+describe("STATIC_SYSTEM_PROMPT: seat rules (US-8a)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q1: describes a seat's view, price, zone or access only from get_seat_info", () => {
+    expect(prompt).toMatch(
+      /describe a seat's view, price, zone or wheelchair access only from get_seat_info/,
+    );
+  });
+
+  it("Q2: quotes a seat's price only from its price label", () => {
+    expect(prompt).toMatch(
+      /get_seat_info[^.]*price label|price label[^.]*get_seat_info/,
+    );
+  });
+
+  it("Q3: says so when a seat has no view description", () => {
+    expect(prompt).toMatch(/no description of that view/);
+  });
+
+  it("Q4: never says whether a single seat is free; offers the count instead", () => {
+    expect(prompt).toMatch(/cannot (see|check) whether a single seat is free/);
+    expect(prompt).toMatch(/never guess/);
+    expect(prompt).toMatch(/how many seats are left[^.]*get_availability/);
+  });
+
+  it("Q5: for the visitor's own seat, get_my_tickets first, then get_seat_info", () => {
+    expect(prompt).toMatch(
+      /own seat[^.]*get_my_tickets first[^.]*then get_seat_info/,
+    );
+  });
+});
