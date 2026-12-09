@@ -347,3 +347,18 @@ describe("STATIC_SYSTEM_PROMPT: earlier answers stand (US-8a follow-up)", () => 
     );
   });
 });
+
+// US-8a review round 2, finding 1: the price of the visitor's own seats
+// comes from get_my_tickets labels; get_seat_info for any other seat.
+describe("STATIC_SYSTEM_PROMPT: own seat price (US-8a review)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q9: own seats' price from get_my_tickets, any other seat's from get_seat_info", () => {
+    expect(prompt).toMatch(
+      /quote a seat's price only from a price label: get_my_tickets for the visitor's own seats, get_seat_info for any other seat/,
+    );
+    expect(prompt).not.toContain(
+      "quote a seat's price only from the price label in get_seat_info results",
+    );
+  });
+});
