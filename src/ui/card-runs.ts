@@ -1,7 +1,7 @@
 // A message's cards as runs, in stored order (US-7b; Decision log "US-7b
 // details"). Consecutive event cards form a "performances" run; consecutive
 // ticket and seat map cards a "tickets" run. A seat map is a member of the
-// tickets run (US-7c renders it there), so only an event card breaks a
+// tickets run (rendered there since US-7c), so only an event card breaks a
 // tickets run. `index` is the card's position in the message (list keys).
 
 import type { CardEvent } from "@/agent/events";

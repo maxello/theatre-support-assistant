@@ -1,13 +1,15 @@
 // The cards under a reply (US-6b, US-7b; DESIGN.md §4: 12px apart), in
 // stored order, as named lists in the log; never announced (SPEC §9.1).
-// Consecutive event cards form "Performances", consecutive ticket cards
-// "Your tickets" (cardRuns). Seat map cards belong to the tickets run but
-// are not rendered until US-7c. Keys are the card's index in the message
-// (cards are immutable snapshots).
+// Consecutive event cards form "Performances", consecutive ticket and seat
+// map cards "Your tickets" (cardRuns), each card in its stored place (US-7c:
+// a performance's map follows its tickets; a reply of maps only is a list
+// of maps). Keys are the card's index in the message (cards are immutable
+// snapshots).
 
 import type { CardEvent } from "@/agent/events";
 import { cardRuns } from "./card-runs";
 import { EventCard } from "./event-card";
+import { SeatMapCard } from "./seat-map-card";
 import { TicketCard } from "./ticket-card";
 
 const list = "mt-3 flex flex-col gap-3";
@@ -34,17 +36,19 @@ export function ReplyCards({
         </ul>
       );
     }
-    const tickets = run.items.flatMap(({ index, card }) =>
-      card.kind === "ticket" ? [{ index, data: card.data }] : [],
-    );
-    if (tickets.length === 0) return null;
     return (
       <ul key={first} aria-label="Your tickets" className={list}>
-        {tickets.map(({ index, data }) => (
-          <li key={index}>
-            <TicketCard data={data} now={now} />
-          </li>
-        ))}
+        {run.items.map(({ index, card }) =>
+          card.kind === "ticket" ? (
+            <li key={index}>
+              <TicketCard data={card.data} now={now} />
+            </li>
+          ) : card.kind === "seat_map" ? (
+            <li key={index}>
+              <SeatMapCard data={card.data} now={now} />
+            </li>
+          ) : null,
+        )}
       </ul>
     );
   });

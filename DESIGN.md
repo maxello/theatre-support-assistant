@@ -185,10 +185,11 @@ On the pinstripe. Header (§5.1): hall label, script word "Admit one", Prata tit
 
 ### 5.8 Seat map
 
-Inside its own card, on the pinstripe, stacked under the ticket when both are in a reply. Header (§5.1): hall label and the show title; when group with the gold time. A divider row under the header; a tools row (a label such as "Emma Carter's seats in gold" and the "Expand map" button); the SVG; the seat details panel; a divider row; the legend.
+Inside its own card, on the pinstripe, stacked under the ticket when both are in a reply. Header (§5.1): hall label and the show title; when group with the gold time. A divider row under the header; a tools row (the label "Your seat in gold" or "Your seats in gold", by the number of `yours` seats, and from US-8 the "Expand map" button); the SVG; the seat details panel; a divider row; the legend.
 
 - The SVG is drawn from `halls.layout` and seat coordinates from the database (SPEC §4), no library. The stage outline is a smooth curve through the seed points: vertices where the outline turns by less than 20° are drawn as Catmull-Rom curves (cubic Béziers), sharper vertices stay corners. The points themselves are never changed.
-- Stage: `curtain` fill, 1.5px `paper-muted` outline, "Stage" in Prata. Aisles: dotted `paper-muted` lines. Section labels in Prata, row numbers (Inter, 11px) at the left end of each row.
+- Stage: `curtain` fill, 1.5px `paper-muted` outline, "Stage" in Prata, 20 units, at the mean of the stage points. Aisles: `paper-muted` lines, 1px, dash array `1 6`, round caps. Section labels in Prata, 22 units. Row numbers in Inter, 11 units, at the left end of each row, 24 units beyond the end seat along the line from the next seat in the row. All sizes are SVG user units and scale with the map.
+- Legend: a list of a 26px seat icon and a label (label style, `paper-muted`): Available, Sold, Your seat, Wheelchair space; from US-8 also Selected and Keyboard focus.
 
 **Seat states** (precedence: yours > sold > available):
 
@@ -196,8 +197,8 @@ Inside its own card, on the pinstripe, stacked under the ticket when both are in
 |---|---|
 | Available | Circle r=10, `crimson` fill, 1.75px `paper-muted` outline |
 | Sold | Small filled circle r=5.5, `seat-sold`, no outline |
-| Yours | Circle r=10.5, `gold` fill, a `curtain` dot in the centre |
-| Wheelchair | The same state drawn as a square (rotated with the seat), on any state |
+| Yours | Circle r=10.5, `gold` fill, a `curtain` dot (r=3) in the centre |
+| Wheelchair | The same state drawn as a square (rotated with the seat), on any state: side = the state's circle diameter (available 20, sold 11, yours 21), corner radius 2 |
 
 **Overlays**, combinable with any state and with each other:
 
@@ -212,7 +213,13 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat. Clicking a seat selects it. The details panel shows section, row, seat, status, zone, price, access and view, from `get_seat_info` data (US-8).
 
-**Expand.** "Expand map" widens the map to the card's full width and shows seat numbers; the button's `aria-expanded` follows.
+**Narrow cards (crop).** Prototype: the "Seat map on a phone" section of the direction 2 artifact, variant 1. When the map area (the SVG's box inside the card) is narrower than 480px, the map shows the part of the hall around the customer's seats instead of the whole hall scaled down (the Main Hall would put seats at about 9px on a 360px phone). From 480px up it shows the whole hall.
+- The window is computed in code from the seat map payload, never from model text: the box around the `yours` seats and the stage vertex nearest their centre, padded by 34 units, widened to at least 360 units and to a height of at least 0.75 of its width, centred on that box and clamped to the hall's `viewBox`. A window that would not fit shows the whole hall. On a 360px phone this gives seats of about 16px and a seat pitch of about 27px.
+- Drawn the same way as the whole hall (same states, stage, aisles, labels), with the crop's `viewBox`. Row numbers sit at both ends of each row, because the crop can cut off the left end. A row cut at both ends has no number in the crop (accepted for US-7c; the whole hall with numbers comes with "Expand map", US-8).
+- A 1px dashed `paper-muted` outline, 2px outside the SVG, marks the cut edges; under it "Part of the hall around your seats." in small `paper-muted` text.
+- Which view shows is decided by a container query on the card, not by script, so the server render and the first client render match.
+
+**Expand.** "Expand map" widens the map to the card's full width and shows seat numbers; the button's `aria-expanded` follows. What it does on a narrow card is open (SPEC §13 #18, US-8).
 
 ### 5.9 "Assistant is replying"
 
@@ -292,7 +299,7 @@ Keep this table in step with the test's pair list when either changes.
 
 ## 9. Responsive and accessible
 
-- Chat cards are fluid; their header switches with a container query (§5.1). The seat map scales to the card width; the expanded view gives the larger map.
+- Chat cards are fluid; their header switches with a container query (§5.1). The seat map scales to the card width when its area is 480px or wider; below that it shows the crop around the customer's seats (§5.8). The expanded view gives the larger map.
 - Touch targets at least 44px (buttons). Inputs 16px.
 - Focus is always visible (`:focus-visible` ring, 2px `paper`, offset 3px; on seats the focus ring overlay).
 - Every SVG either has an accessible name (seat map, seats) or is `aria-hidden` (flourish, flame, holes).

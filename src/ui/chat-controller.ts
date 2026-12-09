@@ -94,27 +94,35 @@ const counted = (n: number, one: string, many: string) =>
   n === 1 ? `1 ${one}` : `${n} ${many}`;
 
 // The reply announcer's text after `done` (Decision log "US-6b details",
-// "US-7b details"): the reply plus a count per kind, performances first,
-// never the card contents. Seat maps are not counted.
+// "US-7b details", "US-7c details"): the reply plus a count per kind,
+// performances, tickets, then seat maps ("a seat map", capitalised when it
+// starts the phrase), never the card contents. Two parts are joined by
+// " and ", three by ", " and " and ".
 export function announcementFor(
   reply: string,
   performances: number,
   tickets = 0,
+  maps = 0,
 ): string {
   const parts = [
     ...(performances > 0
       ? [counted(performances, "performance", "performances")]
       : []),
     ...(tickets > 0 ? [counted(tickets, "ticket", "tickets")] : []),
+    ...(maps > 0 ? [maps === 1 ? "a seat map" : `${maps} seat maps`] : []),
   ];
-  return parts.length === 0 ? reply : `${reply} ${parts.join(" and ")} shown.`;
+  if (parts.length === 0) return reply;
+  const last = parts.pop()!;
+  const phrase = parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
+  const capitalised = phrase.startsWith("a ") ? `A${phrase.slice(1)}` : phrase;
+  return `${reply} ${capitalised} shown.`;
 }
 
 const countOf = (cards: readonly CardEvent[], kind: CardEvent["kind"]) =>
   cards.filter((card) => card.kind === kind).length;
 
 // An assistant entry; `cards` only when it has cards (every kind is kept,
-// in stored order; seat maps are not rendered until US-7c).
+// in stored order).
 function assistantEntry(
   key: string,
   text: string,
@@ -261,6 +269,7 @@ export function createChatController(
             reply,
             countOf(cards, "event"),
             countOf(cards, "ticket"),
+            countOf(cards, "seat_map"),
           )
         : "";
       const notices = added.filter((e) => e.kind === "notice");

@@ -5,7 +5,7 @@ import { ReplyCards } from "./reply-cards";
 
 // US-7b AC6 (plan L1-L4; Decision log "US-7b details"): the cards under a
 // reply, as named lists in stored order. A seat map is part of the "Your
-// tickets" run but is not rendered until US-7c.
+// tickets" run and renders there in its stored place (US-7c AC1, AC7).
 
 const NOW = new Date("2027-03-26T10:00:00Z");
 
@@ -117,27 +117,33 @@ describe("ReplyCards", () => {
     ]);
   });
 
-  it("L2: a seat map between tickets keeps one list and renders nothing", () => {
+  it("L2: a seat map between tickets renders in its stored place in the one list", () => {
     const html = render([
-      ticket(1, "Salt and Iron"),
+      ticket(1, "First Show"),
       seatMap(),
-      ticket(2, "Salt and Iron"),
+      ticket(2, "Second Show"),
     ]);
-    expect(lists(html)).toEqual([
-      {
-        name: "Your tickets",
-        items: 2,
-        titles: ["Salt and Iron", "Salt and Iron"],
-      },
-    ]);
-    expect(html).not.toContain(SEAT_MAP_TITLE);
-    expect(html).not.toContain("Seat Map Hall");
-    expect(html).not.toContain("<svg");
-    expect(html).not.toContain("<figure");
+    expect(html).toMatch(/^<ul[^>]*aria-label="Your tickets"/);
+    expect([...html.matchAll(/aria-label="Your tickets"/g)]).toHaveLength(1);
+    expect(html).not.toContain('aria-label="Performances"');
+    expect([...html.matchAll(/<li[^>]*>\s*<article/g)]).toHaveLength(2);
+    expect([...html.matchAll(/<li[^>]*>\s*<figure/g)]).toHaveLength(1);
+    const first = html.indexOf("First Show");
+    const map = html.indexOf(SEAT_MAP_TITLE);
+    const second = html.indexOf("Second Show");
+    expect(first).toBeGreaterThan(-1);
+    expect(map).toBeGreaterThan(first);
+    expect(second).toBeGreaterThan(map);
+    expect(html).toContain("Seat Map Hall");
+    expect(html).toContain("<svg");
   });
 
-  it("L3: seat maps only render nothing", () => {
-    expect(render([seatMap()])).toBe("");
+  it("L3: seat maps only render a Your tickets list of seat maps", () => {
+    const html = render([seatMap()]);
+    expect(html).toMatch(/^<ul[^>]*aria-label="Your tickets"/);
+    expect([...html.matchAll(/<li[^>]*>\s*<figure/g)]).toHaveLength(1);
+    expect(html).not.toContain("<article");
+    expect(html).toContain(SEAT_MAP_TITLE);
   });
 
   it("L4: event cards only give the Performances list of articles", () => {
