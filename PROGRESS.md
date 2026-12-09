@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `/open-pr` for US-8a and the manual preview checks (US-8a notes); then US-8b (interactive seat map and details)
+**Next task:** merge PR #28 (US-8a); then US-8b (interactive seat map and details)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -206,6 +206,12 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] "Is stalls row 1 seat 5 free?" (2026-12-09): "I can't check whether a single seat is free or sold … I can look up how many seats are left for Salt and Iron if that would help." In the same reply the model falsely "corrected" its right answer to the first check ("I described your seats' view … without checking the seat details"): earlier turns reach it as text only. Fix on this branch: Decision log "Earlier answers stand"; SPEC §13 #19.
     - [x] "What's the view from stalls row 20, seat 5?" (2026-12-09): "I can't find a seat at stalls row 20, seat 5 in the Main Hall, so there is no view to describe for it." Nothing invented.
     - [x] `/api/halls/large/seats/stalls/7/1` (2026-12-09): JSON facts as a customer (stalls-rear, 3500, wheelchair, view); `{"error":"Unauthorized"}` signed out.
+  - Follow-up on this branch (2026-12-09): `85d4e36` "Own seat view" (`get_my_tickets` model view gives `zoneLabel` and `view`; `UpcomingTicket` and `UPCOMING_SELECT` in `src/server/my-tickets.ts` for the tool only, so cards and `/api/me/tickets` do not change) and "Earlier answers stand" (prompt rule, Q8); `e593d5c` own seat price from `get_my_tickets` in the seat rules (Q9; code-reviewer round 2 finding, confirmed). Approved test edits E1-E4 (`my-tickets.test.ts` fixture with the key `stalls-front` and `view`, V1, D1 in `my-tickets-tool.db.test.ts`, Q5 removed). Security review round 2: no findings. Checked by the tech lead: lint, typecheck, format check, `npm test` (676, then 677 after `e593d5c` per the implementer), `npm run test:db` (191).
+  - Recheck on the PR preview after the follow-up, persona A, one new conversation (2026-12-09), `tool_calls` on Neon `preview`:
+    - [x] "What's the view from my seat?": "… Both are in the front stalls … The view from both seats is described as: "Front stalls, close to the stage."" One call: `get_my_tickets`.
+    - [x] "Is stalls row 1 seat 5 free?": "I can't check whether a single seat is free or sold …", offers the count; no tool call; no retraction of the earlier answer.
+    - [x] "How much was my seat?": "£45 each, in the front stalls, row 3, seats 6 and 7." One call: `get_my_tickets`.
+  - For evals (US-19): the reply repeats ticket details shown on the cards (as on the US-6b preview) and says "the seat map is shown above" while cards render below the text.
   - For US-8b: the details panel calls the 8a route and shows state from the card snapshot (Decision log "Seat details"); render `viewDescription` and the hall name as escaped text (security review note); 404 shows the plain "not found" state.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
