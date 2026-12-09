@@ -483,3 +483,23 @@ describe("getRequestSession", () => {
     TIMEOUT,
   );
 });
+
+// US-8a follow-up (Decision log "Own seat view"): the tool's view and zone
+// label never reach the ticket APIs; their bodies stay as they were.
+describe("the ticket APIs do not carry seat views", () => {
+  it(
+    "A-OSV: no view or zone label in the list or one ticket",
+    async () => {
+      const listed = await list(jarA);
+      expect(listed.status).toBe(200);
+      const one = await byId(jarA, ticketsA[0].id);
+      expect(one.status).toBe(200);
+      for (const body of [await listed.text(), await one.text()]) {
+        expect(body).not.toMatch(/"view"|viewDescription|zoneLabel/);
+        expect(body).not.toContain("close to the stage");
+        expect(body).not.toContain("full view of the stage");
+      }
+    },
+    TIMEOUT,
+  );
+});

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMyTicketsTools, type SeatRef } from "@/agent/tools/my-tickets";
+import { zoneLabel } from "@/agent/tools/labels";
 import type { AnyAgentTool, ToolContext } from "@/agent/tools/registry";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
@@ -94,6 +95,7 @@ describe("get_my_tickets on the seeded data", () => {
           const copy = { ...t };
           delete copy.whenLabel;
           delete copy.priceLabel;
+          delete copy.view;
           return copy;
         }),
       ).toEqual(expected);
@@ -318,6 +320,43 @@ describe("get_my_tickets on the seeded data", () => {
       });
       expect(foreignTickets.length).toBeGreaterThan(0);
       for (const t of foreignTickets) expect(json).not.toContain(t.id);
+    },
+    TIMEOUT,
+  );
+});
+
+// US-8a follow-up (Decision log "Own seat view"): the model view gives each
+// own seat's zone label and view from the seed; the cards carry neither.
+describe("get_my_tickets own seat view on the seeded data", () => {
+  it(
+    "D-OSV: persona A's model view has the seed zone label and view; the cards do not",
+    async () => {
+      const { output, cards } = await call(userId.get("a")!);
+      const view = tool.forModel!.view(output) as {
+        tickets: Array<{
+          section: SeatRef["section"];
+          row: number;
+          number: number;
+          zoneLabel: string | null;
+          view: string | null;
+        }>;
+      };
+      const planned = planOf("a");
+      expect(view.tickets).toHaveLength(planned.length);
+      const views: string[] = [];
+      for (const t of view.tickets) {
+        const plan = planned.find((p) => seatKey(p.seat) === seatKey(t))!;
+        const hall = HALLS.get(eventOf(plan).hallKey)!;
+        const seat = hall.seats.find((s) => seatKey(s) === seatKey(t))!;
+        expect(t.zoneLabel).toBe(zoneLabel(seat.priceZone));
+        expect(t.zoneLabel).not.toBeNull();
+        expect(t.view).toBe(seat.viewDescription);
+        views.push(seat.viewDescription);
+      }
+      expect(JSON.stringify(view)).not.toContain('"priceZone"');
+      const json = JSON.stringify(cards);
+      for (const text of views) expect(json).not.toContain(text);
+      expect(json).not.toMatch(/"view"|viewDescription|zoneLabel/);
     },
     TIMEOUT,
   );

@@ -309,10 +309,41 @@ describe("STATIC_SYSTEM_PROMPT: seat rules (US-8a)", () => {
     expect(prompt).toMatch(/never guess/);
     expect(prompt).toMatch(/how many seats are left[^.]*get_availability/);
   });
+});
 
-  it("Q5: for the visitor's own seat, get_my_tickets first, then get_seat_info", () => {
+// US-8a follow-up (Decision log "Own seat view"): the zone and view of the
+// visitor's own seats come from get_my_tickets; get_seat_info is for any
+// other seat. Q5 (get_my_tickets first, then get_seat_info) was removed.
+describe("STATIC_SYSTEM_PROMPT: own seat view (US-8a follow-up)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q6: own seats' zone and view come from get_my_tickets; get_seat_info for any other seat", () => {
     expect(prompt).toMatch(
-      /own seat[^.]*get_my_tickets first[^.]*then get_seat_info/,
+      /zone and view of the visitor's own seats come from get_my_tickets results/,
+    );
+    expect(prompt).toMatch(/get_seat_info for any other seat/);
+    expect(prompt).not.toContain("get_my_tickets first");
+    expect(prompt).not.toMatch(/then get_seat_info/);
+  });
+
+  it("Q7: a missing view is said plainly for both tools", () => {
+    expect(prompt).toMatch(
+      /when get_my_tickets or get_seat_info gives no view[^.]*no description of that view/,
+    );
+  });
+});
+
+// US-8a follow-up (Decision log "Earlier answers stand"; SPEC §13 #19):
+// earlier turns reach the model as text only, so it must not "correct" an
+// earlier answer it can no longer check.
+describe("STATIC_SYSTEM_PROMPT: earlier answers stand (US-8a follow-up)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q8: earlier answers came from tool results no longer visible; do not retract them", () => {
+    expect(prompt).toContain("tool results that are no longer visible");
+    expect(prompt).toContain("do not retract, correct or doubt");
+    expect(prompt).toMatch(
+      /do not retract, correct or doubt[^.]*unless the visitor asks or a new tool result contradicts/,
     );
   });
 });

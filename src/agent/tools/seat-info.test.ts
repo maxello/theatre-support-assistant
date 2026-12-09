@@ -262,6 +262,19 @@ describe("get_seat_info run", () => {
   });
 });
 
+// US-8a follow-up (Decision log "Own seat view"): the description sends
+// own seats' zone and view to get_my_tickets, and this tool to other seats.
+describe("get_seat_info description: own seat view", () => {
+  it("S15: own seats' zone and view come from get_my_tickets; this tool is for any other seat", () => {
+    const text = toolOf(fakeData()).description.toLowerCase();
+    expect(text).toMatch(
+      /zone and view of the visitor's own seats come from get_my_tickets/,
+    );
+    expect(text).toMatch(/use this tool for any other seat/);
+    expect(text).not.toContain("get_my_tickets first");
+  });
+});
+
 describe("GetSeatInfoOutput", () => {
   const OUTPUT = {
     hallName: "Studio",
