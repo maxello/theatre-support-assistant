@@ -253,6 +253,97 @@
     }
   }
 
+  /* DESIGN.md §5.8: the seat map. The map area is the container: below
+     480px it shows the crop around the customer's seats (with its dashed
+     outline and caption), from 480px the whole hall. The hidden view is
+     display: none, so it is out of the accessibility tree. SVG sizes are
+     user units and scale with the map. */
+  .seat-map-area {
+    container-type: inline-size;
+  }
+
+  .seat-map-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: var(--font-sans);
+  }
+
+  .seat-map-whole {
+    display: none;
+  }
+
+  .seat-map-crop {
+    outline: 1px dashed var(--color-paper-muted);
+    outline-offset: 2px;
+  }
+
+  @container (min-width: 480px) {
+    .seat-map-narrow {
+      display: none;
+    }
+
+    .seat-map-whole {
+      display: block;
+    }
+  }
+
+  .seat-map-stage {
+    fill: var(--color-curtain);
+    stroke: var(--color-paper-muted);
+    stroke-width: 1.5;
+  }
+
+  .seat-map-stage-label,
+  .seat-map-section {
+    fill: var(--color-paper-muted);
+    font-family: var(--font-display);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
+  .seat-map-stage-label {
+    font-size: 20px;
+  }
+
+  .seat-map-section {
+    font-size: 22px;
+  }
+
+  .seat-map-row {
+    fill: var(--color-paper-muted);
+    font-size: 11px;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
+  .seat-map-aisle {
+    fill: none;
+    stroke: var(--color-paper-muted);
+    stroke-width: 1;
+    stroke-dasharray: 1 6;
+    stroke-linecap: round;
+  }
+
+  /* Seat states differ by shape and fill (seatMark), never colour alone. */
+  .seat-available .seat-body {
+    fill: var(--color-crimson);
+    stroke: var(--color-paper-muted);
+    stroke-width: 1.75;
+  }
+
+  .seat-sold .seat-body {
+    fill: var(--color-seat-sold);
+  }
+
+  .seat-yours .seat-body {
+    fill: var(--color-gold);
+  }
+
+  .seat-dot {
+    fill: var(--color-curtain);
+  }
+
   /* DESIGN.md §5.5: the gilt flourish (inline SVG, 150 × 14). */
   .orn {
     display: block;

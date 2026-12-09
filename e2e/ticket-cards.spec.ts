@@ -14,7 +14,7 @@ import { priceZoneLabel } from "../src/ui/ticket-card-view";
 // come from the real loop, tool and database. Expected tickets come from the
 // seed plan for E2E_SEED_NOW, ordered as `listUpcomingTickets` (start time,
 // then seat). Persona A's two tickets share one performance, so the reply
-// also carries one seat map card, which stays hidden until US-7c.
+// also carries one seat map card (US-7c, e2e/seat-map.spec.ts).
 //
 // Other specs are not imported (that would register their tests); the few
 // locators needed are repeated here.
@@ -145,14 +145,12 @@ test("US-7: the tickets trigger shows persona A's ticket cards under the reply",
     await expect(card).not.toContainText(/returned/i);
     await expect(card.locator("s")).toHaveCount(0);
   }
-  // Only the ticket cards show: no playbill list, and the seat map card of
-  // the performance stays hidden (US-7c).
+  // No playbill list; the ticket cards are the reply's only articles (the
+  // seat map is a figure, US-7c).
   await expect(
     reply.getByRole("list", { name: "Performances", exact: true }),
   ).toHaveCount(0);
   await expect(reply.getByRole("article")).toHaveCount(tickets.length);
-  await expect(reply.getByRole("figure")).toHaveCount(0);
-  await expect(reply.locator("svg")).toHaveCount(0);
   // The user's message holds no cards.
   await expect(
     messages(page).first().getByRole("list", { name: "Your tickets" }),
@@ -238,8 +236,9 @@ test("US-7: the reply is announced once with a ticket count, never the cards", a
   await openChatAs(page, "Emma Carter");
   await askForTickets(page);
 
+  // Persona A's tickets share one performance: one seat map (US-7c).
   await expect(announcer(page)).toHaveText(
-    `${STUB_TICKETS_LEAD_IN} ${countText(tickets.length)}`,
+    `${STUB_TICKETS_LEAD_IN} ${countText(tickets.length).replace(" shown.", " and a seat map shown.")}`,
   );
   await expect(announcer(page)).not.toContainText(tickets[0].title);
   await expect(announcer(page)).not.toContainText("Emma Carter");

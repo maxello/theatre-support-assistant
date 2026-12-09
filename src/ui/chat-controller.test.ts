@@ -663,7 +663,7 @@ const eventCard = (data: EventCardData): AgentEvent => ({
   kind: "event",
   data,
 });
-// Valid ticket and seat map payloads (US-7a); the UI ignores both kinds.
+// Valid ticket and seat map payloads (US-7a).
 const TICKET_CARD = {
   ticketId: "0193a0b2-0000-7000-8000-0000000000a1",
   status: "valid" as const,
@@ -785,7 +785,7 @@ describe("cards (US-6b)", () => {
     ]);
   });
 
-  it("C3: ticket and seat map cards are kept in stream order; seat maps are not counted", async () => {
+  it("C3: ticket and seat map cards are kept in stream order; seat maps are counted last", async () => {
     const { chat, fetch } = setup(WITH_CONVERSATION);
     fetch.mockResolvedValueOnce(
       eventsResponse([
@@ -808,7 +808,7 @@ describe("cards (US-6b)", () => {
       ],
     });
     expect(chat.getState().announcement).toBe(
-      "Answer. 1 performance and 1 ticket shown.",
+      "Answer. 1 performance, 1 ticket and a seat map shown.",
     );
   });
 
@@ -1044,7 +1044,7 @@ describe("cards (US-7b)", () => {
     expect(announcementFor("Reply.", 0, 0)).toBe("Reply.");
   });
 
-  it("T5: a ticket reply announces the ticket count only; seat maps are not counted", async () => {
+  it("T5: a ticket reply announces the ticket and seat map counts, never the cards", async () => {
     const { chat, fetch } = setup(WITH_CONVERSATION);
     fetch.mockResolvedValueOnce(
       eventsResponse([
@@ -1057,8 +1057,36 @@ describe("cards (US-7b)", () => {
     );
     await chat.send("What are my tickets?");
     const announcement = chat.getState().announcement;
-    expect(announcement).toBe("Here are your tickets. 2 tickets shown.");
+    expect(announcement).toBe(
+      "Here are your tickets. 2 tickets and a seat map shown.",
+    );
     expect(announcement).not.toContain(TICKET_CARD.event.title);
     expect(announcement).not.toContain(TICKET_CARD.holderName);
+  });
+
+  it("T6: announcementFor counts seat maps after performances and tickets", () => {
+    const say = (p: number, t: number, m: number) =>
+      announcementFor("Reply.", p, t, m);
+    // One kind.
+    expect(say(3, 0, 0)).toBe("Reply. 3 performances shown.");
+    expect(say(0, 2, 0)).toBe("Reply. 2 tickets shown.");
+    // A phrase that starts the sentence with "a seat map" is capitalised.
+    expect(say(0, 0, 1)).toBe("Reply. A seat map shown.");
+    expect(say(0, 0, 2)).toBe("Reply. 2 seat maps shown.");
+    // Two kinds: joined by " and ".
+    expect(say(3, 2, 0)).toBe("Reply. 3 performances and 2 tickets shown.");
+    expect(say(1, 0, 1)).toBe("Reply. 1 performance and a seat map shown.");
+    expect(say(0, 2, 1)).toBe("Reply. 2 tickets and a seat map shown.");
+    expect(say(0, 1, 1)).toBe("Reply. 1 ticket and a seat map shown.");
+    expect(say(0, 3, 2)).toBe("Reply. 3 tickets and 2 seat maps shown.");
+    // Three kinds: ", " then " and ", no Oxford comma.
+    expect(say(3, 2, 1)).toBe(
+      "Reply. 3 performances, 2 tickets and a seat map shown.",
+    );
+    expect(say(1, 1, 2)).toBe(
+      "Reply. 1 performance, 1 ticket and 2 seat maps shown.",
+    );
+    // None.
+    expect(say(0, 0, 0)).toBe("Reply.");
   });
 });
