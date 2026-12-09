@@ -40,6 +40,12 @@ export const MyTicket = z.strictObject({
 });
 export type MyTicket = z.infer<typeof MyTicket>;
 
+// A ticket as get_my_tickets gets it: the API ticket plus the seat's view
+// description, for the tool's model view only (Decision log "Own seat
+// view"). The API and the cards keep MyTicket.
+export const UpcomingTicket = MyTicket.extend({ view: z.string().nullable() });
+export type UpcomingTicket = z.infer<typeof UpcomingTicket>;
+
 const SELECT = {
   id: true,
   status: true,
@@ -73,7 +79,18 @@ const ORDER: Prisma.EventTicketOrderByWithRelationInput[] = [
   { id: "asc" },
 ];
 
+// SELECT plus the seat's view description, for get_my_tickets only.
+const UPCOMING_SELECT = {
+  ...SELECT,
+  seat: {
+    select: { ...SELECT.seat.select, viewDescription: true },
+  },
+} satisfies Prisma.EventTicketSelect;
+
 type Row = Prisma.EventTicketGetPayload<{ select: typeof SELECT }>;
+type UpcomingRow = Prisma.EventTicketGetPayload<{
+  select: typeof UPCOMING_SELECT;
+}>;
 
 function toMyTicket(row: Row): MyTicket {
   return MyTicket.parse({
@@ -97,6 +114,13 @@ function toMyTicket(row: Row): MyTicket {
   });
 }
 
+function toUpcomingTicket(row: UpcomingRow): UpcomingTicket {
+  return UpcomingTicket.parse({
+    ...toMyTicket(row),
+    view: row.seat.viewDescription,
+  });
+}
+
 // All of the user's tickets: no time or status filter.
 export async function listMyTickets(
   db: PrismaClient,
@@ -112,7 +136,7 @@ export async function listMyTickets(
 
 // The user's tickets for events that start after `now` (and from <= startsAt
 // < to when given), in the same order, at most `limit` (US-7a,
-// get_my_tickets); `total` counts every match.
+// get_my_tickets), each with its seat's view; `total` counts every match.
 export async function listUpcomingTickets(
   db: PrismaClient,
   userId: string,
@@ -122,7 +146,7 @@ export async function listUpcomingTickets(
     to,
     limit,
   }: { now: Date; from?: Date; to?: Date; limit: number },
-): Promise<{ tickets: MyTicket[]; total: number }> {
+): Promise<{ tickets: UpcomingTicket[]; total: number }> {
   const where: Prisma.EventTicketWhereInput = {
     userId,
     event: {
@@ -136,13 +160,13 @@ export async function listUpcomingTickets(
   const [rows, total] = await Promise.all([
     db.eventTicket.findMany({
       where,
-      select: SELECT,
+      select: UPCOMING_SELECT,
       orderBy: ORDER,
       take: limit,
     }),
     db.eventTicket.count({ where }),
   ]);
-  return { tickets: rows.map(toMyTicket), total };
+  return { tickets: rows.map(toUpcomingTicket), total };
 }
 
 const SEAT_ORDER: Prisma.SeatOrderByWithRelationInput[] = [

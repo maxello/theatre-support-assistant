@@ -281,3 +281,84 @@ describe("STATIC_SYSTEM_PROMPT: ticket rules (US-7a)", () => {
     expect(prompt).not.toContain("fall inside or outside");
   });
 });
+
+// US-8a AC4 (SPEC §6.5; Decision log "Seat details"; plan D8): seat facts
+// come only from get_seat_info, and the agent never says whether a single
+// seat is free. Key phrases only.
+describe("STATIC_SYSTEM_PROMPT: seat rules (US-8a)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q1: describes a seat's view, price, zone or access only from get_seat_info", () => {
+    expect(prompt).toMatch(
+      /describe a seat's view, price, zone or wheelchair access only from get_seat_info/,
+    );
+  });
+
+  it("Q2: quotes a seat's price only from its price label", () => {
+    expect(prompt).toMatch(
+      /get_seat_info[^.]*price label|price label[^.]*get_seat_info/,
+    );
+  });
+
+  it("Q3: says so when a seat has no view description", () => {
+    expect(prompt).toMatch(/no description of that view/);
+  });
+
+  it("Q4: never says whether a single seat is free; offers the count instead", () => {
+    expect(prompt).toMatch(/cannot (see|check) whether a single seat is free/);
+    expect(prompt).toMatch(/never guess/);
+    expect(prompt).toMatch(/how many seats are left[^.]*get_availability/);
+  });
+});
+
+// US-8a follow-up (Decision log "Own seat view"): the zone and view of the
+// visitor's own seats come from get_my_tickets; get_seat_info is for any
+// other seat. Q5 (get_my_tickets first, then get_seat_info) was removed.
+describe("STATIC_SYSTEM_PROMPT: own seat view (US-8a follow-up)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q6: own seats' zone and view come from get_my_tickets; get_seat_info for any other seat", () => {
+    expect(prompt).toMatch(
+      /zone and view of the visitor's own seats come from get_my_tickets results/,
+    );
+    expect(prompt).toMatch(/get_seat_info for any other seat/);
+    expect(prompt).not.toContain("get_my_tickets first");
+    expect(prompt).not.toMatch(/then get_seat_info/);
+  });
+
+  it("Q7: a missing view is said plainly for both tools", () => {
+    expect(prompt).toMatch(
+      /when get_my_tickets or get_seat_info gives no view[^.]*no description of that view/,
+    );
+  });
+});
+
+// US-8a follow-up (Decision log "Earlier answers stand"; SPEC §13 #19):
+// earlier turns reach the model as text only, so it must not "correct" an
+// earlier answer it can no longer check.
+describe("STATIC_SYSTEM_PROMPT: earlier answers stand (US-8a follow-up)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q8: earlier answers came from tool results no longer visible; do not retract them", () => {
+    expect(prompt).toContain("tool results that are no longer visible");
+    expect(prompt).toContain("do not retract, correct or doubt");
+    expect(prompt).toMatch(
+      /do not retract, correct or doubt[^.]*unless the visitor asks or a new tool result contradicts/,
+    );
+  });
+});
+
+// US-8a review round 2, finding 1: the price of the visitor's own seats
+// comes from get_my_tickets labels; get_seat_info for any other seat.
+describe("STATIC_SYSTEM_PROMPT: own seat price (US-8a review)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q9: own seats' price from get_my_tickets, any other seat's from get_seat_info", () => {
+    expect(prompt).toMatch(
+      /quote a seat's price only from a price label: get_my_tickets for the visitor's own seats, get_seat_info for any other seat/,
+    );
+    expect(prompt).not.toContain(
+      "quote a seat's price only from the price label in get_seat_info results",
+    );
+  });
+});

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoredCard } from "../events";
-import type { MyTicket } from "@/server/my-tickets";
+import type { MyTicket, UpcomingTicket } from "@/server/my-tickets";
 import {
   createMyTicketsTools,
   GetMyTicketsModelView,
@@ -45,13 +45,19 @@ const EVENT_2 = {
 
 type Ev = typeof EVENT_1;
 
+const FRONT_VIEW = "Front stalls, close to the stage.";
+
 const ticket = (
   n: number,
   event: Ev,
-  seat: SeatRef & { priceZone?: string; pricePence?: number },
+  seat: SeatRef & {
+    priceZone?: string;
+    pricePence?: number;
+    view?: string | null;
+  },
   status: "valid" | "returned" = "valid",
   eventStatus: "scheduled" | "cancelled" = "scheduled",
-): MyTicket => ({
+): UpcomingTicket => ({
   id: `0193a0b2-0000-7000-8000-0000000000a${n}`,
   status,
   event: {
@@ -66,9 +72,10 @@ const ticket = (
     section: seat.section,
     row: seat.row,
     number: seat.number,
-    priceZone: seat.priceZone ?? "Front stalls",
+    priceZone: seat.priceZone ?? "stalls-front",
     pricePence: seat.pricePence ?? 2500,
   },
+  view: seat.view === undefined ? FRONT_VIEW : seat.view,
 });
 
 const ref = (
@@ -203,7 +210,11 @@ const ticketCard = (t: MyTicket, holderName = "Emma Carter") => ({
 });
 
 function fakeData(
-  options: { tickets?: MyTicket[]; total?: number; holderName?: string } = {},
+  options: {
+    tickets?: UpcomingTicket[];
+    total?: number;
+    holderName?: string;
+  } = {},
 ) {
   const tickets = options.tickets ?? [A1, A2];
   return {
@@ -464,7 +475,8 @@ describe("get_my_tickets model view", () => {
         section: "stalls",
         row: 1,
         number: 1,
-        priceZone: "Front stalls",
+        zoneLabel: "Front stalls",
+        view: FRONT_VIEW,
         priceLabel: "£25",
       },
       {
@@ -478,7 +490,8 @@ describe("get_my_tickets model view", () => {
         section: "stalls",
         row: 1,
         number: 2,
-        priceZone: "Front stalls",
+        zoneLabel: "Front stalls",
+        view: FRONT_VIEW,
         priceLabel: "£22.50",
       },
     ],
@@ -519,6 +532,102 @@ describe("get_my_tickets model view", () => {
         tickets: [{ ...VIEW.tickets[0], ticketId: A1.id }],
       }).success,
     ).toBe(false);
+  });
+});
+
+// US-8a follow-up (Decision log "Own seat view"): the model view gives the
+// zone label and the seat's view instead of the raw zone key; cards keep
+// their payload.
+describe("get_my_tickets model view: own seat view", () => {
+  const tool = toolOf(fakeData());
+  const viewOf = (t: UpcomingTicket) =>
+    tool.forModel!.view({
+      holderName: "Emma Carter",
+      tickets: [
+        {
+          ...t,
+          whenLabel: "Tomorrow, Saturday 27 March, 19:30",
+          priceLabel: "£25",
+        },
+      ],
+      moreCount: 0,
+      seatMaps: [],
+    }) as { tickets: Array<Record<string, unknown>> };
+
+  it.each([
+    ["stalls-front", "Front stalls"],
+    ["stalls-rear", "Rear stalls"],
+    ["studio-front", "Front studio"],
+    ["studio-rear", "Rear studio"],
+    ["balcony", "Balcony"],
+  ])("M1: words the zone key %s as %s", (key, label) => {
+    const view = viewOf(
+      ticket(1, EVENT_1, { ...ref("stalls", 1, 1), priceZone: key }),
+    );
+    expect(view.tickets[0].zoneLabel).toBe(label);
+  });
+
+  it("M1: an unknown zone key gives zoneLabel null", () => {
+    const view = viewOf(
+      ticket(1, EVENT_1, { ...ref("stalls", 1, 1), priceZone: "foreign" }),
+    );
+    expect(view.tickets[0].zoneLabel).toBeNull();
+  });
+
+  it("M2: passes the seat's view, and a missing view as null", () => {
+    const rear = "Rear stalls, with a full view of the stage.";
+    expect(
+      viewOf(ticket(1, EVENT_1, { ...ref("stalls", 5, 1), view: rear }))
+        .tickets[0].view,
+    ).toBe(rear);
+    expect(
+      viewOf(ticket(1, EVENT_1, { ...ref("stalls", 5, 1), view: null }))
+        .tickets[0].view,
+    ).toBeNull();
+  });
+
+  it("M3: the model view has no raw zone key", () => {
+    const view = viewOf(A1);
+    expect(view.tickets[0]).not.toHaveProperty("priceZone");
+    expect(JSON.stringify(view)).not.toContain("stalls-front");
+  });
+
+  it("M4: the view schema allows null zone and view and rejects priceZone", () => {
+    const base = viewOf(A1);
+    expect(
+      GetMyTicketsModelView.safeParse({
+        ...base,
+        tickets: [{ ...base.tickets[0], zoneLabel: null, view: null }],
+      }).success,
+    ).toBe(true);
+    expect(
+      GetMyTicketsModelView.safeParse({
+        ...base,
+        tickets: [{ ...base.tickets[0], priceZone: "stalls-front" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("M5: the run output carries each seat's view from the data layer", async () => {
+    const quiet = ticket(2, EVENT_1, { ...ref("stalls", 1, 2), view: null });
+    const output = await call(toolOf(fakeData({ tickets: [A1, quiet] })), {});
+    expect(output.tickets.map((t: { view: unknown }) => t.view)).toEqual([
+      FRONT_VIEW,
+      null,
+    ]);
+  });
+
+  it("M6: the cards do not change: no view in the ticket or seat map payload", async () => {
+    const output = await call(toolOf(fakeData()), {});
+    const cards = toMyTicketsCards(output);
+    expect(cards).toEqual([
+      ticketCard(A1),
+      ticketCard(A2),
+      { kind: "seat_map", data: A_MAP },
+    ]);
+    const json = JSON.stringify(cards);
+    expect(json).not.toContain(FRONT_VIEW);
+    expect(json).not.toMatch(/"view"|viewDescription|zoneLabel/);
   });
 });
 

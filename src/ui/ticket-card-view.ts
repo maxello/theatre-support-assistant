@@ -4,19 +4,16 @@
 // (src/agent/tools/labels.ts).
 
 import type { TicketCardData } from "@/agent/events";
-import { cardDayLabel, priceLabel, timeLabel } from "@/agent/tools/labels";
+import {
+  cardDayLabel,
+  priceLabel,
+  timeLabel,
+  zoneLabel,
+} from "@/agent/tools/labels";
 
-// The seed's price zone keys and their words; any other key shows "Price".
-const PRICE_ZONE_LABELS = new Map<string, string>([
-  ["stalls-front", "Front stalls"],
-  ["stalls-rear", "Rear stalls"],
-  ["studio-front", "Front studio"],
-  ["studio-rear", "Rear studio"],
-  ["balcony", "Balcony"],
-]);
-
+// The zone's words (src/agent/tools/labels.ts); any other key shows "Price".
 export function priceZoneLabel(key: string): string {
-  return PRICE_ZONE_LABELS.get(key) ?? "Price";
+  return zoneLabel(key) ?? "Price";
 }
 
 const RETURNED_NOTE = "This ticket has been returned and is no longer valid.";

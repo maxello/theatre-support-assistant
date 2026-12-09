@@ -39,7 +39,7 @@ export const Day = z
   .refine(isCalendarDay, { message: "Not a calendar day" });
 
 // Strict tool use does not guarantee enum casing: lowercase strings first.
-const lowercase = (value: unknown) =>
+export const lowercase = (value: unknown) =>
   typeof value === "string" ? value.toLowerCase() : value;
 
 export const SearchEventsInput = z

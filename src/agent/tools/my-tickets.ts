@@ -15,8 +15,8 @@ import {
 } from "../events";
 import { HallLayout, type SeatSection } from "@/db/seed/halls";
 import { addDays, londonInstant } from "@/db/seed/london-time";
-import { MyTicket } from "@/server/my-tickets";
-import { priceLabel, whenLabel } from "./labels";
+import { UpcomingTicket } from "@/server/my-tickets";
+import { priceLabel, whenLabel, zoneLabel } from "./labels";
 import { Day } from "./playbill";
 import { defineTool, type AnyAgentTool } from "./registry";
 
@@ -54,7 +54,8 @@ export const GetMyTicketsInput = z
     }
   });
 
-const ToolTicket = MyTicket.extend({
+// The data layer's ticket (with the seat's view) plus code-made labels.
+const ToolTicket = UpcomingTicket.extend({
   whenLabel: z.string().min(1),
   priceLabel: z.string().min(1),
 });
@@ -71,7 +72,8 @@ export type GetMyTicketsOutput = z.infer<typeof GetMyTicketsOutput>;
 
 // What the model gets and tool_calls stores (Decision log "US-7a details"):
 // labels and seat fields; no ticket ids, holder name, instants, pence or
-// seat maps.
+// seat maps. The zone label and the seat's view replace the raw zone key
+// (Decision log "Own seat view").
 export const GetMyTicketsModelView = z.strictObject({
   tickets: z
     .array(
@@ -86,7 +88,8 @@ export const GetMyTicketsModelView = z.strictObject({
         section: z.enum(["studio", "stalls", "balcony"]),
         row: z.number().int(),
         number: z.number().int(),
-        priceZone: z.string(),
+        zoneLabel: z.string().min(1).nullable(),
+        view: z.string().nullable(),
         priceLabel: z.string().min(1),
       }),
     )
@@ -129,7 +132,11 @@ export interface MyTicketsData {
     from?: Date;
     to?: Date;
     limit: number;
-  }): Promise<{ holderName: string; tickets: MyTicket[]; total: number }>;
+  }): Promise<{
+    holderName: string;
+    tickets: UpcomingTicket[];
+    total: number;
+  }>;
   // Hall, seats and sold seats of these events.
   seatMaps(args: { eventIds: string[] }): Promise<SeatMapRow[]>;
 }
@@ -227,7 +234,8 @@ function toModelView(output: GetMyTicketsOutput) {
       section: ticket.seat.section,
       row: ticket.seat.row,
       number: ticket.seat.number,
-      priceZone: ticket.seat.priceZone,
+      zoneLabel: zoneLabel(ticket.seat.priceZone),
+      view: ticket.view,
       priceLabel: ticket.priceLabel,
     })),
     moreCount: output.moreCount,
@@ -236,7 +244,7 @@ function toModelView(output: GetMyTicketsOutput) {
 
 // What, when, when not and formats (SPEC §6.2). No dates: these are part of
 // the cached prefix.
-const GET_MY_TICKETS_DESCRIPTION = `Lists the visitor's own tickets for performances that have not started yet, both valid and returned, with the performance, hall and seat. Use it for every question about the visitor's tickets, seats or bookings, and again whenever the visitor refers to a ticket from an earlier answer. Optional range: date_from and date_to, London calendar days as YYYY-MM-DD, both or neither, from date_from to date_to inclusive; for one day give the same day twice. With a range the result holds only tickets in that range; leave both out for a question without a time. Returns at most ${MY_TICKETS_LIMIT} tickets in start order, each with its status (valid, or returned and no longer valid), the performance's eventId, title, genre and status, the hall, a when label, the seat and a price label, plus moreCount, the number of further tickets. Quote dates, times and prices only from these labels. The visitor sees every ticket in the result as a card, and a seat map card for each performance with a valid ticket. Do not use it for the playbill (use search_events) or for free seats (use get_availability).`;
+const GET_MY_TICKETS_DESCRIPTION = `Lists the visitor's own tickets for performances that have not started yet, both valid and returned, with the performance, hall and seat. Use it for every question about the visitor's tickets, seats or bookings, and again whenever the visitor refers to a ticket from an earlier answer. Optional range: date_from and date_to, London calendar days as YYYY-MM-DD, both or neither, from date_from to date_to inclusive; for one day give the same day twice. With a range the result holds only tickets in that range; leave both out for a question without a time. Returns at most ${MY_TICKETS_LIMIT} tickets in start order, each with its status (valid, or returned and no longer valid), the performance's eventId, title, genre and status, the hall, a when label, the seat, its zone label, a description of the view from the seat (the view can be missing) and a price label, plus moreCount, the number of further tickets. Quote dates, times and prices only from these labels. The visitor sees every ticket in the result as a card, and a seat map card for each performance with a valid ticket. Do not use it for the playbill (use search_events) or for free seats (use get_availability).`;
 
 export function createMyTicketsTools(data: MyTicketsData): AnyAgentTool[] {
   return [

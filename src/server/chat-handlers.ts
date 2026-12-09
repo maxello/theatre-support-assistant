@@ -19,6 +19,7 @@ import { runAgent } from "@/agent/run-agent";
 import { createMyTicketsTools } from "@/agent/tools/my-tickets";
 import { createPlaybillTools } from "@/agent/tools/playbill";
 import type { AnyAgentTool } from "@/agent/tools/registry";
+import { createSeatInfoTools } from "@/agent/tools/seat-info";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   ChatBody,
@@ -30,6 +31,7 @@ import { logError } from "./log";
 import { isSameOrigin } from "./origin";
 import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
+import { createSeatInfoData } from "./seats";
 import { getRequestSession, type CurrentSession } from "./session";
 
 export const HANDED_OFF_NOTICE =
@@ -76,6 +78,7 @@ export function createChatDeps({
     tools: [
       ...createPlaybillTools(createPlaybillData(db)),
       ...createMyTicketsTools(createMyTicketsData(db)),
+      ...createSeatInfoTools(createSeatInfoData(db)),
     ],
     runAgent,
     runInBackground,

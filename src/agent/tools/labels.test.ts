@@ -5,6 +5,7 @@ import {
   rangeLabel,
   timeLabel,
   whenLabel,
+  zoneLabel,
 } from "./labels";
 
 // US-6a AC1 (Decision log "Dates in playbill answers"; plan D3): labels are
@@ -155,5 +156,25 @@ describe("priceLabel", () => {
     [0, "£0"],
   ])("formats %i pence as %s", (pence, label) => {
     expect(priceLabel(pence)).toBe(label);
+  });
+});
+
+// US-8a (plan D2): the seed's price zone words, moved from the ticket card
+// so get_seat_info can use them; an unknown key is null (the card keeps its
+// own "Price" fallback).
+describe("zoneLabel", () => {
+  it.each([
+    ["stalls-front", "Front stalls"],
+    ["stalls-rear", "Rear stalls"],
+    ["studio-front", "Front studio"],
+    ["studio-rear", "Rear studio"],
+    ["balcony", "Balcony"],
+  ])("words %s as %s", (key, label) => {
+    expect(zoneLabel(key)).toBe(label);
+  });
+
+  it("gives null for an unknown key", () => {
+    expect(zoneLabel("foreign")).toBeNull();
+    expect(zoneLabel("")).toBeNull();
   });
 });
