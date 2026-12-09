@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-7c static seat map (Decision log "US-7 split", "Seat map on phones"); branch `feat/us-7c-seat-map`
+**Next task:** `/open-pr` for US-7c and the manual preview checks (US-7c notes); then resolve SPEC §13 #18 before US-8
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -17,7 +17,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-4 | Programme-style design system | 1.5 | done | 2026-12-03 |
 | US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route; 5c: chat page) | 2 | done | 2026-12-05 |
 | US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | done | 2026-12-06 |
-| US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | in progress | |
+| US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | done | 2026-12-09 |
 | US-8 | Explore a seat | 2 | todo | |
 | US-9 | Fair demo limits | 3 | todo | |
 | US-10 | Conversation data expiry | 3 | todo | |
@@ -182,6 +182,19 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Not checkable in the browser: a cancelled performance (none in the seed; unit and component tests K4, K5, V5 only).
   - For US-7c (design, 2026-12-09): the user rejected the whole hall scaled to a 360px card (seats about 9px) and chose the crop around the customer's seats (prototype section "Seat map on a phone", variant 1; DESIGN.md §5.8 "Narrow cards", Decision log "Seat map on phones"). Open for US-8: "Expand map" on a phone and touch targets (SPEC §13 #18).
   - For US-7c: the seat map is already a member of the "Your tickets" run (`cardRuns`) and is skipped in `ReplyCards`; render it there. Seat maps are counted in the announcement (user, 2026-12-09): "2 tickets and a seat map shown.", "N seat maps" for more than one. A reply whose only cards are seat maps renders no list but its item still gets the full-width class (`replyItem` keys on any cards); harmless until 7c renders the map.
+- US-7c (reviewed 2026-12-09, branch `feat/us-7c-seat-map`): `SeatMapCard` (`src/ui/seat-map-card.tsx`, DESIGN.md §5.8: `figure` named by its `h2`, header, "Your seat(s) in gold", map area, legend of four states) and pure geometry in `src/ui/seat-map-geometry.ts` (`cropWindow`, `seatsInWindow`, `stagePath`, `stageLabelPoint`, `seatMark`, `seatName`, `rowLabels`, `sectionLabels`); two views in `.seat-map-area` (container query at 480px: `.seat-map-narrow` with the dashed `.seat-map-crop` and the caption, `.seat-map-whole`; the hidden one `display: none`); `ReplyCards` renders seat maps in the "Your tickets" run in stored order (a maps-only reply is a list too); `announcementFor(reply, performances, tickets, maps)` ("a seat map", capitalised when first; ", " and " and "); seat map rules in `globals.css`. Decision log "Seat map on phones", "US-7c details"; DESIGN.md §5.8 "Narrow cards" and drawing values. Notes:
+  - Design step first: three phone variants in the prototype (section "Seat map on a phone"); the user chose the crop. Gestures (pan or zoom) in the crop were rejected: "Expand map" (US-8) is the way to the whole hall.
+  - Approved test edits: reply-cards L2, L3; chat-controller C3, T5; ticket-cards.spec test 1 (hidden-map checks dropped) and persona A's announcement; C3 caption looked up in `.seat-map-narrow` (the outline wraps the SVG only); E7 legend lines as plain text (Playwright aria templates take `/re/` without flags, checked in `cachedRegex`).
+  - Red-test review: G5 rebuilt on a synthetic hall (the seed Main Hall window always fits, checked by a run); added the crop outline (e2e) and both-ends row numbers (card test). Beyond the plan, accepted: a one-seat-row fallback in `rowLabels` (label along the seat's angle, R2).
+  - Review: code-reviewer and security-reviewer, no findings; mis-encoded comments fixed (`9978425`).
+  - Checked by the tech lead: lint, typecheck, format check, `npm test` (595), full `npm run e2e` (49).
+  - Manual checks on the PR preview (real model):
+    - [ ] Persona A "What are my tickets?": two ticket cards, then the map with both gold seats; the same after a reload.
+    - [ ] Phone (360px, real device or DevTools): the crop shows the stage corner and both seats, dashed outline, caption, row numbers at the right end; seats readable; no sideways scroll. Note whether the 11-unit row numbers (about 9px in the crop) read well.
+    - [ ] 320px and 1024px: crop vs whole hall, no overflow; header and legend wrap cleanly.
+    - [ ] Persona B (returned only): no map. Persona C: no cards.
+    - [ ] Screen reader (optional): the map group and the two gold seats are named; the announcement says "2 tickets and a seat map shown."
+  - For US-8: resolve SPEC §13 #18 first ("Expand map" on a phone, touch target size; the crop's seat pitch is about 27px). Seats are `g role="img"` today; selection turns them into focusable controls with roving `tabindex` (DESIGN.md §5.8 "Keyboard") and adds the Selected and Focus overlays and their legend items. The crop names seats up to 15 units outside its window (Q5). A "ticket not found" state is needed only for live `get_seat_info` requests (Decision log "US-7 details").
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
