@@ -1,4 +1,4 @@
-// The seat map's geometry (US-7c; DESIGN.md В§5.8; Decision log "Seat map on
+// The seat map's geometry (US-7c; DESIGN.md §5.8; Decision log "Seat map on
 // phones", "US-7c details"): pure functions over the stored `seat_map`
 // snapshot, never model text. Coordinates are the hall layout's SVG units.
 
@@ -25,7 +25,7 @@ export interface RowLabel {
   y: number;
 }
 
-// The crop window (DESIGN.md В§5.8 "Narrow cards").
+// The crop window (DESIGN.md §5.8 "Narrow cards").
 const CROP_PADDING = 34;
 const CROP_MIN_WIDTH = 360;
 const CROP_MIN_HEIGHT_RATIO = 0.75;
@@ -114,7 +114,7 @@ const fmt = (v: number) => String(Math.round(v * 100) / 100 + 0);
 
 // The closed stage outline through the seed points, which are never moved:
 // vertices turning by less than 20 degrees are Catmull-Rom curves (as cubic
-// BГ©ziers), sharper ones stay corners (straight segments as curves).
+// Béziers), sharper ones stay corners (straight segments as curves).
 export function stagePath(points: readonly Point[]): string {
   const n = points.length;
   const at = (i: number) => points[((i % n) + n) % n];
@@ -146,7 +146,7 @@ export function stageLabelPoint(points: readonly Point[]): [number, number] {
   return [mean(points.map((p) => p[0])), mean(points.map((p) => p[1]))];
 }
 
-// A seat's mark by its one state (DESIGN.md В§5.8): a circle, or for a
+// A seat's mark by its one state (DESIGN.md §5.8): a circle, or for a
 // wheelchair space a square of the same diameter, rotated with the seat.
 export function seatMark(
   seat: Pick<SeatMapSeat, "state" | "isWheelchair" | "angle">,
