@@ -215,7 +215,7 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Narrow cards (crop).** Prototype: the "Seat map on a phone" section of the direction 2 artifact, variant 1. When the map area (the SVG's box inside the card) is narrower than 480px, the map shows the part of the hall around the customer's seats instead of the whole hall scaled down (the Main Hall would put seats at about 9px on a 360px phone). From 480px up it shows the whole hall.
 - The window is computed in code from the seat map payload, never from model text: the box around the `yours` seats and the stage vertex nearest their centre, padded by 34 units, widened to at least 360 units and to a height of at least 0.75 of its width, centred on that box and clamped to the hall's `viewBox`. A window that would not fit shows the whole hall. On a 360px phone this gives seats of about 16px and a seat pitch of about 27px.
-- Drawn the same way as the whole hall (same states, stage, aisles, labels), with the crop's `viewBox`. Row numbers sit at both ends of each row, because the crop can cut off the left end.
+- Drawn the same way as the whole hall (same states, stage, aisles, labels), with the crop's `viewBox`. Row numbers sit at both ends of each row, because the crop can cut off the left end. A row cut at both ends has no number in the crop (accepted for US-7c; the whole hall with numbers comes with "Expand map", US-8).
 - A 1px dashed `paper-muted` outline, 2px outside the SVG, marks the cut edges; under it "Part of the hall around your seats." in small `paper-muted` text.
 - Which view shows is decided by a container query on the card, not by script, so the server render and the first client render match.
 
