@@ -212,7 +212,13 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat. Clicking a seat selects it. The details panel shows section, row, seat, status, zone, price, access and view, from `get_seat_info` data (US-8).
 
-**Expand.** "Expand map" widens the map to the card's full width and shows seat numbers; the button's `aria-expanded` follows.
+**Narrow cards (crop).** Prototype: the "Seat map on a phone" section of the direction 2 artifact, variant 1. When the map area (the SVG's box inside the card) is narrower than 480px, the map shows the part of the hall around the customer's seats instead of the whole hall scaled down (the Main Hall would put seats at about 9px on a 360px phone). From 480px up it shows the whole hall.
+- The window is computed in code from the seat map payload, never from model text: the box around the `yours` seats and the stage vertex nearest their centre, padded by 34 units, widened to at least 360 units and to a height of at least 0.75 of its width, centred on that box and clamped to the hall's `viewBox`. A window that would not fit shows the whole hall. On a 360px phone this gives seats of about 16px and a seat pitch of about 27px.
+- Drawn the same way as the whole hall (same states, stage, aisles, labels), with the crop's `viewBox`. Row numbers sit at both ends of each row, because the crop can cut off the left end.
+- A 1px dashed `paper-muted` outline, 2px outside the SVG, marks the cut edges; under it "Part of the hall around your seats." in small `paper-muted` text.
+- Which view shows is decided by a container query on the card, not by script, so the server render and the first client render match.
+
+**Expand.** "Expand map" widens the map to the card's full width and shows seat numbers; the button's `aria-expanded` follows. What it does on a narrow card is open (SPEC §13 #18, US-8).
 
 ### 5.9 "Assistant is replying"
 
@@ -292,7 +298,7 @@ Keep this table in step with the test's pair list when either changes.
 
 ## 9. Responsive and accessible
 
-- Chat cards are fluid; their header switches with a container query (§5.1). The seat map scales to the card width; the expanded view gives the larger map.
+- Chat cards are fluid; their header switches with a container query (§5.1). The seat map scales to the card width when its area is 480px or wider; below that it shows the crop around the customer's seats (§5.8). The expanded view gives the larger map.
 - Touch targets at least 44px (buttons). Inputs 16px.
 - Focus is always visible (`:focus-visible` ring, 2px `paper`, offset 3px; on seats the focus ring overlay).
 - Every SVG either has an accessible name (seat map, seats) or is `aria-hidden` (flourish, flame, holes).
