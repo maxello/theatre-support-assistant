@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-8a (seat facts, tool `get_seat_info`, seat route) on `feat/us-8a-seat-info`; SPEC §13 #18 resolved 2026-12-09 (Decision log "Seat map by touch", "Seat details", "US-8 split")
+**Next task:** `/open-pr` for US-8a and the manual preview checks (US-8a notes); then US-8b (interactive seat map and details)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -196,6 +196,18 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] Persona B (returned only): one returned card, no map. Persona C: no cards.
     - [ ] Screen reader (optional, not checked): the map group and the two gold seats are named; the announcement says "2 tickets and a seat map shown."
   - For US-8: resolve SPEC §13 #18 first ("Expand map" on a phone, touch target size, row numbers in a crop that cuts rows at both ends; the crop's seat pitch is about 27px). Seats are `g role="img"` today; selection turns them into focusable controls with roving `tabindex` (DESIGN.md §5.8 "Keyboard") and adds the Selected and Focus overlays and their legend items. The crop names seats up to 15 units outside its window (Q5). A "ticket not found" state is needed only for live `get_seat_info` requests (Decision log "US-7 details").
+- US-8a (reviewed 2026-12-09, branch `feat/us-8a-seat-info`): `getSeatFacts(db, ref)` in `src/server/seats.ts`, the one function behind the route and the tool (strict `SeatFacts`: hall key and name, section, row, number, price zone, pence, wheelchair flag, view; no event, availability, ids or holder); tool `get_seat_info` in `src/agent/tools/seat-info.ts` (strict input, lowercased hall and section, row and seat 1-9999; the model gets `hallName`, `zoneLabel`, `priceLabel`, `wheelchairSpace`, `view`; `SEAT_NOT_FOUND` for any unknown position; no card, no `forModel`); `GET /api/halls/:key/seats/:section/:row/:n` (`src/server/seat-handlers.ts`: customer session 401, then any invalid param or unknown seat 404, body `{ seat }` validated, `private, no-store`); "Seats" rules in the prompt; zone words moved to `zoneLabel` in `src/agent/tools/labels.ts` (`priceZoneLabel` keeps the "Price" fallback); `lowercase` exported from `playbill.ts`. Decision log "Seat details", "Seat map by touch", "US-8 split". Notes:
+  - Approved test edit: `chat-handlers.test.ts` tool list gains `get_seat_info`.
+  - Red-test review: unit 50 and DB 29 red on assertions; F0/F2, S3, S12, S13 passed on the stubs, guarded by F1 and S1.
+  - Review: code-reviewer and security-reviewer, no findings.
+  - Checked by the tech lead: lint, typecheck, format check, `npm test` (662), `npm run test:db` (189). No e2e (no UI change).
+  - Manual checks on the PR preview (real model):
+    - [ ] Persona A "What's the view from my seat?": `get_my_tickets` then `get_seat_info`; view and price in the text come from the tool.
+    - [ ] "Is stalls row 1 seat 5 free?": says plainly it cannot check a single seat, may offer the count via `get_availability`, implies nothing about the seat.
+    - [ ] A seat that does not exist (e.g. stalls row 20): not found, nothing invented.
+    - [ ] `/api/halls/large/seats/stalls/7/1` signed in as a customer: JSON facts; signed out: 401.
+  - For US-8b: the details panel calls the 8a route and shows state from the card snapshot (Decision log "Seat details"); render `viewDescription` and the hall name as escaped text (security review note); 404 shows the plain "not found" state.
+  - `get_my_tickets` still gives the model the raw price zone key (`stalls-front`) while `get_seat_info` gives words; align with `zoneLabel` if the preview shows the model repeating keys.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
