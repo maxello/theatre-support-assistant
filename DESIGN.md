@@ -185,10 +185,11 @@ On the pinstripe. Header (§5.1): hall label, script word "Admit one", Prata tit
 
 ### 5.8 Seat map
 
-Inside its own card, on the pinstripe, stacked under the ticket when both are in a reply. Header (§5.1): hall label and the show title; when group with the gold time. A divider row under the header; a tools row (a label such as "Emma Carter's seats in gold" and the "Expand map" button); the SVG; the seat details panel; a divider row; the legend.
+Inside its own card, on the pinstripe, stacked under the ticket when both are in a reply. Header (§5.1): hall label and the show title; when group with the gold time. A divider row under the header; a tools row (the label "Your seat in gold" or "Your seats in gold", by the number of `yours` seats, and from US-8 the "Expand map" button); the SVG; the seat details panel; a divider row; the legend.
 
 - The SVG is drawn from `halls.layout` and seat coordinates from the database (SPEC §4), no library. The stage outline is a smooth curve through the seed points: vertices where the outline turns by less than 20° are drawn as Catmull-Rom curves (cubic Béziers), sharper vertices stay corners. The points themselves are never changed.
-- Stage: `curtain` fill, 1.5px `paper-muted` outline, "Stage" in Prata. Aisles: dotted `paper-muted` lines. Section labels in Prata, row numbers (Inter, 11px) at the left end of each row.
+- Stage: `curtain` fill, 1.5px `paper-muted` outline, "Stage" in Prata, 20 units, at the mean of the stage points. Aisles: `paper-muted` lines, 1px, dash array `1 6`, round caps. Section labels in Prata, 22 units. Row numbers in Inter, 11 units, at the left end of each row, 24 units beyond the end seat along the line from the next seat in the row. All sizes are SVG user units and scale with the map.
+- Legend: a list of a 26px seat icon and a label (label style, `paper-muted`): Available, Sold, Your seat, Wheelchair space; from US-8 also Selected and Keyboard focus.
 
 **Seat states** (precedence: yours > sold > available):
 
@@ -196,8 +197,8 @@ Inside its own card, on the pinstripe, stacked under the ticket when both are in
 |---|---|
 | Available | Circle r=10, `crimson` fill, 1.75px `paper-muted` outline |
 | Sold | Small filled circle r=5.5, `seat-sold`, no outline |
-| Yours | Circle r=10.5, `gold` fill, a `curtain` dot in the centre |
-| Wheelchair | The same state drawn as a square (rotated with the seat), on any state |
+| Yours | Circle r=10.5, `gold` fill, a `curtain` dot (r=3) in the centre |
+| Wheelchair | The same state drawn as a square (rotated with the seat), on any state: side = the state's circle diameter (available 20, sold 11, yours 21), corner radius 2 |
 
 **Overlays**, combinable with any state and with each other:
 
