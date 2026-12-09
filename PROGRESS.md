@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `/open-pr` for US-7c and the manual preview checks (US-7c notes); then resolve SPEC §13 #18 before US-8
+**Next task:** US-8a (seat facts, tool `get_seat_info`, seat route) on `feat/us-8a-seat-info`; SPEC §13 #18 resolved 2026-12-09 (Decision log "Seat map by touch", "Seat details", "US-8 split")
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -18,7 +18,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route; 5c: chat page) | 2 | done | 2026-12-05 |
 | US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | done | 2026-12-06 |
 | US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | done | 2026-12-09 |
-| US-8 | Explore a seat | 2 | todo | |
+| US-8 | Explore a seat (8a: seat facts, tool and route; 8b: interactive map and details; 8c: "Expand map" dialog) | 2 | in progress | |
 | US-9 | Fair demo limits | 3 | todo | |
 | US-10 | Conversation data expiry | 3 | todo | |
 | US-11 | FAQ answers with verbatim quotes | 4 | todo | |
