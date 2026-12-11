@@ -1,13 +1,15 @@
 ---
 name: implement-story
 description: Implementer workflow for one SPEC.md user story, from questions to a plan, red tests, implementation, commit, code and security review and approved fixes, stopping for review after each step. Takes the task prompt written by the tech-lead session.
-argument-hint: "[tech-lead task prompt for US-N]"
+argument-hint: "[US-N, then the tech-lead task prompt in the next message]"
 disable-model-invocation: true
 ---
 
 # Implement story
 
 Task from the tech lead: $ARGUMENTS
+
+If the task above is empty or only a story id, the prompt itself comes in the next message. Unless it is already here, don't read, search or change anything: say you are waiting for the prompt, and stop. Start at step 1 when it arrives.
 
 Follow CLAUDE.md throughout (hard rules, commands, Conventional Commits, the uppercase-drive note for Vitest). Steps end with **STOP**: wait for my reply before the next step. Between steps I review your output with the tech-lead session; its decisions reach you through me.
 

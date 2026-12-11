@@ -24,8 +24,8 @@ Arguments:
 
 ## Preparing a story
 - Check the story's dependencies: earlier stories done, open questions resolved. If a decision is missing, ask the user and record the answer in the SPEC Decision log before writing the prompt.
-- Write one implementer prompt, in English, in a fenced block, ready to paste into the implementer session. Its first line is `/implement-story US-N <title>`, and the rest of the block follows it:
-  - goal and story id, with the SPEC sections to read;
+- Write one implementer prompt, in English, as two fenced blocks: first `/implement-story US-N` alone, which the user sends as its own message, then the prompt body, which the user pastes as the next message. Never put the command and the body in one block: a pasted message reaches the session as plain text, so the skill does not start. The body contains:
+  - goal, story id and title, with the SPEC sections to read;
   - acceptance criteria (from §11.2, plus anything agreed since);
   - explicit boundaries: what not to build, which later stories not to touch;
   - required tests;
