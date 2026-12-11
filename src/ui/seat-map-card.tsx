@@ -1,15 +1,26 @@
+"use client";
+
 // The seat map card (SPEC §9.1, §9.2 item 3; DESIGN.md §5.1, §5.8; Decision
-// log "Seat map on phones", "US-7c details"): a static SVG of the hall from
-// the stored `seat_map` snapshot only. Two views: the crop around the
+// log "Seat map on phones", "US-7c details", "US-8b details"): an SVG of the
+// hall from the stored `seat_map` snapshot only. Two views: the crop around the
 // customer's seats on a narrow map area, the whole hall from 480px; a
 // container query picks one (no script, so the server and the first client
 // render match), and the other is `display: none` (out of the accessibility
-// tree). Every text is React text (escaped). Seats are named images, not
-// focusable or clickable (US-8 adds selection and the keyboard).
+// tree). Every text is React text (escaped). Seats are controls with one tab
+// stop per view (a seat cut by the crop's edge is a named image); both views
+// share one selection, whose details show under the map. Nothing is booked.
 
-import { useId } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 import type { SeatMapCardData, SeatMapSeat } from "@/agent/events";
 import { cardDayLabel, timeLabel } from "@/agent/tools/labels";
+import { createSeatDetails } from "./seat-details";
+import { SeatDetailsPanel } from "./seat-details-panel";
 import {
   cropWindow,
   rowLabels,
@@ -21,6 +32,13 @@ import {
   stagePath,
   type ViewBox,
 } from "./seat-map-geometry";
+import {
+  controlSeats,
+  moveSeat,
+  seatKey,
+  seatKeyAction,
+  tabStop,
+} from "./seat-navigation";
 
 const label = "text-label text-paper-muted uppercase";
 
@@ -55,16 +73,63 @@ function SeatShape({
   );
 }
 
+// The overlays (DESIGN.md §5.8). Where the Focus ring shows: globals.css.
+const SelectedRing = () => <circle className="seat-selected-ring" r={14.5} />;
+const FocusRing = () => <circle className="seat-focus-ring" r={18.5} />;
+
 interface SeatMapSvgProps {
   data: SeatMapCardData;
   name: string;
   viewBox: ViewBox;
   seats: readonly SeatMapSeat[];
   bothEnds: boolean;
+  // The seats drawn that can be selected; the others stay images.
+  controls: readonly SeatMapSeat[];
+  // The selected seat, and the one last focused or clicked (seatKey).
+  selected: string | null;
+  active: string | null;
+  onSelect?: (seat: SeatMapSeat) => void;
+  onActive?: (key: string) => void;
 }
 
-function SeatMapSvg({ data, name, viewBox, seats, bothEnds }: SeatMapSvgProps) {
+export function SeatMapSvg({
+  data,
+  name,
+  viewBox,
+  seats,
+  bothEnds,
+  controls,
+  selected,
+  active,
+  onSelect,
+  onActive,
+}: SeatMapSvgProps) {
   const { layout } = data.hall;
+  const controlKeys = new Set(controls.map(seatKey));
+  const stop = tabStop(controls, active);
+
+  function onKeyDown(event: KeyboardEvent<SVGGElement>, seat: SeatMapSeat) {
+    const action = seatKeyAction(event);
+    // Escape is the card's (it also works in the details panel).
+    if (!action || action.type === "close") return;
+    // Arrows and Space never scroll the log, at an edge either.
+    event.preventDefault();
+    if (action.type === "select") {
+      onSelect?.(seat);
+      return;
+    }
+    const to = moveSeat(
+      controls,
+      layout.sections.map((s) => s.section),
+      seatKey(seat),
+      action.direction,
+    );
+    if (to === null) return;
+    event.currentTarget.ownerSVGElement
+      ?.querySelector<SVGGElement>(`[data-seat="${to}"]`)
+      ?.focus();
+  }
+
   const [sx, sy] = stageLabelPoint(layout.stage.points);
   return (
     <svg
@@ -101,17 +166,46 @@ function SeatMapSvg({ data, name, viewBox, seats, bothEnds }: SeatMapSvgProps) {
           </text>
         ))}
       </g>
-      {seats.map((seat) => (
-        <g
-          key={`${seat.section}:${seat.row}:${seat.number}`}
-          role="img"
-          aria-label={seatName(seat)}
-          className={`seat seat-${seat.state}`}
-          transform={`translate(${fmt(seat.x)} ${fmt(seat.y)})`}
-        >
-          <SeatShape seat={seat} />
-        </g>
-      ))}
+      {seats.map((seat) => {
+        const key = seatKey(seat);
+        const common = {
+          "aria-label": seatName(seat),
+          className: `seat seat-${seat.state}`,
+          transform: `translate(${fmt(seat.x)} ${fmt(seat.y)})`,
+        };
+        const mark = (
+          <>
+            <SeatShape seat={seat} />
+            {key === selected && <SelectedRing />}
+          </>
+        );
+        if (!controlKeys.has(key)) {
+          return (
+            <g key={key} role="img" {...common}>
+              {mark}
+            </g>
+          );
+        }
+        return (
+          <g
+            key={key}
+            role="button"
+            tabIndex={key === stop ? 0 : -1}
+            aria-pressed={key === selected}
+            data-seat={key}
+            {...common}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              onSelect?.(seat);
+            }}
+            onFocus={() => onActive?.(key)}
+            onKeyDown={(event) => onKeyDown(event, seat)}
+          >
+            {mark}
+            <FocusRing />
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -119,6 +213,7 @@ function SeatMapSvg({ data, name, viewBox, seats, bothEnds }: SeatMapSvgProps) {
 const LEGEND: {
   text: string;
   seat: Pick<SeatMapSeat, "state" | "isWheelchair" | "angle">;
+  ring?: "selected" | "focus";
 }[] = [
   {
     text: "Available",
@@ -133,27 +228,92 @@ const LEGEND: {
     text: "Wheelchair space",
     seat: { state: "available", isWheelchair: true, angle: 0 },
   },
+  {
+    text: "Selected",
+    seat: { state: "available", isWheelchair: false, angle: 0 },
+    ring: "selected",
+  },
+  {
+    text: "Keyboard focus",
+    seat: { state: "available", isWheelchair: false, angle: 0 },
+    ring: "focus",
+  },
 ];
 
 interface SeatMapCardProps {
   data: SeatMapCardData;
   // The instant "Today" and "Tomorrow" are worded against.
   now: Date;
+  // The session has ended: go to the login screen.
+  onUnauthorized?: () => void;
 }
 
-export function SeatMapCard({ data, now }: SeatMapCardProps) {
+export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
   const titleId = useId();
+  const mapRef = useRef<HTMLDivElement>(null);
+  // One selection per card, shared by both views (the props it captures stay
+  // valid, as in chat.tsx).
+  const [details] = useState(() =>
+    createSeatDetails({
+      hallKey: data.hall.key,
+      fetch: (input, init) => fetch(input, init),
+      onUnauthorized: () => onUnauthorized?.(),
+    }),
+  );
+  const state = useSyncExternalStore(
+    details.subscribe,
+    details.getState,
+    details.getState,
+  );
+  const [active, setActive] = useState<string | null>(null);
+  const selected = state.status === "idle" ? null : seatKey(state.seat);
+
+  // Focuses the selected seat in the view shown now, or that view's tab
+  // stop when the seat is not a control there (the card became narrower).
+  function focusSelected() {
+    const svg = [
+      ...(mapRef.current?.querySelectorAll(".seat-map-svg") ?? []),
+    ].find((el) => el.getClientRects().length > 0);
+    const target =
+      svg?.querySelector<SVGGElement>(`[data-seat="${selected}"]`) ??
+      svg?.querySelector<SVGGElement>('[tabindex="0"]');
+    target?.focus();
+  }
+
+  // Focus moves before the panel's buttons go.
+  function close() {
+    focusSelected();
+    details.close();
+  }
+
+  function retry() {
+    focusSelected();
+    void details.retry();
+  }
+
+  function onEscape(event: KeyboardEvent) {
+    if (selected !== null && seatKeyAction(event)?.type === "close") close();
+  }
+
   const startsAt = new Date(data.event.startsAt);
   const name = `${data.hall.name} seat map for ${data.event.title}`;
   const yours = data.seats.filter((s) => s.state === "yours").length;
   const crop = cropWindow(data.hall.layout, data.seats);
+  const selection = {
+    selected,
+    active,
+    onSelect: (seat: SeatMapSeat) => void details.select(seat),
+    onActive: setActive,
+  };
   const whole = (
     <SeatMapSvg
       data={data}
       name={name}
       viewBox={data.hall.layout.viewBox}
       seats={data.seats}
+      controls={controlSeats(data.seats, null)}
       bothEnds={false}
+      {...selection}
     />
   );
   return (
@@ -183,32 +343,37 @@ export function SeatMapCard({ data, now }: SeatMapCardProps) {
             {yours === 1 ? "Your seat in gold" : "Your seats in gold"}
           </p>
         )}
-        <div className="seat-map-area">
-          {crop ? (
-            <>
-              <div className="seat-map-narrow">
-                <div className="seat-map-crop">
-                  <SeatMapSvg
-                    data={data}
-                    name={name}
-                    viewBox={crop}
-                    seats={seatsInWindow(data.seats, crop)}
-                    bothEnds
-                  />
+        <div className="grid gap-3.5" onKeyDown={onEscape}>
+          <div ref={mapRef} className="seat-map-area">
+            {crop ? (
+              <>
+                <div className="seat-map-narrow">
+                  <div className="seat-map-crop">
+                    <SeatMapSvg
+                      data={data}
+                      name={name}
+                      viewBox={crop}
+                      seats={seatsInWindow(data.seats, crop)}
+                      controls={controlSeats(data.seats, crop)}
+                      bothEnds
+                      {...selection}
+                    />
+                  </div>
+                  <p className="mt-2 text-small text-paper-muted">
+                    Part of the hall around your seats.
+                  </p>
                 </div>
-                <p className="mt-2 text-small text-paper-muted">
-                  Part of the hall around your seats.
-                </p>
-              </div>
-              <div className="seat-map-whole">{whole}</div>
-            </>
-          ) : (
-            whole
-          )}
+                <div className="seat-map-whole">{whole}</div>
+              </>
+            ) : (
+              whole
+            )}
+          </div>
+          <SeatDetailsPanel state={state} onClose={close} onRetry={retry} />
         </div>
         <div aria-hidden="true" className="holes -mx-5" />
         <ul className="flex flex-wrap gap-x-4.5 gap-y-2">
-          {LEGEND.map(({ text, seat }) => (
+          {LEGEND.map(({ text, seat, ring }) => (
             <li key={text} className={`flex items-center gap-1.5 ${label}`}>
               <svg
                 aria-hidden="true"
@@ -217,6 +382,8 @@ export function SeatMapCard({ data, now }: SeatMapCardProps) {
               >
                 <g className={`seat seat-${seat.state}`}>
                   <SeatShape seat={seat} />
+                  {ring === "selected" && <SelectedRing />}
+                  {ring === "focus" && <FocusRing />}
                 </g>
               </svg>
               {text}

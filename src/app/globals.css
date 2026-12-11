@@ -344,6 +344,38 @@
     fill: var(--color-curtain);
   }
 
+  /* Overlays (DESIGN.md §5.8), on any state. On a seat the Focus ring takes
+     the place of the focus outline (after a click the browser draws one on
+     SVG elements too) and shows only with keyboard focus;
+     in the legend it always shows. */
+  .seat[role="button"] {
+    cursor: pointer;
+  }
+
+  .seat:focus {
+    outline: none;
+  }
+
+  .seat-selected-ring,
+  .seat-focus-ring {
+    fill: none;
+    stroke-width: 2;
+    pointer-events: none;
+  }
+
+  .seat-selected-ring {
+    stroke: var(--color-gold);
+    stroke-dasharray: 5 4;
+  }
+
+  .seat-focus-ring {
+    stroke: var(--color-paper);
+  }
+
+  .seat-map-svg .seat:not(:focus-visible) .seat-focus-ring {
+    display: none;
+  }
+
   /* DESIGN.md §5.5: the gilt flourish (inline SVG, 150 × 14). */
   .orn {
     display: block;

@@ -2,13 +2,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SeatMapCardData, SeatMapSeat } from "@/agent/events";
 import { buildHalls } from "@/db/seed/halls";
-import { SeatMapCard } from "./seat-map-card";
+import { SeatMapCard, SeatMapSvg } from "./seat-map-card";
+import { cropWindow, seatName, seatsInWindow } from "./seat-map-geometry";
 
 // US-7c AC1-AC5, AC8 (plan C1-C6; DESIGN.md §5.1, §5.8; SPEC §8.4; Decision
 // log "Seat map on phones", "US-7c details"): the seat map card renders the
 // stored snapshot as escaped text and a static SVG: header, tools label,
 // both views (crop and whole hall; the container query picks one, checked
 // in e2e), named seats, decorative parts hidden, legend.
+// US-8b AC1, AC3, AC5, AC6 (plan C2, C4, C8-C11): seats are controls with
+// one tab stop per view, the Selected and Focus rings, the details panel.
 
 const NOW = new Date("2027-03-26T10:00:00Z"); // Fri 26 Mar, 10:00 GMT
 const ATTACK = '<img src=x onerror="alert(1)">';
@@ -100,11 +103,27 @@ function byClass(html: string, cls: string): string | null {
 const svgTags = (html: string) =>
   [...html.matchAll(/<svg\b[^>]*>/g)].map((m) => m[0]);
 
-// The accessible names of the seats (role="img") in a piece of markup.
-const seatNames = (html: string) =>
-  [...html.matchAll(/<g\b[^>]*role="img"[^>]*>/g)].map(
-    (m) => /aria-label="([^"]*)"/.exec(m[0])?.[1],
-  );
+interface SeatMarkup {
+  name: string | undefined;
+  role: string;
+  // The opening tag and what is inside it.
+  tag: string;
+  inner: string;
+}
+
+// The seats in a piece of markup: controls (role="button") and images.
+const seatsIn = (html: string): SeatMarkup[] =>
+  [
+    ...html.matchAll(/(<g\b[^>]*role="(img|button)"[^>]*>)([\s\S]*?)<\/g>/g),
+  ].map((m) => ({
+    name: /aria-label="([^"]*)"/.exec(m[1])?.[1],
+    role: m[2],
+    tag: m[1],
+    inner: m[3],
+  }));
+
+// The accessible names of the seats in a piece of markup.
+const seatNames = (html: string) => seatsIn(html).map((s) => s.name);
 
 describe("SeatMapCard", () => {
   it("C1: a figure named by its h2 title, with the hall and the when group worded from startsAt", () => {
@@ -126,7 +145,7 @@ describe("SeatMapCard", () => {
     expect(html).not.toContain("Admit one");
   });
 
-  it("C2: the tools label counts the yours seats; the legend lists the four states; divider rows are hidden", () => {
+  it("C2: the tools label counts the yours seats; the legend lists the four states and two overlays; divider rows are hidden", () => {
     const html = render(seatMap());
     expect(textOf(html)).toContain("Your seats in gold");
     expect(textOf(render(seatMap({ yours: [["stalls", 7, 13]] })))).toContain(
@@ -141,7 +160,34 @@ describe("SeatMapCard", () => {
       [...legend![1].matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map((m) =>
         textOf(m[1]),
       ),
-    ).toEqual(["Available", "Sold", "Your seat", "Wheelchair space"]);
+    ).toEqual([
+      "Available",
+      "Sold",
+      "Your seat",
+      "Wheelchair space",
+      "Selected",
+      "Keyboard focus",
+    ]);
+    // Each overlay item draws its ring, the others none.
+    const icons = [...legend![1].matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(
+      (m) => m[1],
+    );
+    expect(icons.map((i) => i.includes("seat-selected-ring"))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+    ]);
+    expect(icons.map((i) => i.includes("seat-focus-ring"))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
     // Legend icons are decorative.
     for (const svg of svgTags(legend![1]))
       expect(svg).toContain('aria-hidden="true"');
@@ -172,7 +218,7 @@ describe("SeatMapCard", () => {
     expect(wholeSvg).toContain('viewBox="0 0 643 640"');
   });
 
-  it("C4: seats are named per view; decorative parts are hidden; nothing is focusable or a button", () => {
+  it("C4: seats are named per view; decorative parts are hidden; seats are controls with one tab stop per view", () => {
     const html = render(seatMap());
     const crop = byClass(html, "seat-map-crop")!;
     const whole = byClass(html, "seat-map-whole")!;
@@ -206,9 +252,44 @@ describe("SeatMapCard", () => {
       expect(hidden![1]).toContain(">Stalls</text>");
       expect(hidden![1]).toContain("<polyline");
     }
-    expect(html).not.toMatch(/tabindex/i);
-    expect(html).not.toContain('role="button"');
-    expect(html).not.toContain("<button");
+
+    // The whole hall: every seat is a control. The crop: those whose centre
+    // is inside its window; the others it draws stay images.
+    expect(seatsIn(whole).every((s) => s.role === "button")).toBe(true);
+    const data = seatMap();
+    const window = cropWindow(data.hall.layout, data.seats)!;
+    const inside = data.seats.filter(
+      (s) =>
+        s.x >= window.x &&
+        s.x <= window.x + window.width &&
+        s.y >= window.y &&
+        s.y <= window.y + window.height,
+    );
+    const drawn = seatsInWindow(data.seats, window);
+    expect(drawn.length).toBeGreaterThan(inside.length);
+    const namesOf = (role: string) =>
+      seatsIn(crop)
+        .filter((s) => s.role === role)
+        .map((s) => s.name);
+    expect(namesOf("button")).toEqual(inside.map(seatName));
+    expect(namesOf("img")).toEqual(
+      drawn.filter((s) => !inside.includes(s)).map(seatName),
+    );
+
+    // One tab stop per view, the customer's first seat; nothing is selected.
+    for (const view of [crop, whole]) {
+      const stops = seatsIn(view).filter((s) => s.tag.includes('tabindex="0"'));
+      expect(stops.map((s) => s.name)).toEqual([gold[0]]);
+      for (const seat of seatsIn(view)) {
+        if (seat.role === "button") {
+          expect(seat.tag).toMatch(/tabindex="(0|-1)"/);
+          expect(seat.tag).toContain('aria-pressed="false"');
+        } else {
+          expect(seat.tag).not.toMatch(/tabindex|aria-pressed/);
+        }
+      }
+      expect(view).not.toContain("seat-selected-ring");
+    }
   });
 
   it("C7: row numbers at both ends of each row in the crop, at the left end only in the whole hall", () => {
@@ -236,6 +317,104 @@ describe("SeatMapCard", () => {
     expect(svgs).toHaveLength(1);
     expect(svgs[0]).toContain('viewBox="0 0 643 640"');
     expect(seatNames(html)).toHaveLength(MAIN.seats.length);
+  });
+
+  it.each([
+    ["available", "stalls:1:1", "Stalls, row 1, seat 1, available"],
+    ["sold", "stalls:5:7", "Stalls, row 5, seat 7, sold"],
+    ["yours", "stalls:7:13", "Stalls, row 7, seat 13, your seat"],
+    [
+      "wheelchair",
+      "stalls:7:16",
+      "Stalls, row 7, seat 16, wheelchair space, sold",
+    ],
+  ])(
+    "C8: a selected %s seat is the one pressed control, with the Selected ring",
+    (_, key, name) => {
+      const data = seatMap();
+      const html = renderToStaticMarkup(
+        <SeatMapSvg
+          data={data}
+          name="Map"
+          viewBox={data.hall.layout.viewBox}
+          seats={data.seats}
+          controls={data.seats}
+          selected={key}
+          active={null}
+          bothEnds={false}
+        />,
+      );
+      const seats = seatsIn(html);
+      expect(seats).toHaveLength(data.seats.length);
+      const pressed = seats.filter((s) =>
+        s.tag.includes('aria-pressed="true"'),
+      );
+      expect(pressed.map((s) => s.name)).toEqual([name]);
+      const ringed = seats.filter((s) =>
+        s.inner.includes("seat-selected-ring"),
+      );
+      expect(ringed.map((s) => s.name)).toEqual([name]);
+      // Its own mark is still drawn.
+      expect(ringed[0].inner).toContain("seat-body");
+    },
+  );
+
+  it("C8: the active seat is the tab stop; a selected image has the ring but is not pressed", () => {
+    const data = seatMap();
+    const html = renderToStaticMarkup(
+      <SeatMapSvg
+        data={data}
+        name="Map"
+        viewBox={data.hall.layout.viewBox}
+        seats={data.seats}
+        controls={data.seats.filter((s) => s.row === 7)}
+        selected="stalls:1:1"
+        active="stalls:7:2"
+        bothEnds={false}
+      />,
+    );
+    const seats = seatsIn(html);
+    const selected = seats.find(
+      (s) => s.name === "Stalls, row 1, seat 1, available",
+    )!;
+    expect(selected.role).toBe("img");
+    expect(selected.inner).toContain("seat-selected-ring");
+    expect(selected.tag).not.toContain("aria-pressed");
+    expect(html).not.toContain('aria-pressed="true"');
+    expect(
+      seats.filter((s) => s.tag.includes('tabindex="0"')).map((s) => s.name),
+    ).toEqual(["Stalls, row 7, seat 2, available"]);
+  });
+
+  it("C9: every control has a Focus ring, an image none", () => {
+    const seats = seatsIn(render(seatMap()));
+    expect(seats.some((s) => s.role === "button")).toBe(true);
+    expect(seats.some((s) => s.role === "img")).toBe(true);
+    for (const seat of seats) {
+      expect(seat.inner.includes("seat-focus-ring")).toBe(
+        seat.role === "button",
+      );
+    }
+  });
+
+  it("C10: the details panel sits between the map and the legend, waiting for a seat", () => {
+    const html = render(seatMap());
+    const panel = byClass(html, "seat-details");
+    expect(panel).not.toBeNull();
+    expect(textOf(panel!)).toBe("Select a seat to see its view and price.");
+    const at = html.indexOf("seat-details");
+    expect(at).toBeGreaterThan(html.lastIndexOf('role="group"'));
+    expect(at).toBeLessThan(html.indexOf("<ul"));
+    expect([...html.matchAll(/aria-live/g)]).toHaveLength(1);
+  });
+
+  it("C11: without yours seats the first seat is the tab stop", () => {
+    const stops = seatsIn(render(seatMap({ yours: [] }))).filter((s) =>
+      s.tag.includes('tabindex="0"'),
+    );
+    expect(stops.map((s) => s.name)).toEqual([
+      "Stalls, row 1, seat 1, available",
+    ]);
   });
 
   it("C6: title, hall name and section label are escaped text", () => {

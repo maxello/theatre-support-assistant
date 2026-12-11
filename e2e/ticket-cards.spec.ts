@@ -278,9 +278,15 @@ test("US-7: the ticket cards keep the chat usable from the keyboard", async ({
   await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
   await expect(composer(page)).toBeFocused();
 
-  // Nothing in a card takes focus: the log, then the composer.
+  // Nothing in a ticket card takes focus; the seat map is one stop, on the
+  // customer's first seat (US-8b): the log, the map, then the composer.
+  const firstSeat = page.getByRole("button", { name: /, your seat$/ }).first();
   await composer(page).press("Shift+Tab");
+  await expect(firstSeat).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await expect(conversation(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(firstSeat).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(composer(page)).toBeFocused();
   await page.keyboard.press("Tab");

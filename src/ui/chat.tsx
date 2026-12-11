@@ -238,7 +238,11 @@ export function Chat({
                 >
                   <p className={label}>Box office</p>
                   <p className={messageText}>{entry.text}</p>
-                  <ReplyCards cards={entry.cards ?? []} now={now} />
+                  <ReplyCards
+                    cards={entry.cards ?? []}
+                    now={now}
+                    onUnauthorized={onUnauthorized}
+                  />
                 </li>
               );
             })}
@@ -249,7 +253,11 @@ export function Chat({
               >
                 <p className={label}>Box office</p>
                 <p className={messageText}>{state.turn?.reply}</p>
-                <ReplyCards cards={state.turn?.cards ?? []} now={now} />
+                <ReplyCards
+                  cards={state.turn?.cards ?? []}
+                  now={now}
+                  onUnauthorized={onUnauthorized}
+                />
               </li>
             )}
           </ol>

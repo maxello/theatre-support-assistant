@@ -17,9 +17,12 @@ const list = "mt-3 flex flex-col gap-3";
 export function ReplyCards({
   cards,
   now,
+  onUnauthorized,
 }: {
   cards: readonly CardEvent[];
   now: Date;
+  // The session has ended (a seat map's request got 401).
+  onUnauthorized?: () => void;
 }) {
   return cardRuns(cards).map((run) => {
     const first = run.items[0].index;
@@ -45,7 +48,11 @@ export function ReplyCards({
             </li>
           ) : card.kind === "seat_map" ? (
             <li key={index}>
-              <SeatMapCard data={card.data} now={now} />
+              <SeatMapCard
+                data={card.data}
+                now={now}
+                onUnauthorized={onUnauthorized}
+              />
             </li>
           ) : null,
         )}
