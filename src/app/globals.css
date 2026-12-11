@@ -461,6 +461,10 @@
 
   /* A low window: the whole dialog scrolls, so neither part is squeezed. */
   @media (max-height: 479.98px) {
+    .seat-map-frame {
+      overscroll-behavior-y: contain;
+    }
+
     .seat-map-sheet {
       height: auto;
       min-height: 100%;
@@ -473,6 +477,8 @@
     .seat-map-scroll {
       flex: none;
       height: 75dvh;
+      /* At the map's end a swipe goes on to the details. */
+      overscroll-behavior-y: auto;
     }
 
     .seat-map-details {

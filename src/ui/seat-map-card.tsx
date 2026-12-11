@@ -297,7 +297,8 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
   const selected = state.status === "idle" ? null : seatKey(state.seat);
 
   // Focuses the selected seat in the dialog while it is open, else in the
-  // view shown now, or that view's tab stop when the seat is not a control there (the card became narrower).
+  // view shown now, or that view's tab stop when the seat is not a control
+  // there (the card became narrower).
   function focusSelected() {
     const map = dialogMapRef.current ?? mapRef.current;
     const svg = [...(map?.querySelectorAll(".seat-map-svg") ?? [])].find(

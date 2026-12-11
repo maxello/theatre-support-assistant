@@ -1722,6 +1722,43 @@ for (const [width, low] of [
   });
 }
 
+test("US-8c: in a low window, scrolling past the map's end reaches the details", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 667, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+  await dialogSeat(dialog, m.yours[0]).click();
+  await expectDetails(dialog, m.yours[0]);
+  await page.setViewportSize({ width: 667, height: 360 });
+  const frame = dialogFrame(dialog);
+  const area = await boxOf(mapArea(dialog));
+  await page.mouse.move(area.left + area.width / 2, area.top + 60);
+
+  // How far from its end a part still is, after one more turn of the wheel.
+  const leftAfterWheel = (part: Locator) => async () => {
+    await page.mouse.wheel(0, 300);
+    const { top, maxTop } = await scrollOf(part);
+    return maxTop - top;
+  };
+  expect((await scrollOf(mapArea(dialog))).maxTop).toBeGreaterThan(100);
+  expect((await scrollOf(frame)).maxTop).toBeGreaterThan(100);
+  await expect
+    .poll(leftAfterWheel(mapArea(dialog)), { message: "map to its end" })
+    .toBeLessThanOrEqual(1);
+  // Spaced out: one burst of wheel events keeps scrolling the same part.
+  await expect
+    .poll(leftAfterWheel(frame), {
+      message: "then the dialog to its end",
+      intervals: [1000],
+      timeout: 10_000,
+    })
+    .toBeLessThanOrEqual(1);
+  await expect(closeButton(dialog)).toBeInViewport({ ratio: 1 });
+});
+
 test("US-8c: a seat that is not found, and an error with Try again, in the dialog", async ({
   page,
 }) => {
