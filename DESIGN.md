@@ -211,7 +211,7 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Labels.** Each seat has an accessible name: "Stalls, row 7, seat 16, wheelchair space, sold". Seat numbers are drawn inside seats only in the expanded map.
 
-**Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat. Clicking a seat selects it and makes it the tab stop. Focus stays on the seat when it is selected.
+**Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat (in the expanded map it closes the dialog). Clicking a seat selects it and makes it the tab stop. Focus stays on the seat when it is selected.
 
 **Details panel.** Under the map, an `aria-live="polite"` region that is always there (SPEC Decision log "US-8b details"):
 - Nothing selected: "Select a seat to see its view and price." in small `paper-muted` text.
@@ -225,7 +225,15 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 - A 1px dashed `paper-muted` outline, 2px outside the SVG, marks the cut edges; under it "Part of the hall around your seats." in small `paper-muted` text.
 - Which view shows is decided by a container query on the card, not by script, so the server render and the first client render match.
 
-**Expand.** "Expand map" opens a modal `<dialog>` at every width: the whole hall scaled to fit but never below 0.8px per unit, so on a phone the dialog body scrolls both ways and opens scrolled to the customer's seats; seat numbers inside seats, row numbers as on the whole hall, the same selection and details panel. The dialog's header, close button and focus return are settled in US-8c (SPEC Decision log "Seat map by touch").
+**Expand.** Prototype: the "Expanded seat map (US-8c)" section of the direction 2 artifact, scale 1.4, phone A. "Expand map", in the card's tools row, opens a modal `<dialog>` at every width (SPEC Decision log "Seat map by touch", "US-8c details").
+- Frame: the pinstripe with a 1px `paper-muted` border on an opaque `curtain` backdrop. Full screen in a viewport narrower than 768px; from 768px inset 24px on every side, at most 1240px wide, centred.
+- Header, always in view: the hall in label style above the title (an `h2` in Prata at `heading` size, which names the dialog), "Close map" at the right, a row of holes below. No date or time.
+- Map: the whole hall at 1.4px per unit, centred when there is room, in an area that scrolls both ways. Nothing else in the dialog scrolls sideways. It opens centred on the selected seat, else on the customer's seats, else on the stage. Same states, overlays, row numbers (left end only) and keyboard as the whole hall in the card.
+- Seat numbers: 9.3 units (13px), Inter 600, centred in the seat and never rotated. `paper` on available seats; `curtain` on the customer's seats, in place of the dot; none on sold seats.
+- Details: the card's panel. Dialog narrower than 768px: under the map behind a 1px `paper-muted` rule, at most 56% of the dialog's height, then it scrolls vertically. From 768px: a 320px column at the right of the map behind the same rule. After a selection the selected seat and its ring stay in view in the map.
+- In a window lower than 480px the whole dialog scrolls vertically, so neither the map nor the details are squeezed out.
+- No legend (it is in the card) and no motion.
+- Closing: "Close map" or Escape, anywhere in the dialog; the selection stays in the card and focus returns to "Expand map".
 
 **Touch targets.** The seat itself is the target, with no enlarged hit area: every interactive view keeps the seat pitch at 24px or more, which meets WCAG 2.5.8 by its spacing exception (SPEC Decision log "Seat map by touch").
 
@@ -271,7 +279,6 @@ Allowed only for:
 | What | Property | Duration | Easing |
 |---|---|---|---|
 | Button and seat state changes (hover of enabled buttons, selected, focus rings; disabled buttons have no hover) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
-| Expanding the seat map | `max-width` | 240ms | the same |
 | The replying flame | scale | 1.6s, alternate, infinite | the same |
 | The replying dots (§5.9) | opacity | 1.2s, infinite, staggered 0.2s | the same |
 
@@ -291,6 +298,7 @@ WCAG 2 contrast, asserted by [`src/ui/design-tokens.test.ts`](src/ui/design-toke
 | paper-muted | crimson-deep | Labels on cards, narrow stripe | text | 7.17 |
 | gold | crimson | Script word, numerals, wide stripe | text | 5.00 |
 | gold | crimson-deep | Script word, numerals, narrow stripe | text | 6.22 |
+| curtain | gold | Number on your seat, expanded map | text | 8.52 |
 | gold | crimson | Your seat, flourish, selected ring | non-text | 5.00 |
 | gold | crimson-deep | The same, narrow stripe | non-text | 6.22 |
 | paper-muted | crimson | Seat and stage outlines, frames | non-text | 5.76 |
