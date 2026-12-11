@@ -361,7 +361,7 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
                       {...selection}
                     />
                   </div>
-                  <p className="mt-2 text-small text-paper-muted">
+                  <p className="mt-2 ml-1 text-small text-paper-muted">
                     Part of the hall around your seats.
                   </p>
                 </div>

@@ -1129,3 +1129,27 @@ for (const width of [360, 1024]) {
     await expectNoSidewaysScroll(page);
   });
 }
+
+test("US-8b: the crop's caption lines up with the card's text", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+
+  // Where the text itself starts.
+  const textStart = (text: Locator) =>
+    text.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().left;
+    });
+  const caption = card.getByText(CAPTION, { exact: true });
+  await expect(caption).toBeVisible();
+  expect(await textStart(caption)).toBeCloseTo(
+    await textStart(card.getByText("Your seats in gold", { exact: true })),
+    1,
+  );
+});
