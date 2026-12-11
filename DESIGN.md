@@ -227,12 +227,13 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Expand.** Prototype: the "Expanded seat map (US-8c)" section of the direction 2 artifact, scale 1.4, phone A. "Expand map", in the card's tools row, opens a modal `<dialog>` at every width (SPEC Decision log "Seat map by touch", "US-8c details").
 - Frame: the pinstripe with a 1px `paper-muted` border on an opaque `curtain` backdrop. Full screen in a viewport narrower than 768px; from 768px inset 24px on every side, at most 1240px wide, centred.
-- Header, always in view: the hall in label style above the title (an `h2` in Prata at `heading` size, which names the dialog), "Close map" at the right, a row of holes below. No date or time.
+- Header, in view except in a window lower than 480px (below): the hall in label style above the title (an `h2` in Prata at `heading` size, which names the dialog), "Close map" at the right, a row of holes below. No date or time.
 - Map: the whole hall at 1.4px per unit, centred when there is room, in an area that scrolls both ways. Nothing else in the dialog scrolls sideways. It opens centred on the selected seat, else on the customer's seats, else on the stage. Same states, overlays, row numbers (left end only) and keyboard as the whole hall in the card.
 - Seat numbers: 9.3 units (13px), Inter 600, centred in the seat and never rotated. `paper` on available seats; `curtain` on the customer's seats, in place of the dot; none on sold seats.
 - Details: the card's panel. Dialog narrower than 768px: under the map behind a 1px `paper-muted` rule, at most 56% of the dialog's height, then it scrolls vertically. From 768px: a 320px column at the right of the map behind the same rule. After a selection the selected seat and its ring stay in view in the map.
-- In a window lower than 480px the whole dialog scrolls vertically, so neither the map nor the details are squeezed out.
+- In a window lower than 480px the whole dialog scrolls vertically, header included, and the map is 75% of the window's height, so neither the map nor the details are squeezed out.
 - No legend (it is in the card) and no motion.
+- Opening puts focus on "Close map".
 - Closing: "Close map" or Escape, anywhere in the dialog; the selection stays in the card and focus returns to "Expand map".
 
 **Touch targets.** The seat itself is the target, with no enlarged hit area: every interactive view keeps the seat pitch at 24px or more, which meets WCAG 2.5.8 by its spacing exception (SPEC Decision log "Seat map by touch").
