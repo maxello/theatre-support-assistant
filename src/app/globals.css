@@ -439,7 +439,7 @@
     width: 70%;
     height: 0.5lh;
     margin-block: 0.25lh;
-    background-color: var(--color-curtain);
+    background-color: var(--color-crimson-deep);
   }
 
   /* Wide card: section, row, seat, status; zone, price, access; view. */
