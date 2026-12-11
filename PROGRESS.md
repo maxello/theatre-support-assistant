@@ -224,10 +224,12 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] Keyboard (2026-12-11): Tab to the map, arrows, Enter, Escape; both rings readable on an available, sold, own and wheelchair seat.
     - [x] Mouse click (2026-12-11): only the dashed Selected ring around the seat, no extra outline.
     - [x] Real model (2026-12-11), persona A "What are my tickets?": the map works under the reply and after a reload.
-    - Found and being fixed in this PR (2026-12-11): the card shrinks and grows on every change of seat while details load (Decision log "Seat details loading"); the crop's caption sits 4px left of the card's text since the pitch fix. Recheck both:
-    - [ ] Changing seats on a phone and on a wide screen: no jump, no placeholder before the first selection.
-    - [ ] The caption lines up with the card's text.
-    - [ ] Screen reader (optional): the details are read out after a selection.
+    - Found and fixed in this PR (2026-12-11): the card shrank and grew on every change of seat while details loaded (`470a357`, Decision log "Seat details loading"); the crop's caption sat 4px left of the card's text since the pitch fix (`79f6c65`); the loading bars in `curtain` were too prominent, so they are `crimson-deep` now (the user's choice). Rechecked on `79f6c65`:
+    - [x] Changing seats on a phone and on a wide screen: no jump, no placeholder before the first selection.
+    - [x] The caption lines up with the card's text.
+    - [x] Offline: the error text with "Try again" and "Close"; back online, "Try again" loads the details.
+    - [ ] Screen reader (optional, not checked): the details are read out after a selection.
+    - Build note: the preview build failed once more with Prisma P1001 (Neon `preview` unreachable during `migrate deploy`; first seen in US-7a) and passed later. Proposed to the user: `&connect_timeout=15` on `DATABASE_URL_UNPOOLED` in Vercel (unverified that the 5 s default is the cause).
   - For US-8c: the dialog needs the same selection and details panel as the card; `SeatMapSvg` is exported and takes `controls`, `selected`, `active`. Escape in the card closes the details, so settle what it does inside a modal `<dialog>`. `focusSelected` picks the first `.seat-map-svg` with client rects inside the card's map area. DESIGN.md §7 still lists "Expanding the seat map" as a `max-width` motion, from before the dialog decision.
   - Workflow: the story command and the prompt go to the implementer as two messages (`7007d79`); first used with US-8c.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
