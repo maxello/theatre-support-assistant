@@ -215,7 +215,8 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Details panel.** Under the map, an `aria-live="polite"` region that is always there (SPEC Decision log "US-8b details"):
 - Nothing selected: "Select a seat to see its view and price." in small `paper-muted` text.
-- Selected: label/value facts as on the ticket card (§5.7): section, row, seat, status (from the card snapshot), zone, price, access and view (from the seat route, SPEC §5.6), and a "Close" button. Selecting the same seat again does not close it.
+- Selected: label/value facts as on the ticket card (§5.7): section, row, seat, status (from the card snapshot), zone, price, access and view (from the seat route, SPEC §5.6), and a "Close" button. Selecting the same seat again does not close it. The facts sit in a fixed grid (a fact's place does not depend on the length of its value); View takes the full width and keeps room for two lines.
+- Loading: the same grid, with section, row, seat and status filled in from the card snapshot and a still `curtain` bar in place of each other value, hidden from assistive technology; "Looking up this seat." is visually hidden text. The panel has the same height as when loaded (SPEC Decision log "Seat details loading").
 - Seat not found: "We couldn't find that seat." Any other failure: the error look (§5.10) with "Try again".
 
 **Narrow cards (crop).** Prototype: the "Seat map on a phone" section of the direction 2 artifact, variant 1. When the map area (the SVG's box inside the card) is narrower than 480px, the map shows the part of the hall around the customer's seats instead of the whole hall scaled down (the Main Hall would put seats at about 9px on a 360px phone). From 480px up it shows the whole hall.

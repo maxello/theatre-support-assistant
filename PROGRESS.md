@@ -220,11 +220,13 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Checked by the tech lead: lint, typecheck, format check, `npm test` (774); full `npm run e2e` before the fix (62), `seat-map` and `ticket-cards` specs after it (29). No `test:db` (no server change).
   - Known limits: a selection made while the reply streams is lost at `done`; a ring near the crop's edge is clipped.
   - Manual checks on the PR preview:
-    - [ ] Phone: tap an available, a sold and an own seat. Is it clear that details appeared when the panel is below the visible log (no automatic scroll, plan Q3)?
-    - [ ] Keyboard: Tab to the map, arrows, Enter, Escape; both rings readable on an available, sold, own and wheelchair seat.
-    - [ ] Mouse click: only the dashed Selected ring around the seat, no extra outline.
-    - [ ] Real model, persona A "What are my tickets?": the map works under the reply and after a reload.
-    - [ ] The crop's caption sits 4px left of the card's text since the fix: acceptable?
+    - [x] Phone (2026-12-11): it is clear that details appeared below the map (no automatic scroll, plan Q3).
+    - [x] Keyboard (2026-12-11): Tab to the map, arrows, Enter, Escape; both rings readable on an available, sold, own and wheelchair seat.
+    - [x] Mouse click (2026-12-11): only the dashed Selected ring around the seat, no extra outline.
+    - [x] Real model (2026-12-11), persona A "What are my tickets?": the map works under the reply and after a reload.
+    - Found and being fixed in this PR (2026-12-11): the card shrinks and grows on every change of seat while details load (Decision log "Seat details loading"); the crop's caption sits 4px left of the card's text since the pitch fix. Recheck both:
+    - [ ] Changing seats on a phone and on a wide screen: no jump, no placeholder before the first selection.
+    - [ ] The caption lines up with the card's text.
     - [ ] Screen reader (optional): the details are read out after a selection.
   - For US-8c: the dialog needs the same selection and details panel as the card; `SeatMapSvg` is exported and takes `controls`, `selected`, `active`. Escape in the card closes the details, so settle what it does inside a modal `<dialog>`. `focusSelected` picks the first `.seat-map-svg` with client rects inside the card's map area. DESIGN.md §7 still lists "Expanding the seat map" as a `max-width` motion, from before the dialog decision.
   - Workflow: the story command and the prompt go to the implementer as two messages (`7007d79`); first used with US-8c.
