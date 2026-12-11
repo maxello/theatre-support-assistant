@@ -991,3 +991,55 @@ test("US-8b: the selection survives a change of width, and Close returns focus t
   await expectNoDetails(card);
   await expect(seat(page, m, right.name)).toBeFocused();
 });
+
+test("US-8b: seats stay at least 24px apart in every view (WCAG 2.5.8)", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 700, height: 740 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+  const caption = card.getByText(CAPTION, { exact: true });
+
+  // The smallest distance between the centres of two seat controls of the
+  // map shown now.
+  const expectPitch = async (width: number) => {
+    const { count, smallest } = await card.evaluate((el) => {
+      const svg = [...el.querySelectorAll(".seat-map-svg")].find(
+        (s) => s.getClientRects().length > 0,
+      );
+      const centres = [
+        ...(svg?.querySelectorAll('[role="button"] .seat-body') ?? []),
+      ].map((body) => {
+        const box = body.getBoundingClientRect();
+        return [box.x + box.width / 2, box.y + box.height / 2];
+      });
+      let smallest = Infinity;
+      centres.forEach(([x, y], i) => {
+        for (const [x2, y2] of centres.slice(i + 1)) {
+          smallest = Math.min(smallest, Math.hypot(x - x2, y - y2));
+        }
+      });
+      return { count: centres.length, smallest };
+    });
+    expect(count).toBeGreaterThan(10);
+    expect(smallest, `at ${width}px`).toBeGreaterThanOrEqual(24);
+  };
+
+  // The whole hall shows from a 480px map area: the rest of the page's width
+  // beside the map is the same at every width here.
+  const area = await card
+    .locator(".seat-map-area")
+    .evaluate((el) => el.getBoundingClientRect().width);
+  const wholeFrom = 480 + (700 - area);
+
+  for (const width of [320, 360, wholeFrom - 1]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(caption).toBeVisible();
+    await expectPitch(width);
+  }
+  await page.setViewportSize({ width: wholeFrom, height: 740 });
+  await expect(caption).toBeHidden();
+  await expectPitch(wholeFrom);
+});

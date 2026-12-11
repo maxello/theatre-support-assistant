@@ -344,7 +344,9 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
           </p>
         )}
         <div className="grid gap-3.5" onKeyDown={onEscape}>
-          <div ref={mapRef} className="seat-map-area">
+          {/* Wider than the text by 4px a side: at 320px this keeps seats 24px
+              apart (WCAG 2.5.8, Decision log "Seat map by touch"). */}
+          <div ref={mapRef} className="seat-map-area -mx-1">
             {crop ? (
               <>
                 <div className="seat-map-narrow">
