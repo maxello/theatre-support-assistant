@@ -7,7 +7,7 @@ Everything here is implemented with Tailwind CSS v4 tokens in [`src/app/globals.
 ## 1. Principles
 
 - **One surface family.** Cards (event, ticket) and the seat map sit on the crimson pinstripe. The page around them is the near-black curtain.
-- **Gold is the accent.** It marks the large time numerals, the script word, the flourish, the customer's seat and the selected-seat ring. Nothing else is gold.
+- **Gold is the accent.** It marks the large time numerals, the script word, the flourish, the customer's seat and the selected-seat ring; on the login screen (§5.12), the monogram initials and ring, the ticket-count numeral, and the signed-in card's outline and marker dot. Nothing else is gold.
 - **No shadows.** The only highlight in the design is the thin light rim on punched holes and notches.
 - **No colour fades.** Gradients are used only as hard-stop patterns (the pinstripe, the holes), never as a fade from one colour to another.
 - **Colour never carries meaning alone.** Seat states differ by shape and fill; notices and errors by frame and wording.
@@ -267,6 +267,70 @@ Prototype: the "Chat screen" section of the direction 2 artifact, variant B2. Th
 - **Empty state:** "Good evening" as the script word, then "Ask me about the playbill, your tickets or house rules." in body text, then the suggested-question chips as buttons.
 - Spacing from the Tailwind scale; no new tokens.
 
+### 5.12 Login screen
+
+The first page a visitor sees (SPEC §3.2, §3.3, §9.2; Decision log "Login screen look", "Login screen details"). Each guest is a ticket stub: who they are above the tear line, what they hold below it. No new tokens.
+
+**Order and headings.** One `main`, one column, top to bottom:
+
+1. The script word "Good evening" (a `p`, `script`, gold).
+2. `h1` "The Candlewick Theatre" (base layer, `display`).
+3. The intro in body text, `paper-muted`: "Ask our box office assistant about the playbill, your tickets or house rules. Choose a guest to begin; there is no password."
+4. The disclaimer "All data is fictional. Do not enter personal information." in `small` `paper` text, with a 1px `paper-muted` rule on its left and 12px between the rule and the text.
+5. `h2` "Choose a guest", then the guest grid: a `ul` with one `li` per stub, personas A, B, C, then the operator.
+6. `h2` "Things to ask", then the suggested questions.
+7. The reserved "Try the full flow" place (US-18; position only, below).
+
+Both `h2`s are set in the label style (Inter 600, upper case via CSS, `text-label`, `paper-muted`, 12px above their content). This is a deliberate departure from the base-layer `h2` (Prata `title`): on this short page the section titles work as labels, and the names in Prata carry the weight. Persona and operator names are `h3` in Prata `heading`. The outline reads h1, h2, h3, h2 with no skipped level.
+
+**Page layout.** The page wrapper is a size container (`container-type: inline-size`), at most 1100px wide and centred. Narrow: padding 28px top, 16px sides, 32px bottom, 26px between the blocks above. From a container width of 640px: 40px top, 36px sides, 44px bottom, 32px between blocks. All of these are Tailwind steps (`pt-7 px-4 pb-8 gap-6.5`, then `pt-10 px-9 pb-11 gap-8`).
+
+**Guest grid.** Columns at least 230px wide, as many as fit; one column at 320px. Every stub spans three rows of the grid (top, tear line, stub) through `subgrid`, so stubs in one grid row share their row heights: the tear lines line up, and so do the actions at the bottom.
+
+```css
+.guests { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); column-gap: 18px; row-gap: 0; }
+.guest { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; margin-bottom: 18px; }
+```
+
+The vertical space between stubs is a margin, not `row-gap`, because a subgrid inherits the parent's row gap between its own rows.
+
+**Persona stub.** On the pinstripe (§5.2), with the look of the ticket card (§5.7):
+
+- **Top** (padding 18px, 14px at the bottom; a row, 14px gap, centred vertically): the monogram, then the name (`h3`) above the role line "Customer" (`small`, `paper-muted`).
+- **Monogram:** a 60px circle (`size-15`), `crimson-deep` fill, 1px `gold` ring, the initials in Prata `heading`, `gold`, centred. Code takes the initials from the display name (first letter of the first and the last word: "EC"). Decorative: `aria-hidden="true"`; the name is in the `h3` beside it.
+- **Tear line:** the tear line and notches of §5.4, unchanged.
+- **Stub** (padding 14px top, 18px sides, 16px bottom; a column, 10px gap), in this order:
+  1. The count: a numeral in Prata `numeral-sm`, `gold`, and its label (label style, `paper-muted`) beside it on one baseline, 10px apart.
+  2. The show: the title in Prata `heading`, and under it "Hall · time" in `small` `paper`.
+  3. Extra lines, if any, in `small` `paper` (data rules below).
+  4. The actions, pushed to the bottom of the stub (`margin-top: auto`), wrapping, 6px between lines and 14px between items.
+
+**Data rules.** Everything on a stub comes from typed server data, never from model text; code picks the plural.
+
+- **Valid upcoming tickets:** the numeral is their number. The label is "ticket" or "tickets" when they are all for one show, and "tickets · next show" when they cover more than one show (one ticket cannot span shows). The show, hall and time are the nearest valid show's.
+- **Returned tickets as well:** one extra line, "Also 1 returned ticket" or "Also N returned tickets".
+- **Only returned tickets:** the numeral is their number, the label "returned ticket" or "returned tickets", then the nearest returned show, hall and time. No strike-through: on this card it would read as a cancelled show.
+- **No upcoming tickets:** the numeral "0", the label "tickets", and the line "No upcoming shows." in `small` `paper-muted`, in place of the show.
+- The stub may grow by further `small` lines (persona B's support-ticket line in stage 5, SPEC §3.3). Nothing is reserved for them; the shared row heights keep the actions aligned.
+- **Time:** worded as in Decision log "Persona card dates": relative to `now`, London time, computed by code ("Tomorrow, 19:30", "This Sunday, 15:00").
+
+**Operator stub.** The same three rows, spacing and monogram ("SR"), for Sam Reed, role "Duty manager". No pinstripe: transparent on the page, with a 1px `paper-muted` border. Its tear line is a plain 1px `paper-muted` rule, with no holes and no notches (perforation on the dark page reads wrong). The stub holds the label "Staff" (label style, `paper-muted`), the sentence "Answers the conversations the assistant hands over." in `small` `paper`, and the actions.
+
+**Actions and the signed-in state** (Decision log "Signed-in roles on the login screen"). Each role is marked on its own card; there is no separate list of sessions.
+
+- **Not signed in:** one base button, "Sign in as <name>" on a persona stub (it replaces the customer session) and "Sign in as operator" on the operator stub.
+- **Signed in:** the stub gets a 1px `gold` `outline` at an offset of 4px (an outline, so the stub's size does not change; the stub itself never takes focus, so it never meets the focus ring). The role line is replaced by the marker "Signed in": label style, `paper`, after a 7px `gold` dot (`aria-hidden`). The words carry the state, not the colour; the line keeps its place, so the stub's height does not change.
+- **Signed-in actions:** a link, "Continue as <name>" (to `/chat`) or "Open operator panel" (to `/operator`), framed and sized like a base button (1px `paper-muted`, min-height 44px, the button hover, no underline). Beside it, "Sign out" as a text-style button: no frame and no fill, underlined, `paper`, min-height 44px, no hover change, the base focus ring. Its visible text is "Sign out"; its accessible name is `aria-label="Sign out (customer)"` or `"Sign out (operator)"`, which begins with the visible text (WCAG 2.5.3).
+- The other persona stubs keep "Sign in as <name>". Customer and operator can be signed in at once; each stub shows its own state.
+
+**Things to ask.** A `ul` with no markers, 8px between items. Each question in Prata `body`, `paper`, between curly quotation marks in `paper-muted` added in CSS (`::before`, `::after`), so the string itself stays plain. The questions are text, not controls (the chips in the empty chat are the controls, §5.11).
+
+**"Try the full flow" place (US-18).** From a container width of 720px, "Things to ask" and this place are two equal columns, 32px apart and aligned at the top; narrower, the place sits under the questions. Until US-18 nothing is rendered there, and "Things to ask" takes the full width. Its content is US-18's.
+
+**Focus and targets.** Tab order follows the DOM: the stubs A, B, C, then the operator; inside a stub, the main action, then "Sign out". Nothing else on the page takes focus (not the monograms, questions or headings). Every action is at least 44px tall. The focus ring is the base ring (2px `paper`, offset 3px), checked on the pinstripe and on the page (§8).
+
+**Reflow.** No horizontal scroll at 320px. Long names and actions ("Continue as James Whitaker") wrap inside their element.
+
 ## 6. Base layer (in `globals.css` now)
 
 What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.
@@ -279,7 +343,7 @@ Allowed only for:
 
 | What | Property | Duration | Easing |
 |---|---|---|---|
-| Button and seat state changes (hover of enabled buttons, selected, focus rings; disabled buttons have no hover) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
+| Button (and button-style link) and seat state changes (hover of enabled buttons, selected, focus rings; disabled buttons have no hover) | colour, opacity, scale | 120ms | `cubic-bezier(0.2, 0, 0, 1)` (`--ease-theatre`) |
 | The replying flame | scale | 1.6s, alternate, infinite | the same |
 | The replying dots (§5.9) | opacity | 1.2s, infinite, staggered 0.2s | the same |
 
@@ -309,8 +373,13 @@ WCAG 2 contrast, asserted by [`src/ui/design-tokens.test.ts`](src/ui/design-toke
 | paper | crimson | Focus ring on cards | non-text | 9.17 |
 | paper | crimson-deep | Focus ring, narrow stripe | non-text | 11.42 |
 | paper | curtain | Focus ring on the page | non-text | 15.64 |
+| gold | curtain | Script word on the login page | text | 8.52 |
+| gold | curtain | Signed-in outline and marker dot, operator card | non-text | 8.52 |
+| paper-muted | curtain | Operator card frame and rule; frames and rules on the page | non-text | 9.82 |
 
-**Not asserted (decorative, nothing relies on them):** punched holes and notches (curtain on crimson, 1.70; on crimson-deep, 1.37), their light rims (crimson-light against the hole, 4.59), the edge of a card against the page, and the seat details' loading bars (crimson-deep on the pinstripe, 1.25 at most). Information is never carried by a hole, a rim, a card edge or a loading bar.
+The last three rows come with the login screen (§5.12); US-21b adds them to the test's pair list.
+
+**Not asserted (decorative, nothing relies on them):** punched holes and notches (curtain on crimson, 1.70; on crimson-deep, 1.37), their light rims (crimson-light against the hole, 4.59), the edge of a card against the page, the seat details' loading bars (crimson-deep on the pinstripe, 1.25 at most), and the monogram fill on the operator card (crimson-deep on curtain, 1.37). Information is never carried by a hole, a rim, a card edge, a loading bar or a monogram fill.
 
 Keep this table in step with the test's pair list when either changes.
 
