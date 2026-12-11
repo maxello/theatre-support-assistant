@@ -279,12 +279,18 @@ test("US-7: the ticket cards keep the chat usable from the keyboard", async ({
   await expect(composer(page)).toBeFocused();
 
   // Nothing in a ticket card takes focus; the seat map is one stop, on the
-  // customer's first seat (US-8b): the log, the map, then the composer.
+  // customer's first seat (US-8b), after its "Expand map" (US-8c): the log,
+  // the button, the map, then the composer.
+  const expand = page.getByRole("button", { name: "Expand map", exact: true });
   const firstSeat = page.getByRole("button", { name: /, your seat$/ }).first();
   await composer(page).press("Shift+Tab");
   await expect(firstSeat).toBeFocused();
   await page.keyboard.press("Shift+Tab");
+  await expect(expand).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await expect(conversation(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(expand).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(firstSeat).toBeFocused();
   await page.keyboard.press("Tab");

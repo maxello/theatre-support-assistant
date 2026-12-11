@@ -481,11 +481,20 @@ test("US-8b: the map is one tab stop between the log and the composer", async ({
   await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
   await expect(composer(page)).toBeFocused();
 
-  // One stop, the customer's first seat, both ways.
+  // One stop, the customer's first seat, both ways. "Expand map" (US-8c) is
+  // the stop before it.
+  const expand = mapCard(page, m).getByRole("button", {
+    name: "Expand map",
+    exact: true,
+  });
   await page.keyboard.press("Shift+Tab");
   await expect(seat(page, m, left.name)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
+  await expect(expand).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await expect(conversation(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(expand).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(seat(page, m, left.name)).toBeFocused();
   await page.keyboard.press("Tab");
@@ -496,7 +505,7 @@ test("US-8b: the map is one tab stop between the log and the composer", async ({
   await page.keyboard.press("ArrowRight");
   await expect(seat(page, m, right.name)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(conversation(page)).toBeFocused();
+  await expect(expand).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(seat(page, m, right.name)).toBeFocused();
 
@@ -505,7 +514,7 @@ test("US-8b: the map is one tab stop between the log and the composer", async ({
   await seat(page, m, clicked.name).click();
   await expect(seat(page, m, clicked.name)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(conversation(page)).toBeFocused();
+  await expect(expand).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(seat(page, m, clicked.name)).toBeFocused();
 });
@@ -1153,3 +1162,856 @@ test("US-8b: the crop's caption lines up with the card's text", async ({
     1,
   );
 });
+
+// US-8c "Expand map" (DESIGN.md §5.8 "Expand"; Decision log "US-8c
+// details"): the whole hall in a modal dialog, sharing the card's selection.
+
+const expandButton = (card: Locator) =>
+  card.getByRole("button", { name: "Expand map", exact: true });
+const mapDialog = (page: Page, m: ExpectedMap) =>
+  page.getByRole("dialog", { name: m.title, exact: true });
+const closeMap = (dialog: Locator) =>
+  dialog.getByRole("button", { name: "Close map", exact: true });
+const dialogSeat = (dialog: Locator, s: ExpectedSeat) =>
+  dialog.getByRole("button", { name: s.name, exact: true });
+// No roles: the dialog's scrolling parts (e2e skill, "CSS only for what has
+// no role").
+const dialogFrame = (dialog: Locator) => dialog.locator(".seat-map-frame");
+const mapArea = (dialog: Locator) => dialog.locator(".seat-map-scroll");
+const detailsArea = (dialog: Locator) => dialog.locator(".seat-map-details");
+
+// Opens a card's map with the mouse.
+async function expandMap(page: Page, m: ExpectedMap, card = mapCard(page, m)) {
+  await expect(expandButton(card)).toBeVisible();
+  await expandButton(card).click();
+  const dialog = mapDialog(page, m);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+const boxOf = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const { left, top, right, bottom, width, height } =
+      el.getBoundingClientRect();
+    return { left, top, right, bottom, width, height };
+  });
+
+const scrollOf = (locator: Locator) =>
+  locator.evaluate((el) => ({
+    left: el.scrollLeft,
+    top: el.scrollTop,
+    maxLeft: el.scrollWidth - el.clientWidth,
+    maxTop: el.scrollHeight - el.clientHeight,
+  }));
+
+// The whole of a seat's ring is inside the visible part of the map area.
+async function expectRingInMap(
+  s: Locator,
+  ring: ".seat-selected-ring" | ".seat-focus-ring",
+) {
+  await expect(s.locator(ring)).toHaveCount(1);
+  await expect
+    .poll(
+      () =>
+        s.locator(ring).evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const map = el.closest(".seat-map-scroll")!;
+          const area = map.getBoundingClientRect();
+          const left = area.left + map.clientLeft;
+          const top = area.top + map.clientTop;
+          // The smallest distance to an edge; below 0 the ring is cut.
+          return box.width === 0
+            ? -Infinity
+            : Math.min(
+                box.left - left,
+                box.top - top,
+                left + map.clientWidth - box.right,
+                top + map.clientHeight - box.bottom,
+              );
+        }),
+      { message: `${ring} inside the map` },
+    )
+    .toBeGreaterThanOrEqual(0);
+}
+
+// The map is scrolled so that the middle of these seats is in the middle of
+// the map area, as far as it scrolls.
+async function expectCentredOn(dialog: Locator, seats: ExpectedSeat[]) {
+  const boxes = [];
+  for (const s of seats) {
+    boxes.push(await boxOf(dialogSeat(dialog, s).locator(".seat-body")));
+  }
+  const area = await boxOf(mapArea(dialog));
+  const at = await scrollOf(mapArea(dialog));
+  const x =
+    (Math.min(...boxes.map((b) => b.left)) +
+      Math.max(...boxes.map((b) => b.right))) /
+      2 -
+    area.left +
+    at.left;
+  const y =
+    (Math.min(...boxes.map((b) => b.top)) +
+      Math.max(...boxes.map((b) => b.bottom))) /
+      2 -
+    area.top +
+    at.top;
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
+  const left = clamp(x - area.width / 2, at.maxLeft);
+  const top = clamp(y - area.height / 2, at.maxTop);
+  expect(Math.abs(at.left - left), "sideways").toBeLessThanOrEqual(2);
+  expect(Math.abs(at.top - top), "up and down").toBeLessThanOrEqual(2);
+}
+
+// An expected seat by its accessible name.
+const byName = (m: ExpectedMap, name: string | null) => {
+  const found = [...m.yours, ...m.available, ...m.sold].find(
+    (s) => s.name === name,
+  );
+  if (!found) throw new Error(`No expected seat named ${name}`);
+  return found;
+};
+
+test("US-8c: Expand map opens the whole hall; Close map closes it and gives focus back", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+  // The card shows the crop, without the furthest seat.
+  await expect(seat(page, m, m.far)).toHaveCount(0);
+  await expect(mapDialog(page, m)).toHaveCount(0);
+
+  let dialog = await expandMap(page, m);
+  await expect(closeMap(dialog)).toBeFocused();
+  await expect(dialog).toContainText(m.hallName, { ignoreCase: true });
+  await expect(
+    dialog.getByRole("heading", { level: 2, name: m.title, exact: true }),
+  ).toBeVisible();
+  await expect(dialogSeat(dialog, m.farSeat)).toHaveCount(1);
+  expect(await dialog.evaluate((el) => el.matches(":modal"))).toBe(true);
+
+  await closeMap(dialog).click();
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(card)).toBeFocused();
+
+  // On a wide screen, a click on the (opaque) backdrop does nothing.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  dialog = await expandMap(page, m);
+  const [backdrop, curtain] = await dialog.evaluate((el) => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--color-curtain)";
+    el.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return [getComputedStyle(el, "::backdrop").backgroundColor, colour];
+  });
+  expect(backdrop).toBe(curtain);
+  await page.mouse.click(8, 400);
+  await page.mouse.click(640, 8);
+  await expect(dialog).toBeVisible();
+  await closeMap(dialog).click();
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(card)).toBeFocused();
+});
+
+test("US-8c: Escape closes the dialog with the details open, and the selection stays", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  const s = m.yours[1];
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+
+  // From the seat.
+  let dialog = await expandMap(page, m);
+  await dialogSeat(dialog, s).click();
+  await expectDetails(dialog, s);
+  await expect(dialogSeat(dialog, s)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(card)).toBeFocused();
+  await expectDetails(card, s);
+
+  // From the details panel.
+  dialog = await expandMap(page, m);
+  await closeButton(dialog).focus();
+  await page.keyboard.press("Escape");
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(card)).toBeFocused();
+  await expectDetails(card, s);
+});
+
+test("US-8c: the expanded map works from the keyboard alone", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  const [left, right] = m.yours;
+  await openChatAs(page, "Emma Carter");
+  await composer(page).focus();
+  await page.keyboard.type(STUB_TICKETS_TRIGGER);
+  await page.keyboard.press("Enter");
+  const card = mapCard(page, m);
+  await expect(card).toBeVisible();
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
+
+  // Back from the composer: the map, "Expand map".
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(expandButton(card)).toBeFocused();
+  await page.keyboard.press("Enter");
+  const dialog = mapDialog(page, m);
+  await expect(closeMap(dialog)).toBeFocused();
+
+  // The map is one stop, the customer's first seat.
+  await page.keyboard.press("Tab");
+  await expect(dialogSeat(dialog, left)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(dialogSeat(dialog, right)).toBeFocused();
+  await expectNoDetails(dialog);
+  await page.keyboard.press("Enter");
+  await expectDetails(dialog, right);
+  await expect(dialogSeat(dialog, right)).toBeFocused();
+
+  // "Close" in the panel: the details only, and back to the seat.
+  await page.keyboard.press("Tab");
+  await expect(closeButton(dialog)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectNoDetails(dialog);
+  await expect(dialogSeat(dialog, right)).toBeFocused();
+
+  await page.keyboard.press("Space");
+  await expectDetails(dialog, right);
+  await page.keyboard.press("Shift+Tab");
+  await expect(closeMap(dialog)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(card)).toBeFocused();
+  await expectDetails(card, right);
+  await page.keyboard.press("Tab");
+  await expect(seat(page, m, right.name)).toBeFocused();
+});
+
+test("US-8c: the card and the dialog share one selection", async ({ page }) => {
+  const m = expectedMap();
+  const [inCard, inDialog] = [m.yours[0], m.available[0]];
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+
+  await expect(expandButton(card)).toBeVisible();
+  await seat(page, m, inCard.name).click();
+  await expectDetails(card, inCard);
+  let dialog = await expandMap(page, m);
+  await expectDetails(dialog, inCard);
+  await dialogSeat(dialog, inDialog).click();
+  await expectDetails(dialog, inDialog);
+  await closeMap(dialog).click();
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectDetails(card, inDialog);
+
+  // "Close" in the panel closes the details, not the dialog.
+  dialog = await expandMap(page, m);
+  await closeButton(dialog).click();
+  await expectNoDetails(dialog);
+  await expect(dialog).toBeVisible();
+  await expect(dialogSeat(dialog, inDialog)).toBeFocused();
+  await closeMap(dialog).click();
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectNoDetails(card);
+});
+
+test("US-8c: the map opens centred on your seats, or on the selected seat", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+
+  let dialog = await expandMap(page, m);
+  const atYours = await scrollOf(mapArea(dialog));
+  expect(atYours.maxLeft).toBeGreaterThan(100);
+  expect(atYours.maxTop).toBeGreaterThan(100);
+  await expectCentredOn(dialog, m.yours);
+
+  // The furthest seat: on a phone only the dialog can select it. Opened
+  // again after the map has been scrolled away from it.
+  await dialogSeat(dialog, m.farSeat).click();
+  await expectDetails(dialog, m.farSeat);
+  // The user's own panning is left alone.
+  const panned = await mapArea(dialog).evaluate(async (el) => {
+    el.scrollTo(
+      el.scrollLeft > 100 ? 0 : el.scrollWidth,
+      el.scrollTop > 100 ? 0 : el.scrollHeight,
+    );
+    const put = [el.scrollLeft, el.scrollTop];
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    return { put, then: [el.scrollLeft, el.scrollTop] };
+  });
+  expect(panned.then).toEqual(panned.put);
+  await closeMap(dialog).click();
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  dialog = await expandMap(page, m);
+  await expectCentredOn(dialog, [m.farSeat]);
+  await expectRingInMap(dialogSeat(dialog, m.farSeat), ".seat-selected-ring");
+  const atFar = await scrollOf(mapArea(dialog));
+  expect(
+    Math.hypot(atFar.left - atYours.left, atFar.top - atYours.top),
+  ).toBeGreaterThan(50);
+});
+
+test("US-8c: the selected seat stays in view when the details open on a phone", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+
+  // The lowest seat wholly in view: the panel will cover its place.
+  const name = await mapArea(dialog).evaluate((map) => {
+    const area = map.getBoundingClientRect();
+    const seen = [...map.querySelectorAll('.seat[role="button"]')]
+      .map((el) => ({
+        name: el.getAttribute("aria-label"),
+        box: el.querySelector(".seat-body")!.getBoundingClientRect(),
+      }))
+      .filter(
+        ({ box }) =>
+          box.left > area.left + 30 &&
+          box.right < area.right - 30 &&
+          box.bottom < area.bottom - 4,
+      )
+      .sort((a, b) => b.box.bottom - a.box.bottom);
+    return seen[0]?.name ?? null;
+  });
+  const s = byName(m, name);
+  const before = await boxOf(mapArea(dialog));
+  const seatBefore = await boxOf(dialogSeat(dialog, s).locator(".seat-body"));
+
+  const release = await holdSeat(page, s);
+  await dialogSeat(dialog, s).click();
+  await expect(panel(dialog)).toContainText(LOADING);
+  const after = await boxOf(mapArea(dialog));
+  expect(after.height).toBeLessThan(before.height);
+  expect(seatBefore.bottom).toBeGreaterThan(after.bottom);
+  await expectRingInMap(dialogSeat(dialog, s), ".seat-selected-ring");
+
+  await release();
+  await expectDetails(dialog, s);
+  await expectRingInMap(dialogSeat(dialog, s), ".seat-selected-ring");
+});
+
+test("US-8c: the arrow keys keep the focused seat in view", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  const [left] = m.yours;
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+  await page.keyboard.press("Tab");
+  await expect(dialogSeat(dialog, left)).toBeFocused();
+  const focused = dialog.locator(".seat:focus");
+  const expectFocusSeen = () => expectRingInMap(focused, ".seat-focus-ring");
+  await expectFocusSeen();
+
+  // Both rings on one seat.
+  await page.keyboard.press("Enter");
+  await expectDetails(dialog, left);
+  await expectFocusSeen();
+  await expectRingInMap(focused, ".seat-selected-ring");
+
+  const rowName = (row: PlanSeat[]) =>
+    new RegExp(`^${SECTION[row[0].section]}, row ${row[0].row}, seat `);
+  const start = m.rows.findIndex(
+    (row) =>
+      row[0].section === left.seat.section && row[0].row === left.seat.row,
+  );
+  for (let i = start - 1; i >= 0; i--) {
+    await page.keyboard.press("ArrowUp");
+    await expect(focused).toHaveAccessibleName(rowName(m.rows[i]));
+    await expectFocusSeen();
+  }
+  for (const row of m.rows.slice(1)) {
+    await page.keyboard.press("ArrowDown");
+    await expect(focused).toHaveAccessibleName(rowName(row));
+    await expectFocusSeen();
+  }
+  // The last row from end to end.
+  const last = m.rows.at(-1)!;
+  for (let i = 1; i < last.length; i++) {
+    await page.keyboard.press("ArrowLeft");
+    await expectFocusSeen();
+  }
+  await expect(focused).toHaveAccessibleName(/, seat 1, /);
+  for (let i = 1; i < last.length; i++) {
+    await page.keyboard.press("ArrowRight");
+    await expectFocusSeen();
+  }
+  await expect(focused).toHaveAccessibleName(
+    new RegExp(`, seat ${last.length}, `),
+  );
+});
+
+test("US-8c: the dialog's layout from 320px up", async ({ page }) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  await expect(expandButton(mapCard(page, m))).toBeVisible();
+  await seat(page, m, m.yours[0].name).click();
+  await expectDetails(mapCard(page, m), m.yours[0]);
+  const dialog = await expandMap(page, m);
+
+  for (const width of [320, 360, 767, 768, 815, 816, 1280, 1400]) {
+    const height = 740;
+    const at = `at ${width}px`;
+    await page.setViewportSize({ width, height });
+
+    // Full screen on a phone; else inset 24px, at most 1240px wide, centred.
+    const frame = await boxOf(dialog);
+    const inset = width < 768 ? 0 : 24;
+    const frameWidth = width < 768 ? width : Math.min(width - 48, 1240);
+    expect(frame.width, at).toBeCloseTo(frameWidth, 0);
+    expect(frame.height, at).toBeCloseTo(height - 2 * inset, 0);
+    expect(frame.left, at).toBeCloseTo((width - frameWidth) / 2, 0);
+    expect(frame.top, at).toBeCloseTo(inset, 0);
+
+    // Only the map scrolls sideways.
+    const wide = (l: Locator) =>
+      l.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(await wide(page.locator("html")), at).toBeLessThanOrEqual(0);
+    expect(await wide(dialog), at).toBeLessThanOrEqual(0);
+    expect(await wide(dialogFrame(dialog)), at).toBeLessThanOrEqual(0);
+    expect(await wide(detailsArea(dialog)), at).toBeLessThanOrEqual(0);
+
+    // 1.4px per unit, both ways; the map scrolls when that does not fit, and
+    // is centred when it does.
+    const svg = dialog.locator(".seat-map-svg");
+    const units = await svg.evaluate((el) => {
+      const { width, height } = (el as SVGSVGElement).viewBox.baseVal;
+      return { width, height };
+    });
+    const drawn = await boxOf(svg);
+    expect(drawn.width / units.width, at).toBeCloseTo(1.4, 3);
+    expect(drawn.height / units.height, at).toBeCloseTo(1.4, 3);
+    const area = await boxOf(mapArea(dialog));
+    expect((await wide(mapArea(dialog))) > 0, at).toBe(
+      drawn.width > area.width,
+    );
+    if (drawn.width < area.width) {
+      expect(drawn.left + drawn.right, at).toBeCloseTo(
+        area.left + area.right,
+        0,
+      );
+    }
+
+    // Seats at least 24px apart (WCAG 2.5.8).
+    const pitch = await svg.evaluate((el) => {
+      const centres = [
+        ...el.querySelectorAll('[role="button"] .seat-body'),
+      ].map((body) => {
+        const box = body.getBoundingClientRect();
+        return [box.x + box.width / 2, box.y + box.height / 2];
+      });
+      let smallest = centres.length > 10 ? Infinity : 0;
+      centres.forEach(([x, y], i) => {
+        for (const [x2, y2] of centres.slice(i + 1)) {
+          smallest = Math.min(smallest, Math.hypot(x - x2, y - y2));
+        }
+      });
+      return smallest;
+    });
+    expect(pitch, at).toBeGreaterThanOrEqual(24);
+
+    // The details under the map, or beside it in a dialog of 768px.
+    const details = await boxOf(detailsArea(dialog));
+    if (width < 816) {
+      expect(details.top, at).toBeGreaterThanOrEqual(area.bottom - 1);
+      expect(details.width, at).toBeCloseTo(frameWidth - 2, 0);
+      expect(details.height, at).toBeLessThanOrEqual(0.56 * frame.height + 1);
+    } else {
+      expect(details.left, at).toBeGreaterThanOrEqual(area.right - 1);
+      expect(details.width, at).toBeCloseTo(320, 0);
+      expect(details.top, at).toBeCloseTo(area.top, 0);
+    }
+  }
+});
+
+test("US-8c: the details follow the width of their own panel", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+  await expect(expandButton(card)).toBeVisible();
+  await seat(page, m, m.yours[0].name).click();
+  await expectDetails(card, m.yours[0]);
+
+  // Whether Status shares a line with Section, as on a wide card.
+  const statusBeside = async (inside: Locator) => {
+    const term = (text: string) =>
+      boxOf(panel(inside).locator("dt").filter({ hasText: text }));
+    const [section, status] = [await term("Section"), await term("Status")];
+    return Math.abs(section.top - status.top) < 2;
+  };
+  expect(await statusBeside(card)).toBe(true);
+
+  // A 320px column beside the map, in a wide card and dialog.
+  const dialog = await expandMap(page, m);
+  expect(await statusBeside(dialog)).toBe(false);
+  // Under the map, as wide as the dialog.
+  await page.setViewportSize({ width: 700, height: 800 });
+  expect(await statusBeside(dialog)).toBe(true);
+  await page.setViewportSize({ width: 360, height: 640 });
+  expect(await statusBeside(dialog)).toBe(false);
+});
+
+// Beside the map (1000px) the content is barely higher than 479px, so the
+// threshold itself is checked under the map (360px).
+for (const [width, low] of [
+  [360, 479],
+  [1000, 320],
+]) {
+  test(`US-8c: in a ${width}x${low} window the whole dialog scrolls`, async ({
+    page,
+  }) => {
+    const m = expectedMap();
+    await page.setViewportSize({ width, height: 640 });
+    await openChatAs(page, "Emma Carter");
+    await askForTickets(page);
+    const dialog = await expandMap(page, m);
+    await dialogSeat(dialog, m.yours[0]).click();
+    await expectDetails(dialog, m.yours[0]);
+    const frame = dialogFrame(dialog);
+
+    if (low === 479) {
+      await page.setViewportSize({ width, height: 480 });
+      expect((await scrollOf(frame)).maxTop).toBe(0);
+      await expect(closeMap(dialog)).toBeInViewport({ ratio: 1 });
+    }
+
+    await page.setViewportSize({ width, height: low });
+    expect((await scrollOf(frame)).maxTop).toBeGreaterThan(0);
+    // Neither part is squeezed out.
+    expect((await boxOf(mapArea(dialog))).height).toBeGreaterThanOrEqual(
+      0.75 * low - 1,
+    );
+    expect((await scrollOf(detailsArea(dialog))).maxTop).toBe(0);
+
+    // Everything can be reached; the header goes with the rest.
+    await frame.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(closeMap(dialog)).not.toBeInViewport({ ratio: 1 });
+    await closeButton(dialog).scrollIntoViewIfNeeded();
+    await expect(closeButton(dialog)).toBeInViewport({ ratio: 1 });
+    await closeButton(dialog).click();
+    await expectNoDetails(dialog);
+    await closeMap(dialog).scrollIntoViewIfNeeded();
+    await expect(closeMap(dialog)).toBeInViewport({ ratio: 1 });
+    await closeMap(dialog).click();
+    await expect(mapDialog(page, m)).toHaveCount(0);
+  });
+}
+
+test("US-8c: in a low window, scrolling past the map's end reaches the details", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await page.setViewportSize({ width: 667, height: 640 });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+  await dialogSeat(dialog, m.yours[0]).click();
+  await expectDetails(dialog, m.yours[0]);
+  await page.setViewportSize({ width: 667, height: 360 });
+  const frame = dialogFrame(dialog);
+  const area = await boxOf(mapArea(dialog));
+  await page.mouse.move(area.left + area.width / 2, area.top + 60);
+
+  // How far from its end a part still is, after one more turn of the wheel.
+  const leftAfterWheel = (part: Locator) => async () => {
+    await page.mouse.wheel(0, 300);
+    const { top, maxTop } = await scrollOf(part);
+    return maxTop - top;
+  };
+  expect((await scrollOf(mapArea(dialog))).maxTop).toBeGreaterThan(100);
+  expect((await scrollOf(frame)).maxTop).toBeGreaterThan(100);
+  await expect
+    .poll(leftAfterWheel(mapArea(dialog)), { message: "map to its end" })
+    .toBeLessThanOrEqual(1);
+  // Spaced out: one burst of wheel events keeps scrolling the same part.
+  await expect
+    .poll(leftAfterWheel(frame), {
+      message: "then the dialog to its end",
+      intervals: [1000],
+      timeout: 10_000,
+    })
+    .toBeLessThanOrEqual(1);
+  await expect(closeButton(dialog)).toBeInViewport({ ratio: 1 });
+});
+
+test("US-8c: a seat that is not found, and an error with Try again, in the dialog", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const [missing, broken] = m.available;
+  await page.route(`**${missing.path}`, (route) =>
+    route.fulfill({ status: 404, json: { error: "Not found" } }),
+  );
+  await page.route(`**${broken.path}`, (route) =>
+    route.fulfill({ status: 500, json: { error: "Something went wrong" } }),
+  );
+  const dialog = await expandMap(page, m);
+
+  await dialogSeat(dialog, missing).click();
+  await expect(panel(dialog)).toContainText(NOT_FOUND);
+  await expect(closeButton(dialog)).toBeVisible();
+
+  await dialogSeat(dialog, broken).click();
+  await expect(panel(dialog)).toContainText(CHAT_ERROR);
+  await page.unroute(`**${broken.path}`);
+  await tryAgain(dialog).click();
+  await expectDetails(dialog, broken);
+  await expect(dialogSeat(dialog, broken)).toBeFocused();
+});
+
+test("US-8c: signed out in another tab, selecting a seat in the dialog goes to the login screen", async ({
+  page,
+  context,
+}) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+
+  const other = await context.newPage();
+  await other.goto("/");
+  const signOut = other.getByRole("button", {
+    name: "Sign out (customer)",
+    exact: true,
+  });
+  await signOut.click();
+  await expect(signOut).toHaveCount(0);
+
+  await dialogSeat(dialog, m.yours[0]).click();
+  await expect(page).toHaveURL("/");
+  // Nothing is left over the page: it can be clicked.
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Sign in as Emma Carter", exact: true })
+    .click();
+  await expect(page).toHaveURL("/chat");
+});
+
+test("US-8c: two seat maps expand with their own selections", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  await composer(page).fill(STUB_TICKETS_TRIGGER);
+  await sendButton(page).click();
+  await expect(messages(page)).toHaveCount(4);
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
+  const cardOf = (message: number) =>
+    messages(page)
+      .nth(message)
+      .getByRole("figure", { name: m.title, exact: true });
+  const [one, two] = [cardOf(1), cardOf(3)];
+
+  let dialog = await expandMap(page, m, one);
+  await dialogSeat(dialog, m.yours[0]).click();
+  await expectDetails(dialog, m.yours[0]);
+  await page.keyboard.press("Escape");
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(one)).toBeFocused();
+
+  dialog = await expandMap(page, m, two);
+  await expectNoDetails(dialog);
+  await dialogSeat(dialog, m.available[0]).click();
+  await expectDetails(dialog, m.available[0]);
+  await page.keyboard.press("Escape");
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(expandButton(two)).toBeFocused();
+
+  await expectDetails(one, m.yours[0]);
+  await expectDetails(two, m.available[0]);
+  dialog = await expandMap(page, m, one);
+  await expectDetails(dialog, m.yours[0]);
+});
+
+test("US-8c: after a reload the map expands, with no hydration error", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  await expect(expandButton(mapCard(page, m))).toBeVisible();
+
+  // As the 7c reload test: the browser clock differs from the server's.
+  await page.clock.setFixedTime(new Date(m.startsAt.getTime() - 3_600_000));
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console: ${message.text()}`);
+  });
+  await page.reload();
+  await expect(sendButton(page)).toBeEnabled();
+  const dialog = await expandMap(page, m);
+  await dialogSeat(dialog, m.yours[1]).click();
+  await expectDetails(dialog, m.yours[1]);
+  await closeMap(dialog).click();
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test("US-8c: numbers on available and own seats, and no motion", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+
+  const colours = await page.evaluate(() => {
+    const probe = document.createElement("i");
+    document.body.append(probe);
+    const of = (token: string) => {
+      probe.style.color = `var(${token})`;
+      return getComputedStyle(probe).color;
+    };
+    const found = {
+      paper: of("--color-paper"),
+      curtain: of("--color-curtain"),
+    };
+    probe.remove();
+    return found;
+  });
+  const expectNumber = async (s: ExpectedSeat, fill: string) => {
+    const number = dialogSeat(dialog, s).locator(".seat-number");
+    await expect(number).toHaveText(String(s.seat.number));
+    // In units of the hall: 13px as drawn.
+    await expect(number).toHaveCSS("font-size", "9.3px");
+    await expect(number).toHaveCSS("font-weight", "600");
+    await expect(number).toHaveCSS("fill", fill);
+    // Centred in the seat.
+    const text = await boxOf(number);
+    const body = await boxOf(dialogSeat(dialog, s).locator(".seat-body"));
+    const off = (a: number, b: number, c: number, d: number) =>
+      Math.abs((a + b - c - d) / 2);
+    expect(
+      off(text.left, text.right, body.left, body.right),
+    ).toBeLessThanOrEqual(1.5);
+    expect(
+      off(text.top, text.bottom, body.top, body.bottom),
+    ).toBeLessThanOrEqual(2);
+  };
+  await expectNumber(m.available[0], colours.paper);
+  await expectNumber(m.yours[0], colours.curtain);
+  await expect(dialogSeat(dialog, m.yours[0]).locator(".seat-dot")).toHaveCount(
+    0,
+  );
+  await expect(
+    dialogSeat(dialog, m.sold[0]).locator(".seat-number"),
+  ).toHaveCount(0);
+
+  await expect(dialog).toHaveCSS("transition-duration", "0s");
+  await expect(dialog).toHaveCSS("animation-name", "none");
+});
+
+test("US-8c: ARIA structure of the open dialog", async ({ page }) => {
+  const m = expectedMap();
+  const [left, right] = m.yours;
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const dialog = await expandMap(page, m);
+
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "${m.title}":
+      - paragraph: ${m.hallName}
+      - heading "${m.title}" [level=2]
+      - button "Close map"
+      - group "${m.hallName} seat map for ${m.title}":
+        - button "${left.name}" [pressed=false]
+        - button "${right.name}" [pressed=false]
+      - paragraph: ${HINT}
+  `);
+  await dialogSeat(dialog, left).click();
+  await expectDetails(dialog, left);
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "${m.title}":
+      - group "${m.hallName} seat map for ${m.title}":
+        - button "${left.name}" [pressed]
+      - term: Section
+      - button "Close"
+  `);
+});
+
+for (const details of ["the hint", "another seat's details"]) {
+  test(`US-8c: pressing the visible part of a cut seat selects it, with ${details} shown`, async ({
+    page,
+  }) => {
+    const m = expectedMap();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openChatAs(page, "Emma Carter");
+    await askForTickets(page);
+    const dialog = await expandMap(page, m);
+    if (details !== "the hint") {
+      await dialogSeat(dialog, m.yours[0]).click();
+      await expectDetails(dialog, m.yours[0]);
+    }
+
+    // Scroll until an available seat's centre is 4px above the map's bottom
+    // edge, its lower part cut; press 2px above that edge.
+    const found = await mapArea(dialog).evaluate((map) => {
+      const seats = map.querySelectorAll('.seat-available[role="button"]');
+      for (const el of seats) {
+        const body = el.querySelector(".seat-body")!;
+        const area = map.getBoundingClientRect();
+        const box = body.getBoundingClientRect();
+        map.scrollBy(
+          box.left + box.width / 2 - (area.left + area.width / 2),
+          box.top + box.height / 2 - (area.bottom - 4),
+        );
+        const now = body.getBoundingClientRect();
+        const x = now.left + now.width / 2;
+        const y = now.top + now.height / 2;
+        if (
+          Math.abs(y - (area.bottom - 4)) < 1 &&
+          x > area.left + 30 &&
+          x < area.right - 30
+        ) {
+          return { name: el.getAttribute("aria-label"), x, y: area.bottom - 2 };
+        }
+      }
+      return null;
+    });
+    if (!found) throw new Error("No seat can be cut by the map's edge");
+    const s = byName(m, found.name);
+
+    await page.mouse.move(found.x, found.y);
+    await page.mouse.down();
+    await expect(dialogSeat(dialog, s)).toBeFocused();
+    // Two frames, so a scroll on focus would have moved the seat away.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await page.mouse.up();
+    await expectDetails(dialog, s);
+    await expectRingInMap(dialogSeat(dialog, s), ".seat-selected-ring");
+  });
+}

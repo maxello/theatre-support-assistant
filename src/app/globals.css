@@ -376,6 +376,135 @@
     display: none;
   }
 
+  /* DESIGN.md §5.8 "Expand": the modal dialog with the whole hall. Full
+     screen below 768px, else inset 24px. The frame and the details are
+     containers, so nothing inside follows the card's width. */
+  .seat-map-dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    /* Preflight resets the browser's centring margin. */
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-paper-muted);
+  }
+
+  .seat-map-dialog::backdrop {
+    background-color: var(--color-curtain);
+  }
+
+  @media (min-width: 768px) {
+    .seat-map-dialog {
+      width: min(1240px, 100% - 48px);
+      height: calc(100dvh - 48px);
+    }
+  }
+
+  .seat-map-frame {
+    container-type: size;
+    height: 100%;
+    overflow-y: auto;
+  }
+
+  .seat-map-sheet {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .seat-map-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .seat-map-scroll {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Centred when there is room (auto margins never cut the start off). */
+  .seat-map-scroll .seat-map-svg {
+    flex: none;
+    margin: auto;
+  }
+
+  .seat-map-details {
+    container-type: inline-size;
+    flex: none;
+    max-height: 56cqh;
+    padding: 1rem;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-paper-muted);
+  }
+
+  /* A dialog of 768px: the frame is inside its 1px border. */
+  @container (min-width: 766px) {
+    .seat-map-body {
+      flex-direction: row;
+    }
+
+    .seat-map-details {
+      width: 320px;
+      max-height: none;
+      border-top: 0;
+      border-left: 1px solid var(--color-paper-muted);
+    }
+  }
+
+  /* A low window: the whole dialog scrolls, so neither part is squeezed. */
+  @media (max-height: 479.98px) {
+    .seat-map-frame {
+      overscroll-behavior-y: contain;
+    }
+
+    .seat-map-sheet {
+      height: auto;
+      min-height: 100%;
+    }
+
+    .seat-map-body {
+      flex: 1 0 auto;
+    }
+
+    .seat-map-scroll {
+      flex: none;
+      height: 75dvh;
+      /* At the map's end a swipe goes on to the details. */
+      overscroll-behavior-y: auto;
+    }
+
+    .seat-map-details {
+      max-height: none;
+    }
+
+    @container (min-width: 766px) {
+      .seat-map-scroll {
+        flex: 1;
+      }
+    }
+  }
+
+  .seat-number {
+    fill: var(--color-paper);
+    font-size: 9.3px;
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+    user-select: none;
+  }
+
+  .seat-yours .seat-number {
+    fill: var(--color-curtain);
+  }
+
   /* DESIGN.md §5.8 "Details panel": the selected seat's facts in a fixed
      grid, loading or loaded, so nothing moves with the length of a value.
      Narrow card: section, row, seat; status, zone; price, access; view. */
