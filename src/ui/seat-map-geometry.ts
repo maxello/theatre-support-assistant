@@ -43,7 +43,7 @@ const RADIUS: Record<SeatMapSeat["state"], number> = {
   yours: 10.5,
 };
 
-const SECTION_WORDS: Record<SeatMapSeat["section"], string> = {
+export const SECTION_WORDS: Record<SeatMapSeat["section"], string> = {
   studio: "Studio",
   stalls: "Stalls",
   balcony: "Balcony",

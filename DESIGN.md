@@ -55,7 +55,7 @@ Fonts load through `next/font/google` in [`src/app/layout.tsx`](src/app/layout.t
 | `numeral-sm` | 2.75rem / 0.9 | Row and seat on the ticket stub |
 | `display` | 2.625rem / 0.95 | Card titles, `h1` |
 | `title` | 2rem / 1.05 | Ticket title, `h2` |
-| `heading` | 1.625rem / 1.1 | `h3`, seat-details heading, price on the stub |
+| `heading` | 1.625rem / 1.1 | `h3`, price on the stub |
 | `script` | 2rem / 1 | The script word |
 | `body` | 1rem / 1.55 | Body text |
 | `small` | 0.875rem / 1.45 | Secondary text |
@@ -211,11 +211,17 @@ States differ by shape and fill (outline vs small fill vs gold with a dot; circl
 
 **Labels.** Each seat has an accessible name: "Stalls, row 7, seat 16, wheelchair space, sold". Seat numbers are drawn inside seats only in the expanded map.
 
-**Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat. Clicking a seat selects it. The details panel shows section, row, seat, status, zone, price, access and view, from `get_seat_info` data (US-8).
+**Keyboard.** The map is a single tab stop (roving `tabindex`; the customer's seat is the initial stop). Arrow keys move between seats (left/right along the row, up/down to the nearest seat in the next row, across sections). Enter or Space selects the seat and shows its details. Escape closes the details and returns focus to the seat. Clicking a seat selects it and makes it the tab stop. Focus stays on the seat when it is selected.
+
+**Details panel.** Under the map, an `aria-live="polite"` region that is always there (SPEC Decision log "US-8b details"):
+- Nothing selected: "Select a seat to see its view and price." in small `paper-muted` text.
+- Selected: label/value facts as on the ticket card (§5.7): section, row, seat, status (from the card snapshot), zone, price, access and view (from the seat route, SPEC §5.6), and a "Close" button. Selecting the same seat again does not close it. The facts sit in a fixed grid (a fact's place does not depend on the length of its value); View takes the full width and keeps room for two lines.
+- Loading: the same grid, with section, row, seat and status filled in from the card snapshot and a still `crimson-deep` bar in place of each other value, hidden from assistive technology; "Looking up this seat." is visually hidden text. The panel has the same height as when loaded (SPEC Decision log "Seat details loading").
+- Seat not found: "We couldn't find that seat." Any other failure: the error look (§5.10) with "Try again".
 
 **Narrow cards (crop).** Prototype: the "Seat map on a phone" section of the direction 2 artifact, variant 1. When the map area (the SVG's box inside the card) is narrower than 480px, the map shows the part of the hall around the customer's seats instead of the whole hall scaled down (the Main Hall would put seats at about 9px on a 360px phone). From 480px up it shows the whole hall.
 - The window is computed in code from the seat map payload, never from model text: the box around the `yours` seats and the stage vertex nearest their centre, padded by 34 units, widened to at least 360 units and to a height of at least 0.75 of its width, centred on that box and clamped to the hall's `viewBox`. A window that would not fit shows the whole hall. On a 360px phone this gives seats of about 16px and a seat pitch of about 27px.
-- Drawn the same way as the whole hall (same states, stage, aisles, labels), with the crop's `viewBox`. Row numbers sit at both ends of each row, because the crop can cut off the left end. A row cut at both ends has no number in the crop (tapping a seat shows its row in the details panel, and "Expand map" shows the whole hall with numbers; SPEC Decision log "Seat map by touch").
+- Drawn the same way as the whole hall (same states, stage, aisles, labels), with the crop's `viewBox`. Row numbers sit at both ends of each row, because the crop can cut off the left end. Only seats whose centre is inside the window can be selected; a seat cut by the edge is drawn and named, but is not a control. A row cut at both ends has no number in the crop (tapping a seat shows its row in the details panel, and "Expand map" shows the whole hall with numbers; SPEC Decision log "Seat map by touch").
 - A 1px dashed `paper-muted` outline, 2px outside the SVG, marks the cut edges; under it "Part of the hall around your seats." in small `paper-muted` text.
 - Which view shows is decided by a container query on the card, not by script, so the server render and the first client render match.
 
@@ -295,7 +301,7 @@ WCAG 2 contrast, asserted by [`src/ui/design-tokens.test.ts`](src/ui/design-toke
 | paper | crimson-deep | Focus ring, narrow stripe | non-text | 11.42 |
 | paper | curtain | Focus ring on the page | non-text | 15.64 |
 
-**Not asserted (decorative, nothing relies on them):** punched holes and notches (curtain on crimson, 1.70; on crimson-deep, 1.37), their light rims (crimson-light against the hole, 4.59), and the edge of a card against the page. Information is never carried by a hole, a rim or a card edge.
+**Not asserted (decorative, nothing relies on them):** punched holes and notches (curtain on crimson, 1.70; on crimson-deep, 1.37), their light rims (crimson-light against the hole, 4.59), the edge of a card against the page, and the seat details' loading bars (crimson-deep on the pinstripe, 1.25 at most). Information is never carried by a hole, a rim, a card edge or a loading bar.
 
 Keep this table in step with the test's pair list when either changes.
 
