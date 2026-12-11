@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-21 (login screen; design step first), after the merge of US-8c (PR #30)
+**Next task:** US-21a (login screen design: prototype variants and a DESIGN.md section), then US-21b (code)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -19,7 +19,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | done | 2026-12-06 |
 | US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | done | 2026-12-09 |
 | US-8 | Explore a seat (8a: seat facts, tool and route; 8b: interactive map and details; 8c: "Expand map" dialog) | 2 | done | 2026-12-11 |
-| US-21 | Login screen design (after US-8c; design step first) | 2 | todo | |
+| US-21 | Login screen design (21a: prototype variants and DESIGN.md section; 21b: code) | 2 | todo | |
 | US-9 | Fair demo limits | 3 | todo | |
 | US-10 | Conversation data expiry | 3 | todo | |
 | US-11 | FAQ answers with verbatim quotes | 4 | todo | |
