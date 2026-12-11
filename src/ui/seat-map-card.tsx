@@ -8,7 +8,9 @@
 // render match), and the other is `display: none` (out of the accessibility
 // tree). Every text is React text (escaped). Seats are controls with one tab
 // stop per view (a seat cut by the crop's edge is a named image); both views
-// share one selection, whose details show under the map. Nothing is booked.
+// share one selection, whose details show under the map. "Expand map" opens
+// the whole hall in a dialog, with the same selection (US-8c). Nothing is
+// booked.
 
 import {
   useId,
@@ -21,17 +23,20 @@ import type { SeatMapCardData, SeatMapSeat } from "@/agent/events";
 import { cardDayLabel, timeLabel } from "@/agent/tools/labels";
 import { createSeatDetails } from "./seat-details";
 import { SeatDetailsPanel } from "./seat-details-panel";
+import { SeatMapDialog } from "./seat-map-dialog";
 import {
   cropWindow,
   rowLabels,
   seatMark,
   seatName,
+  seatNumber,
   seatsInWindow,
   sectionLabels,
   stageLabelPoint,
   stagePath,
   type ViewBox,
 } from "./seat-map-geometry";
+import { EXPANDED_SCALE } from "./seat-map-scroll";
 import {
   controlSeats,
   moveSeat,
@@ -39,6 +44,7 @@ import {
   seatKeyAction,
   tabStop,
 } from "./seat-navigation";
+import { useHydrated } from "./sign-in-button";
 
 const label = "text-label text-paper-muted uppercase";
 
@@ -46,11 +52,14 @@ const fmt = (v: number) => String(Math.round(v * 100) / 100 + 0);
 const viewBoxOf = (vb: ViewBox) =>
   [vb.x, vb.y, vb.width, vb.height].map(fmt).join(" ");
 
-// One seat's mark at the origin, in its state's class.
+// One seat's mark at the origin, in its state's class, with its number (on
+// your seat in place of the dot) in the expanded map.
 function SeatShape({
   seat,
+  number = null,
 }: {
   seat: Pick<SeatMapSeat, "state" | "isWheelchair" | "angle">;
+  number?: number | null;
 }) {
   const mark = seatMark(seat);
   return (
@@ -68,7 +77,11 @@ function SeatShape({
           transform={`rotate(${fmt(mark.rotate)})`}
         />
       )}
-      {mark.dot && <circle className="seat-dot" r={3} />}
+      {number !== null ? (
+        <text className="seat-number">{number}</text>
+      ) : (
+        mark.dot && <circle className="seat-dot" r={3} />
+      )}
     </>
   );
 }
@@ -90,6 +103,8 @@ interface SeatMapSvgProps {
   active: string | null;
   onSelect?: (seat: SeatMapSeat) => void;
   onActive?: (key: string) => void;
+  // The expanded map: a fixed scale, and seat numbers.
+  expanded?: boolean;
 }
 
 export function SeatMapSvg({
@@ -103,6 +118,7 @@ export function SeatMapSvg({
   active,
   onSelect,
   onActive,
+  expanded = false,
 }: SeatMapSvgProps) {
   const { layout } = data.hall;
   const controlKeys = new Set(controls.map(seatKey));
@@ -137,6 +153,11 @@ export function SeatMapSvg({
       aria-label={name}
       viewBox={viewBoxOf(viewBox)}
       className="seat-map-svg"
+      style={
+        expanded
+          ? { width: `${fmt(viewBox.width * EXPANDED_SCALE)}px` }
+          : undefined
+      }
     >
       <g aria-hidden="true">
         <path className="seat-map-stage" d={stagePath(layout.stage.points)} />
@@ -175,7 +196,10 @@ export function SeatMapSvg({
         };
         const mark = (
           <>
-            <SeatShape seat={seat} />
+            <SeatShape
+              seat={seat}
+              number={expanded ? seatNumber(seat) : null}
+            />
             {key === selected && <SelectedRing />}
           </>
         );
@@ -251,6 +275,10 @@ interface SeatMapCardProps {
 export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
   const titleId = useId();
   const mapRef = useRef<HTMLDivElement>(null);
+  const dialogMapRef = useRef<HTMLDivElement>(null);
+  const expandRef = useRef<HTMLButtonElement>(null);
+  const hydrated = useHydrated();
+  const [expanded, setExpanded] = useState(false);
   // One selection per card, shared by both views (the props it captures stay
   // valid, as in chat.tsx).
   const [details] = useState(() =>
@@ -268,12 +296,13 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
   const [active, setActive] = useState<string | null>(null);
   const selected = state.status === "idle" ? null : seatKey(state.seat);
 
-  // Focuses the selected seat in the view shown now, or that view's tab
-  // stop when the seat is not a control there (the card became narrower).
+  // Focuses the selected seat in the dialog while it is open, else in the
+  // view shown now, or that view's tab stop when the seat is not a control there (the card became narrower).
   function focusSelected() {
-    const svg = [
-      ...(mapRef.current?.querySelectorAll(".seat-map-svg") ?? []),
-    ].find((el) => el.getClientRects().length > 0);
+    const map = dialogMapRef.current ?? mapRef.current;
+    const svg = [...(map?.querySelectorAll(".seat-map-svg") ?? [])].find(
+      (el) => el.getClientRects().length > 0,
+    );
     const target =
       svg?.querySelector<SVGGElement>(`[data-seat="${selected}"]`) ??
       svg?.querySelector<SVGGElement>('[tabindex="0"]');
@@ -289,6 +318,11 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
   function retry() {
     focusSelected();
     void details.retry();
+  }
+
+  function onDialogClose() {
+    setExpanded(false);
+    expandRef.current?.focus();
   }
 
   function onEscape(event: KeyboardEvent) {
@@ -338,11 +372,21 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
       </div>
       <div aria-hidden="true" className="holes" />
       <div className="grid gap-3.5 px-5 pt-3.5 pb-5">
-        {yours > 0 && (
-          <p className={label}>
-            {yours === 1 ? "Your seat in gold" : "Your seats in gold"}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+          {yours > 0 && (
+            <p className={`mr-auto ${label}`}>
+              {yours === 1 ? "Your seat in gold" : "Your seats in gold"}
+            </p>
+          )}
+          <button
+            ref={expandRef}
+            type="button"
+            disabled={!hydrated}
+            onClick={() => setExpanded(true)}
+          >
+            Expand map
+          </button>
+        </div>
         <div className="grid gap-3.5" onKeyDown={onEscape}>
           {/* Wider than the text by 4px a side: at 320px this keeps seats 24px
               apart (WCAG 2.5.8, Decision log "Seat map by touch"). */}
@@ -393,6 +437,29 @@ export function SeatMapCard({ data, now, onUnauthorized }: SeatMapCardProps) {
           ))}
         </ul>
       </div>
+      {/* Outside the element with onEscape: in the dialog, Escape is the
+          dialog's. */}
+      {expanded && (
+        <SeatMapDialog
+          data={data}
+          state={state}
+          mapRef={dialogMapRef}
+          onClose={onDialogClose}
+          onCloseDetails={close}
+          onRetry={retry}
+        >
+          <SeatMapSvg
+            data={data}
+            name={name}
+            viewBox={data.hall.layout.viewBox}
+            seats={data.seats}
+            controls={controlSeats(data.seats, null)}
+            bothEnds={false}
+            expanded
+            {...selection}
+          />
+        </SeatMapDialog>
+      )}
     </figure>
   );
 }

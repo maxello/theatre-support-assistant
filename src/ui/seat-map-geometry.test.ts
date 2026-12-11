@@ -10,6 +10,7 @@ import {
   rowLabels,
   seatMark,
   seatName,
+  seatNumber,
   seatsInWindow,
   sectionLabels,
   stageLabelPoint,
@@ -445,4 +446,21 @@ describe("sectionLabels", () => {
       "Amphitheatre",
     ]);
   });
+});
+
+// US-8c AC2 (DESIGN.md §5.8 "Expand"): numbers in the expanded map.
+describe("seatNumber", () => {
+  it.each([
+    ["available", false, 12],
+    ["available", true, 12],
+    ["yours", false, 12],
+    ["yours", true, 12],
+    ["sold", false, null],
+    ["sold", true, null],
+  ] as const)(
+    "a %s seat (wheelchair: %s) gets %s",
+    (state, isWheelchair, n) => {
+      expect(seatNumber(seatOf({ state, isWheelchair, number: 12 }))).toBe(n);
+    },
+  );
 });

@@ -96,6 +96,7 @@ const TEXT_PAIRS: Pair[] = [
     "--color-crimson-deep",
     "script word, numerals, dark stripe",
   ],
+  ["--color-curtain", "--color-gold", "number on your seat, expanded map"],
 ];
 
 // Non-text, 3:1.

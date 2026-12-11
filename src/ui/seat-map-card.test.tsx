@@ -12,6 +12,8 @@ import { cropWindow, seatName, seatsInWindow } from "./seat-map-geometry";
 // in e2e), named seats, decorative parts hidden, legend.
 // US-8b AC1, AC3, AC5, AC6 (plan C2, C4, C8-C11): seats are controls with
 // one tab stop per view, the Selected and Focus rings, the details panel.
+// US-8c AC1, AC2, AC11 (plan E1, E2): "Expand map", and the expanded map's
+// size and seat numbers.
 
 const NOW = new Date("2027-03-26T10:00:00Z"); // Fri 26 Mar, 10:00 GMT
 const ATTACK = '<img src=x onerror="alert(1)">';
@@ -415,6 +417,66 @@ describe("SeatMapCard", () => {
     expect(stops.map((s) => s.name)).toEqual([
       "Stalls, row 1, seat 1, available",
     ]);
+  });
+
+  it.each([
+    ["with", PERSONA_A],
+    ["without", []],
+  ])(
+    "E1: %s yours seats, one Expand map button and nothing of the closed dialog",
+    (_, yours) => {
+      const html = render(seatMap({ yours }));
+      expect(
+        [
+          ...html.matchAll(
+            /<button\b[^>]*type="button"[^>]*>([^<]*)<\/button>/g,
+          ),
+        ].map((m) => m[1]),
+      ).toEqual(["Expand map"]);
+      // In the tools row: before the map.
+      expect(html.indexOf("Expand map")).toBeLessThan(
+        html.indexOf("seat-map-area"),
+      );
+      expect(html).not.toContain("<dialog");
+      expect(html).not.toContain("seat-number");
+      expect([...html.matchAll(/seat-details/g)]).toHaveLength(1);
+    },
+  );
+
+  it("E2: the expanded map is 1.4px per unit, with numbers on available and own seats only", () => {
+    const data = seatMap({ yours: [...PERSONA_A, ["stalls", 7, 1]] });
+    const html = renderToStaticMarkup(
+      <SeatMapSvg
+        data={data}
+        name="Map"
+        viewBox={data.hall.layout.viewBox}
+        seats={data.seats}
+        controls={data.seats}
+        selected={null}
+        active={null}
+        bothEnds={false}
+        expanded
+      />,
+    );
+    // The Main Hall: 643 units.
+    expect(svgTags(html)[0]).toContain('style="width:900.2px"');
+    const seats = seatsIn(html);
+    expect(seats).toHaveLength(data.seats.length);
+    seats.forEach((seat, i) => {
+      const { state, number } = data.seats[i];
+      const drawn = [
+        ...seat.inner.matchAll(/<text class="seat-number">(\d+)<\/text>/g),
+      ].map((m) => Number(m[1]));
+      expect(drawn, seat.name).toEqual(state === "sold" ? [] : [number]);
+      expect(seat.inner, seat.name).not.toContain("seat-dot");
+      expect(seat.inner, seat.name).toContain("seat-body");
+    });
+    // A wheelchair space's mark is rotated, its number is not.
+    const wheelchair = seats.find((s) =>
+      s.name?.includes("seat 1, wheelchair"),
+    );
+    expect(wheelchair?.inner).toContain("rotate(");
+    expect(wheelchair?.inner).toMatch(/<\/rect><text class="seat-number">1</);
   });
 
   it("C6: title, hall name and section label are escaped text", () => {

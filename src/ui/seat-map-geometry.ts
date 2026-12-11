@@ -158,6 +158,12 @@ export function seatMark(
     : { shape: "circle", r, dot };
 }
 
+// The number drawn in a seat of the expanded map (DESIGN.md §5.8 "Expand");
+// a sold seat's mark is too small for one.
+export function seatNumber(seat: SeatMapSeat): number | null {
+  return seat.state === "sold" ? null : seat.number;
+}
+
 // "Stalls, row 7, seat 16, wheelchair space, sold".
 export function seatName(seat: SeatMapSeat): string {
   const access = seat.isWheelchair ? ", wheelchair space" : "";
