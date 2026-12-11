@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-8c ("Expand map" dialog, branch `feat/us-8c-expand-map`); then US-21
+**Next task:** PR for US-8c (branch `feat/us-8c-expand-map`) and its preview checks; then US-21 (design step first)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -18,7 +18,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-5 | Streaming chat with an agent core (5a: agent core; 5b: chat route; 5c: chat page) | 2 | done | 2026-12-05 |
 | US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | done | 2026-12-06 |
 | US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | done | 2026-12-09 |
-| US-8 | Explore a seat (8a: seat facts, tool and route; 8b: interactive map and details; 8c: "Expand map" dialog) | 2 | in progress | |
+| US-8 | Explore a seat (8a: seat facts, tool and route; 8b: interactive map and details; 8c: "Expand map" dialog) | 2 | done | 2026-12-11 |
 | US-21 | Login screen design (after US-8c; design step first) | 2 | todo | |
 | US-9 | Fair demo limits | 3 | todo | |
 | US-10 | Conversation data expiry | 3 | todo | |
@@ -232,8 +232,23 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Build note: the preview build failed once more with Prisma P1001 (Neon `preview` unreachable during `migrate deploy`; first seen in US-7a) and passed later. Proposed to the user: `&connect_timeout=15` on `DATABASE_URL_UNPOOLED` in Vercel (unverified that the 5 s default is the cause).
   - For US-8c: the dialog needs the same selection and details panel as the card; `SeatMapSvg` is exported and takes `controls`, `selected`, `active`. Escape in the card closes the details, so settle what it does inside a modal `<dialog>`. `focusSelected` picks the first `.seat-map-svg` with client rects inside the card's map area. Settled in Decision log "US-8c details" (2026-12-11); the user approved changing two e2e tests for the new tab stop before the map: "the map is one tab stop between the log and the composer" in `e2e/seat-map.spec.ts` and the keyboard test in `e2e/ticket-cards.spec.ts`.
   - Workflow: the story command and the prompt go to the implementer as two messages (`7007d79`); first used with US-8c.
+- US-8c (reviewed 2026-12-11, branch `feat/us-8c-expand-map`): "Expand map" in the card's tools row (disabled until hydration) opens `SeatMapDialog` (`src/ui/seat-map-dialog.tsx`), a native modal `<dialog>` rendered only while open, outside the card's Escape handler; `SeatMapSvg` takes `expanded` (1.4px per unit, `seatNumber`); pure `src/ui/seat-map-scroll.ts` (`openingPoint`, `centredScroll`, `keepInView`). The selection store and the details panel are the card's. The dialog's frame and details are their own containers: the 768px switch is written as 766px, because a container query measures inside the 1px borders. Decision log "US-8c details", "US-8c plan decisions"; DESIGN.md §5.8 "Expand". Notes:
+  - Design step first: prototype section "Expanded seat map (US-8c)"; the user chose scale 1.4 and the card's own panel on phones.
+  - Approved test edits: the two tab order tests ("the map is one tab stop between the log and the composer", the keyboard test in `e2e/ticket-cards.spec.ts`).
+  - Plan review: the map scrolls to a focused seat only on `:focus-visible`. The mouse focuses a seat before the click, and a scroll in between makes the click miss it (reproduced in Chromium).
+  - Review: code-reviewer and security-reviewer, no findings. Tech lead's finding, fixed (`cf53a20`): in a window lower than 480px a swipe on the map never reached the details under it.
+  - Checked by the tech lead: lint, typecheck, format check, `npm test` (808); full `npm run e2e` before the fix (85), `seat-map` spec after it (44). No `test:db` (no server change).
+  - Known limits: a dialog opened while the reply streams closes at `done`; the whole hall is not all in view at 1.4.
+  - For the CSP (§8.4): the expanded SVG has an inline `style` width, set by React after a click; check it against `style-src` (security review).
+  - Manual checks on the PR preview:
+    - [ ] Phone: open the map, pan, tap a seat; the numbers are readable and the details in view.
+    - [ ] Phone in landscape: a swipe on the map reaches the details, and "Close map" can be reached.
+    - [ ] Laptop: details beside the map; only the map scrolls sideways, with real scrollbars (headless Chromium hides them).
+    - [ ] Keyboard: Tab, arrows, Enter; Escape closes the dialog and the selection stays in the card.
+    - [ ] After a reload the dialog opens and works.
+    - [ ] Safari or Firefox, screen reader (optional).
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
-- E2E run time (2026-12-04): chat + persona-login, 25 tests, 1.3 min plus the `next build` (about 1-2 min, not measured). The real cost per story is proving assertions: every breakage round is a new build. Measure the full suite in `/open-pr` for US-5c and after US-6; if it passes 5 min or proving rounds get slow, a `chore/` task: (1) batch independent breakages into one build (e2e skill rule), (2) a script that runs specs against the existing `.next` when only specs changed, (3) try `workers: 2-3` (tests already use a fresh context = visitor each; parallel runs are unverified). No CI for now (user, 2026-12-04).
+- E2E run time (2026-12-04): chat + persona-login, 25 tests, 1.3 min plus the `next build` (about 1-2 min, not measured). The real cost per story is proving assertions: every breakage round is a new build. Measure the full suite in `/open-pr` for US-5c and after US-6; if it passes 5 min or proving rounds get slow, a `chore/` task: (1) batch independent breakages into one build (e2e skill rule), (2) a script that runs specs against the existing `.next` when only specs changed, (3) try `workers: 2-3` (tests already use a fresh context = visitor each; parallel runs are unverified). No CI for now (user, 2026-12-04). Measured on 2026-12-11 (US-8c): 85 tests, 4.4 min, close to the 5-minute limit.
 - `no-restricted-imports` for `src/agent/` does not catch dynamic `import()` or `require()`.
