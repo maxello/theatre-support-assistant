@@ -1043,3 +1043,89 @@ test("US-8b: seats stay at least 24px apart in every view (WCAG 2.5.8)", async (
   await expect(caption).toBeHidden();
   await expectPitch(wholeFrom);
 });
+
+for (const width of [360, 1024]) {
+  test(`US-8b: at ${width}px the card does not jump while seat details load`, async ({
+    page,
+  }) => {
+    const m = expectedMap();
+    await page.setViewportSize({ width, height: 740 });
+    await openChatAs(page, "Emma Carter");
+    await askForTickets(page);
+    const card = mapCard(page, m);
+    const bars = panel(card).locator(".seat-fact-bar");
+    await expectNoDetails(card);
+    await expect(bars).toHaveCount(0);
+
+    // An own seat, then seats of another status: one of another zone, and a
+    // sold one. On the phone, from those the crop can select.
+    const selectable = async (seats: ExpectedSeat[]) => {
+      const found: ExpectedSeat[] = [];
+      for (const s of seats) {
+        const control = card.getByRole("button", { name: s.name, exact: true });
+        if ((await control.count()) === 1) found.push(s);
+      }
+      return found;
+    };
+    const own = m.yours[0];
+    const otherZone = (await selectable(m.available)).find(
+      (s) => s.seat.priceZone !== own.seat.priceZone,
+    );
+    if (!otherZone) throw new Error("No selectable seat of another zone");
+    const sold = (await selectable(m.sold)).slice(0, 1);
+
+    // The panel's height, and where "Close" and each fact's label sit in it.
+    const heightOf = () =>
+      panel(card).evaluate((el) => el.getBoundingClientRect().height);
+    const closeTop = async () => {
+      const top = await closeButton(card).evaluate(
+        (el) => el.getBoundingClientRect().top,
+      );
+      const from = await panel(card).evaluate(
+        (el) => el.getBoundingClientRect().top,
+      );
+      return top - from;
+    };
+    const labelPlaces = () =>
+      panel(card).evaluate((el) => {
+        const from = el.getBoundingClientRect();
+        return [...el.querySelectorAll("dt")].map((dt) => {
+          const box = dt.getBoundingClientRect();
+          return [
+            Math.round(box.left - from.left),
+            Math.round(box.top - from.top),
+          ];
+        });
+      });
+
+    let height: number | null = null;
+    let places: number[][] | null = null;
+    for (const s of [own, otherZone, ...sold]) {
+      const release = await holdSeat(page, s);
+      await seat(page, m, s.name).click();
+      await expect(panel(card)).toContainText(LOADING);
+      const loadingHeight = await heightOf();
+      const loadingClose = await closeTop();
+      const barCount = await bars.count();
+      await closeButton(card).focus();
+
+      await release();
+      await expectDetails(card, s);
+      expect(loadingHeight, `loading ${s.name}`).toBeCloseTo(
+        await heightOf(),
+        1,
+      );
+      expect(loadingClose).toBeCloseTo(await closeTop(), 1);
+      await expect(closeButton(card)).toBeFocused();
+      expect(barCount).toBe(4);
+      await expect(bars).toHaveCount(0);
+
+      // The same height and places as the seat before.
+      height ??= await heightOf();
+      places ??= await labelPlaces();
+      expect(await heightOf(), `loaded ${s.name}`).toBeCloseTo(height, 1);
+      expect(await labelPlaces()).toEqual(places);
+    }
+    await expectNoSidewaysScroll(page);
+  });
+}

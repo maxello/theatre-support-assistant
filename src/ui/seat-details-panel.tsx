@@ -4,9 +4,29 @@
 // text is React text (escaped).
 
 import { CHAT_ERROR } from "./chat-controller";
-import { seatFactRows, type SeatDetailsState } from "./seat-details";
+import {
+  loadingFactRows,
+  seatFactRows,
+  type SeatDetailsState,
+} from "./seat-details";
 
 const label = "text-label text-paper-muted uppercase";
+
+const valueClass =
+  "seat-fact-value font-semibold wrap-anywhere tabular-nums lining-nums";
+// A fact's place in the grid (.seat-facts in globals.css).
+const factClass = (name: string) => `seat-fact seat-fact-${name.toLowerCase()}`;
+
+// A fact's value; null is a still bar in its place.
+function FactValue({ name, value }: { name: string; value: string | null }) {
+  if (value === null) return <span className="seat-fact-bar" />;
+  if (name !== "Status") return value;
+  return (
+    <span className="text-label border border-paper-muted px-2 uppercase">
+      {value}
+    </span>
+  );
+}
 
 interface SeatDetailsPanelProps {
   state: SeatDetailsState;
@@ -26,7 +46,23 @@ function PanelBody({
         </p>
       );
     case "loading":
-      return <p>Looking up this seat.</p>;
+      // The size the panel will have, hidden from assistive technology,
+      // which hears the words instead.
+      return (
+        <>
+          <p className="sr-only">Looking up this seat.</p>
+          <div aria-hidden="true" className="seat-facts">
+            {loadingFactRows(state.seat).map((fact) => (
+              <div key={fact.label} className={factClass(fact.label)}>
+                <div className={label}>{fact.label}</div>
+                <div className={valueClass}>
+                  <FactValue name={fact.label} value={fact.value} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      );
     case "not_found":
       return <p>We couldn&apos;t find that seat.</p>;
     case "error":
@@ -40,21 +76,12 @@ function PanelBody({
       );
     case "loaded":
       return (
-        <dl className="flex flex-wrap gap-x-6 gap-y-3">
+        <dl className="seat-facts">
           {seatFactRows(state.seat, state.facts).map((fact) => (
-            <div
-              key={fact.label}
-              className={`grid justify-items-start gap-2.5 ${fact.label === "View" ? "w-full" : ""}`}
-            >
+            <div key={fact.label} className={factClass(fact.label)}>
               <dt className={label}>{fact.label}</dt>
-              <dd className="font-semibold wrap-anywhere tabular-nums lining-nums">
-                {fact.label === "Status" ? (
-                  <span className="text-label border border-paper-muted px-2 uppercase">
-                    {fact.value}
-                  </span>
-                ) : (
-                  fact.value
-                )}
+              <dd className={valueClass}>
+                <FactValue name={fact.label} value={fact.value} />
               </dd>
             </div>
           ))}
@@ -71,7 +98,7 @@ export function SeatDetailsPanel({
   return (
     <div
       aria-live="polite"
-      className="seat-details grid justify-items-start gap-3.5"
+      className="seat-details relative grid justify-items-start gap-3.5"
     >
       <PanelBody state={state} onRetry={onRetry} />
       {/* Stays in place from loading to the answer, so it keeps focus. */}

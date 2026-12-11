@@ -81,6 +81,23 @@ export function seatFactRows(
   ];
 }
 
+// The same facts while the seat route has not answered: what the card
+// snapshot knows, and null for the rest (DESIGN.md §5.8 "Details panel").
+export function loadingFactRows(
+  seat: SeatMapSeat,
+): { label: string; value: string | null }[] {
+  return [
+    { label: "Section", value: SECTION_WORDS[seat.section] },
+    { label: "Row", value: String(seat.row) },
+    { label: "Seat", value: String(seat.number) },
+    { label: "Status", value: STATUS_WORDS[seat.state] },
+    { label: "Zone", value: null },
+    { label: "Price", value: null },
+    { label: "Access", value: null },
+    { label: "View", value: null },
+  ];
+}
+
 const sameSeat = (a: SeatMapSeat, b: SeatMapSeat) =>
   a.section === b.section && a.row === b.row && a.number === b.number;
 

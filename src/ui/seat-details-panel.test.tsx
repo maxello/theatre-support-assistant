@@ -104,6 +104,41 @@ describe("SeatDetailsPanel", () => {
     },
   );
 
+  it("P4: loading shows the snapshot's facts and four bars, hidden from assistive technology", () => {
+    const html = render(STATES.loading);
+    // The placeholder: the one hidden element, up to its closing tag.
+    const open = /<div\b[^>]*aria-hidden="true"[^>]*>/.exec(html);
+    expect(open).not.toBeNull();
+    expect([...html.matchAll(/aria-hidden/g)]).toHaveLength(1);
+    let depth = 0;
+    let end = -1;
+    const tags = /<(\/?)div\b[^>]*>/g;
+    tags.lastIndex = open!.index;
+    for (let m = tags.exec(html); m && end < 0; m = tags.exec(html)) {
+      depth += m[1] ? -1 : 1;
+      if (depth === 0) end = m.index;
+    }
+    const hidden = html.slice(open!.index, end);
+    expect(textOf(hidden)).toBe(
+      "Section Stalls Row 7 Seat 13 Status Your seat Zone Price Access View",
+    );
+    const bars = (markup: string) =>
+      [...markup.matchAll(/seat-fact-bar/g)].length;
+    expect(bars(hidden)).toBe(4);
+    expect(bars(html)).toBe(4);
+    // The words for assistive technology and the button are outside it.
+    expect(html).toMatch(
+      /<p\b[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>Looking up this seat\.<\/p>/,
+    );
+    expect(hidden).not.toContain(LOADING);
+    expect(hidden).not.toContain("<button");
+    // No other state has a placeholder.
+    for (const status of ["idle", "loaded", "not_found", "error"] as const) {
+      expect(bars(render(STATES[status]))).toBe(0);
+      expect(render(STATES[status])).not.toContain("aria-hidden");
+    }
+  });
+
   it("P3: the view is escaped text", () => {
     const html = render({
       status: "loaded",
