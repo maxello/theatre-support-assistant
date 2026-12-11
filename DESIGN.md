@@ -307,9 +307,11 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 
 **Data rules.** Everything on a stub comes from typed server data, never from model text; code picks the plural.
 
+- **Upcoming shows only:** every count, show and time on a stub comes only from shows that start after `now` and are not cancelled. This holds for valid and returned tickets alike (as in `src/server/personas.ts`; Decision log "Returned tickets in descriptions").
+
 - **Valid upcoming tickets:** the numeral is their number. The label is "ticket" or "tickets" when they are all for one show, and "tickets · next show" when they cover more than one show (one ticket cannot span shows). The show, hall and time are the nearest valid show's.
 - **Returned tickets as well:** one extra line, "Also 1 returned ticket" or "Also N returned tickets".
-- **Only returned tickets:** the numeral is their number, the label "returned ticket" or "returned tickets", then the nearest returned show, hall and time. No strike-through: on this card it would read as a cancelled show.
+- **Only returned tickets:** the numeral is their number, the label "returned ticket" or "returned tickets", or "returned tickets · next show" when they cover more than one show (the same rule as for valid tickets), then the nearest returned show, hall and time. No strike-through: on this card it would read as a cancelled show.
 - **No upcoming tickets:** the numeral "0", the label "tickets", and the line "No upcoming shows." in `small` `paper-muted`, in place of the show.
 - The stub may grow by further `small` lines (persona B's support-ticket line in stage 5, SPEC §3.3). Nothing is reserved for them; the shared row heights keep the actions aligned.
 - **Time:** worded as in Decision log "Persona card dates": relative to `now`, London time, computed by code ("Tomorrow, 19:30", "This Sunday, 15:00").
@@ -321,6 +323,8 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 - **Not signed in:** one base button, "Sign in as <name>" on a persona stub (it replaces the customer session) and "Sign in as operator" on the operator stub.
 - **Signed in:** the stub gets a 1px `gold` `outline` at an offset of 4px (an outline, so the stub's size does not change; the stub itself never takes focus, so it never meets the focus ring). The role line is replaced by the marker "Signed in": label style, `paper`, after a 7px `gold` dot (`aria-hidden`). The words carry the state, not the colour; the line keeps its place, so the stub's height does not change.
 - **Signed-in actions:** a link, "Continue as <name>" (to `/chat`) or "Open operator panel" (to `/operator`), framed and sized like a base button (1px `paper-muted`, min-height 44px, the button hover, no underline). Beside it, "Sign out" as a text-style button: no frame and no fill, underlined, `paper`, min-height 44px, no hover change, the base focus ring. Its visible text is "Sign out"; its accessible name is `aria-label="Sign out (customer)"` or `"Sign out (operator)"`, which begins with the visible text (WCAG 2.5.3).
+- **Disabled "Sign out":** it is disabled before hydration and while its request runs (`src/ui/sign-out-button.tsx`). Its disabled look: still no frame, `paper-muted` text, the underline kept, `cursor: not-allowed`, the same size. This overrides the base disabled rule (§6, the dashed frame) for this button only.
+- **Action errors:** a failed sign-in or sign-out shows the existing generic alert, "Something went wrong. Please try again.", in the stub on its own line below the actions, full width, in `small` `paper` text. It never sits inside the actions row.
 - The other persona stubs keep "Sign in as <name>". Customer and operator can be signed in at once; each stub shows its own state.
 
 **Things to ask.** A `ul` with no markers, 8px between items. Each question in Prata `body`, `paper`, between curly quotation marks in `paper-muted` added in CSS (`::before`, `::after`), so the string itself stays plain. The questions are text, not controls (the chips in the empty chat are the controls, §5.11).
