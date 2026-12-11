@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-8b (interactive seat map and details), branch `feat/us-8b-seat-selection`
+**Next task:** PR for US-8b (branch `feat/us-8b-seat-selection`) and its preview checks; then US-8c ("Expand map" dialog)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -213,6 +213,21 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] "How much was my seat?": "£45 each, in the front stalls, row 3, seats 6 and 7." One call: `get_my_tickets`.
   - For evals (US-19): the reply repeats ticket details shown on the cards (as on the US-6b preview) and says "the seat map is shown above" while cards render below the text.
   - For US-8b (decisions 2026-12-11: Decision log "US-8b details"; the user approved changing the 7c static-map tests C2, C4 and the `seatNames` helper in `seat-map-card.test.tsx`, and the seat locator, legend, ARIA snapshot and "no seat takes keyboard focus" in `e2e/seat-map.spec.ts`): the details panel calls the 8a route and shows state from the card snapshot (Decision log "Seat details"); render `viewDescription` and the hall name as escaped text (security review note); 404 shows the plain "not found" state.
+- US-8b (reviewed 2026-12-11, branch `feat/us-8b-seat-selection`): seats in `src/ui/seat-map-card.tsx` are controls (`g role="button"`, `aria-pressed`, `data-seat`; a seat cut by the crop's edge stays `role="img"`), with one tab stop per view, the Selected and Focus rings and two more legend items; pure `src/ui/seat-navigation.ts` (`controlSeats`, `tabStop`, `moveSeat`, `seatKeyAction`; up is towards the stage, the nearest seat of the next row); the selection store `src/ui/seat-details.ts` (`createSeatDetails`, `SeatResponse`; answers to an earlier request are ignored) and `src/ui/seat-details-panel.tsx`; one selection per card, shared by the crop and the whole hall; `onUnauthorized` passed from `chat.tsx` through `ReplyCards`. Decision log "US-8b details"; DESIGN.md §5.8 "Details panel". Notes:
+  - Approved test edits: `seat-map-card.test.tsx` C2, C4 and `seatNames`; in `e2e/seat-map.spec.ts` the seat locator, legend, ARIA snapshot and the tab order test; the keyboard test in `e2e/ticket-cards.spec.ts`.
+  - Red-test review: the rings test now checks stroke, width and fill, and that the legend shows both rings. During green, `holdSeat` stopped waiting for `.finished()`: the app never reads a stale body, so Chromium does not report the request as finished.
+  - Review: code-reviewer and security-reviewer, no findings. Tech lead's finding, fixed (`1276c5f`): at 320px the Main Hall crop put seats 23.4px apart (measured), under the 24px of Decision log "Seat map by touch"; the map area is now 4px wider on each side, with an e2e test of the pitch at 320, 360 and both sides of the 480px switch.
+  - Checked by the tech lead: lint, typecheck, format check, `npm test` (774); full `npm run e2e` before the fix (62), `seat-map` and `ticket-cards` specs after it (29). No `test:db` (no server change).
+  - Known limits: a selection made while the reply streams is lost at `done`; a ring near the crop's edge is clipped.
+  - Manual checks on the PR preview:
+    - [ ] Phone: tap an available, a sold and an own seat. Is it clear that details appeared when the panel is below the visible log (no automatic scroll, plan Q3)?
+    - [ ] Keyboard: Tab to the map, arrows, Enter, Escape; both rings readable on an available, sold, own and wheelchair seat.
+    - [ ] Mouse click: only the dashed Selected ring around the seat, no extra outline.
+    - [ ] Real model, persona A "What are my tickets?": the map works under the reply and after a reload.
+    - [ ] The crop's caption sits 4px left of the card's text since the fix: acceptable?
+    - [ ] Screen reader (optional): the details are read out after a selection.
+  - For US-8c: the dialog needs the same selection and details panel as the card; `SeatMapSvg` is exported and takes `controls`, `selected`, `active`. Escape in the card closes the details, so settle what it does inside a modal `<dialog>`. `focusSelected` picks the first `.seat-map-svg` with client rects inside the card's map area. DESIGN.md §7 still lists "Expanding the seat map" as a `max-width` motion, from before the dialog decision.
+  - Workflow: the story command and the prompt go to the implementer as two messages (`7007d79`); first used with US-8c.
 - For US-6b: render the card's `title`, `description`, `genre` and `hall.name` as escaped text (DB data; security review note). "Tomorrow", the time and "£22" are worded at render time from `startsAt` and `priceFromPence` (London time, DESIGN.md §5.6, §10). Restored history needs the cards from `messages.cards` (`loadLatestConversation` does not select them yet). The pinstripe surface, perforation and flourish recipes land with this first card (US-4 note).
   - Seen on the 6a preview: with one event, the model retells the card in its text (title, genre, hall, date, price, and once the description) instead of a short lead-in (Decision log "Playbill cards"), and it embeds the label clumsily ("on Tomorrow, Sunday 6 December", later "on tomorrow, Sunday 6 December"). Judge both once the card shows next to the text; tighten the prompt in 6b if the repetition reads badly, and add a one-event case to the evals (US-19).
 - `npm run e2e` with no specs does not start `webServer`, so it builds nothing until the first spec exists.
