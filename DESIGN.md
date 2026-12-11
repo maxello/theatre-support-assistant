@@ -55,7 +55,7 @@ Fonts load through `next/font/google` in [`src/app/layout.tsx`](src/app/layout.t
 | `numeral-sm` | 2.75rem / 0.9 | Row and seat on the ticket stub |
 | `display` | 2.625rem / 0.95 | Card titles, `h1` |
 | `title` | 2rem / 1.05 | Ticket title, `h2` |
-| `heading` | 1.625rem / 1.1 | `h3`, seat-details heading, price on the stub |
+| `heading` | 1.625rem / 1.1 | `h3`, price on the stub |
 | `script` | 2rem / 1 | The script word |
 | `body` | 1rem / 1.55 | Body text |
 | `small` | 0.875rem / 1.45 | Secondary text |

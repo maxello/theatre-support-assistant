@@ -59,7 +59,7 @@ user-invocable: false
 - Decorative SVG and patterns (flourish, flame, holes) are `aria-hidden="true"`; meaningful SVG (seat map, seats) has a role and an accessible name in the `DESIGN.md` §5.8 format.
 - Focus always visible; keyboard behaviour as `DESIGN.md` specifies (seat map: one tab stop, arrows, Enter/Space, Escape).
 - Touch targets at least 44px; inputs at 16px (no zoom on iOS).
-- Live regions only the ones below (chat) and `role="status"` notices and errors. No other `aria-live`.
+- Live regions only the ones below (chat), the seat details panel (`aria-live="polite"`, `DESIGN.md` §5.8) and `role="status"` notices and errors. No other `aria-live`.
 
 ### Chat (SPEC §9.1, Decision log "Chat live regions")
 
