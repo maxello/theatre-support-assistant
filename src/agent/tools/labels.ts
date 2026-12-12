@@ -21,7 +21,7 @@ const LONDON_TIME = new Intl.DateTimeFormat("en-GB", {
 });
 
 // "Saturday 12 December", plus the year when it is not today's year.
-function dayText(day: string, today: string): string {
+export function dayText(day: string, today: string): string {
   const parts: Record<string, string> = {};
   for (const part of DAY_PARTS.formatToParts(new Date(`${day}T12:00:00Z`))) {
     if (part.type !== "literal") parts[part.type] = part.value;
@@ -32,7 +32,7 @@ function dayText(day: string, today: string): string {
 }
 
 // "Today" or "Tomorrow" for those London days, else null.
-function relativeDay(day: string, today: string): string | null {
+export function relativeDay(day: string, today: string): string | null {
   if (day === today) return "Today";
   if (day === addDays(today, 1)) return "Tomorrow";
   return null;

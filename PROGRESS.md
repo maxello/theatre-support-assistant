@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 2. Chat with tools (stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-21b (login screen code), after the merge of US-21a
+**Next task:** US-9 (fair demo limits, stage 3), after the merge of US-21b
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -19,7 +19,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-6 | Ask about the playbill (6a: tools and cards in the stream; 6b: event card in the chat) | 2 | done | 2026-12-06 |
 | US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | done | 2026-12-09 |
 | US-8 | Explore a seat (8a: seat facts, tool and route; 8b: interactive map and details; 8c: "Expand map" dialog) | 2 | done | 2026-12-11 |
-| US-21 | Login screen design (21a: prototype variants and DESIGN.md section, done 2026-12-11; 21b: code) | 2 | in progress | |
+| US-21 | Login screen design (21a: prototype variants and DESIGN.md section, done 2026-12-11; 21b: code) | 2 | done | 2026-12-12 |
 | US-9 | Fair demo limits | 3 | todo | |
 | US-10 | Conversation data expiry | 3 | todo | |
 | US-11 | FAQ answers with verbatim quotes | 4 | todo | |
@@ -120,12 +120,15 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - For US-21 (moved from US-18 on 2026-12-09; login screen, seen 2026-12-05): (1) the signed-in persona shows twice: "Continue as Emma Carter" under "Active sessions" and her card's "Sign in as Emma Carter" button, which only replaces the session with the same one; the active persona's card should offer "Continue" instead of a second block. (2) Persona card descriptions use an absolute date ("Sun 6 Dec, 15:00", `src/server/personas.ts`), while DESIGN.md §10 asks for relative wording ("This Sunday, 15:00"), left from US-1. Both are now decided (Decision log "Signed-in roles on the login screen", "Persona card dates") and built in US-21b.
 - US-21a (done 2026-12-11, branch `feat/us-21a-login-design`): the login screen was designed in the tech-lead session, in the prototype artifact's "Login screen (US-21)" section (https://claude.ai/artifact/EcQJ6Gk4B1wMYGB4U5Ufvy); the user chose variant B (ticket stubs) with round monogram avatars; photo avatars and variants A/C were rejected. DESIGN.md §5.12 "Login screen" (plus §1 gold list, §7 wording, §8 three new pairs). Decision log rows 2026-12-11 "US-21 split", "Persona card dates", "Signed-in roles on the login screen", "Login screen look", "Login screen details". Review notes:
   - Fixed after review: data rules say upcoming, not cancelled shows only (valid and returned); "returned tickets · next show"; the disabled look of the text-style "Sign out"; action errors on their own line below the actions.
-  - Manual check left for 21b: §5.12 is buildable without a new design step (gaps found at the start of 21b are design gaps).
-- For US-21b:
-  - Planned test changes (name them in the plan; they are expected, not a reason to stop): `e2e/persona-login.spec.ts` (region "Personas" with 3 items becomes "Choose a guest" with 4 stubs incl. the operator; "Suggested questions" becomes "Things to ask"; the texts "2 tickets for …", "1 returned ticket for …", "No upcoming tickets" become the structured stub); `src/server/personas.test.ts` (`buildPersonaDescription` strings become structured fields). Any other test change still needs approval.
-  - `SignInButton` and `SignOutButton` render their `<p role="alert">` right after the button; §5.12 wants the error on its own line below the actions row, so their markup changes. "Sign out" keeps the accessible names "Sign out (customer)" / "Sign out (operator)".
-  - Add the three new pairs of DESIGN.md §8 to `src/ui/design-tokens.test.ts`.
-  - Persona dates: Today / Tomorrow / "This <weekday>" for 2-6 days ahead, else the full day; London time; from the injectable clock.
+  - Checked in 21b: §5.12 was buildable; the implementer's small unspecified choices (8px between the marker dot and "Signed in", no gap between the show title and "Hall · time", the operator rule centred in the tear row, `min-width: 0` and `overflow-wrap` for long names) were accepted.
+- US-21b (done 2026-12-12, branch `feat/us-21b-login-screen`): `src/ui/login-screen.tsx` (server markup of §5.12) and `src/ui/guest-actions.tsx` (client: sign-in, or "Continue as …"/"Open operator panel" plus text-style "Sign out"; the alert on its own line below the actions row); the request logic moved into hooks `useSignIn`/`useSignOut` (`SignInButton`/`SignOutButton` keep their output on `/chat` and `/operator`); `src/server/personas.ts` builds structured stubs (`buildPersonaStub`, `personaWhenLabel`, `monogramInitials`, `loadOperatorCard` by `persona_key = operator`); `dayText`/`relativeDay` exported from `src/agent/tools/labels.ts`; login recipes in `globals.css` (`.login`, `.guests`/`.guest` subgrid, `.button-link`, `.text-button`, `.quote`); three new §8 pairs in `design-tokens.test.ts`. Decision log row 2026-12-12 "Focus after sign-out on the login screen". Review notes:
+  - Approved test edits: `e2e/persona-login.spec.ts` and `src/server/personas.test.ts` (planned), `src/server/personas.db.test.ts` (expectation source only); both E11 tests set a 500px viewport, because at the default width a wrapped alert inside the actions row was indistinguishable by geometry.
+  - Added after review: `src/ui/login-screen.test.tsx` renders the "Also N returned ticket(s)" line (no seeded persona has valid and returned tickets together, so e2e never reaches it); it mocks `next/navigation` locally (first component test with a client component that uses the router).
+  - Accepted (low, two tabs only): the focus-after-sign-out flag stays set if another tab signs the same role back in before the refresh lands; a later refresh on "/" may then move focus to that stub's sign-in button.
+  - Post-merge checks:
+    - [ ] Visual check against the prototype at 320px, ~768px and ≥1100px; tear lines and actions line up across a row.
+    - [ ] Disabled "Sign out" look before hydration.
+    - [ ] Relative dates on the stubs read correctly for that day's seed.
 - For US-9: usage of a model call that is aborted (deadline, client abort) or fails mid-stream is not counted (`addUsage` runs only on a finished message). Check whether such a stream is billed before the daily budget relies on `result.usage`.
 - Accessibility rules in the `frontend-design` and `e2e` skills: done (PR #21, 2026-12-04; Decision log "Accessibility target", "Chat live regions").
 - US-5c (done 2026-12-05, branch `feat/us-5c-chat-page`, PR #22): `/chat` Server Component loads the latest conversation of (userId, visitorId) through `loadLatestConversation` in `src/server/chat-history.ts` (user/assistant rows only, creates nothing, no TTL filter); turn logic without React in `src/ui/chat-controller.ts` (one turn at a time with the guard before the first `await`, retry with the same `clientMessageId`, 401 → login, 404 → `/api/me` branches, `/api/me` before a send with `conversationId: null`); NDJSON reader `src/ui/chat-ndjson.ts` (strict `AgentEventSchema`); components `src/ui/chat.tsx`, `chat-screen.tsx`, `chat-notice.tsx`, `replying-indicator.tsx`; `.surface`, `.holes`, `.flame` and the replying dots in `globals.css`; `CHAT_MODEL=stub` in the Playwright `webServer` env. Decision log rows 2026-12-04/05 "Chat page behaviour", "First message persona check", "Chat look", "Chat as a full page", "Replying dots". Review notes:

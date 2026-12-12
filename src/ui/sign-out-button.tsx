@@ -7,12 +7,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useHydrated } from "./sign-in-button";
 
-interface SignOutButtonProps {
-  role: "customer" | "operator";
-  label: string;
-}
+export type SignOutRole = "customer" | "operator";
 
-export function SignOutButton({ role, label }: SignOutButtonProps) {
+// The sign-out request and its state, for SignOutButton and the login
+// screen's stubs (which place the alert themselves, DESIGN.md §5.12).
+// `onSignedOut` runs after a successful sign-out on the login screen.
+export function useSignOut(role: SignOutRole, onSignedOut?: () => void) {
   const hydrated = useHydrated();
   const router = useRouter();
   const pathname = usePathname();
@@ -30,6 +30,7 @@ export function SignOutButton({ role, label }: SignOutButtonProps) {
       });
       if (!response.ok) throw new Error("Sign-out failed");
       if (pathname === "/") {
+        onSignedOut?.();
         router.refresh();
         setBusy(false);
       } else {
@@ -41,9 +42,20 @@ export function SignOutButton({ role, label }: SignOutButtonProps) {
     }
   }
 
+  return { disabled: !hydrated || busy, failed, signOut };
+}
+
+interface SignOutButtonProps {
+  role: SignOutRole;
+  label: string;
+}
+
+export function SignOutButton({ role, label }: SignOutButtonProps) {
+  const { disabled, failed, signOut } = useSignOut(role);
+
   return (
     <>
-      <button type="button" disabled={!hydrated || busy} onClick={signOut}>
+      <button type="button" disabled={disabled} onClick={signOut}>
         {label}
       </button>
       {failed && <p role="alert">Something went wrong. Please try again.</p>}

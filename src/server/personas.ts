@@ -1,8 +1,13 @@
-// Persona cards for the login screen, generated from event tickets
-// (SPEC §3.3): valid upcoming tickets (count, nearest show, hall, London
-// date/time) and returned upcoming tickets (Decision log 2026-12-03).
-// Personas are selected by persona_key a/b/c, never by role.
+// Guest stubs for the login screen (SPEC §3.3; DESIGN.md §5.12 "Data
+// rules"): structured data computed in code from event tickets, never from
+// model text. Only upcoming, not cancelled shows count, for valid and
+// returned tickets alike (Decision log "Returned tickets in descriptions").
+// Times are worded relative to `now`, in London time (Decision log "Persona
+// card dates"). Personas are selected by persona_key a/b/c, never by role;
+// the operator by persona_key "operator".
 
+import { addDays, londonDay } from "@/db/seed/london-time";
+import { dayText, relativeDay, timeLabel } from "@/agent/tools/labels";
 import type { PrismaClient } from "@/generated/prisma/client";
 
 export const PERSONA_KEYS = ["a", "b", "c"] as const;
@@ -16,63 +21,112 @@ export interface PersonaTicket {
   hallName: string;
 }
 
+// The stub below a persona's tear line. Code picks every word and plural.
+export interface PersonaStub {
+  count: number;
+  countLabel: string;
+  show: { title: string; hallName: string; when: string } | null;
+  extraLines: string[];
+}
+
 export interface PersonaCard {
   personaKey: PersonaKey;
   displayName: string;
-  description: string;
+  initials: string;
+  stub: PersonaStub;
 }
 
-const showTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/London",
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
+export interface OperatorCard {
+  displayName: string;
+  initials: string;
+}
+
+// The weekday of a "YYYY-MM-DD" calendar day: "Saturday".
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  weekday: "long",
 });
 
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
+// "Today, 19:30", "Tomorrow, 19:30", "This Sunday, 15:00" for 2 to 6 London
+// days ahead, otherwise "Saturday 8 January, 19:30" (with the year when it
+// is not now's year).
+export function personaWhenLabel(startsAt: Date, now: Date): string {
+  const today = londonDay(now);
+  const day = londonDay(startsAt);
+  let label = relativeDay(day, today);
+  if (!label) {
+    const thisWeek = [2, 3, 4, 5, 6].some((n) => addDays(today, n) === day);
+    label = thisWeek
+      ? `This ${WEEKDAY.format(new Date(`${day}T12:00:00Z`))}`
+      : dayText(day, today);
+  }
+  return `${label}, ${timeLabel(startsAt)}`;
+}
 
-const show = (t: PersonaTicket) =>
-  `${t.eventTitle} · ${t.hallName} · ${showTime.format(t.eventStartsAt)}`;
+// First letter of the first and the last word: "Emma Carter" → "EC".
+export function monogramInitials(displayName: string): string {
+  const words = displayName.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const first = words[0];
+  const last = words[words.length - 1];
+  const letters = words.length === 1 ? [first] : [first, last];
+  return letters
+    .map((word) => [...word][0])
+    .join("")
+    .toUpperCase();
+}
 
 const sameShow = (x: PersonaTicket, y: PersonaTicket) =>
   x.eventTitle === y.eventTitle &&
   x.hallName === y.hallName &&
   x.eventStartsAt.getTime() === y.eventStartsAt.getTime();
 
-// "2 tickets for <show>" for one show; "3 tickets, next: <show>" otherwise.
-function part(tickets: PersonaTicket[], word: string): string | null {
-  if (tickets.length === 0) return null;
+const plural = (count: number, word: string) =>
+  count === 1 ? word : `${word}s`;
+
+// Count, label and nearest show of a non-empty, sorted group of tickets.
+function group(
+  tickets: PersonaTicket[],
+  word: string,
+  now: Date,
+): Omit<PersonaStub, "extraLines"> {
   const [nearest] = tickets;
-  const count = plural(tickets.length, word);
-  return tickets.every((t) => sameShow(t, nearest))
-    ? `${count} for ${show(nearest)}`
-    : `${count}, next: ${show(nearest)}`;
+  const oneShow = tickets.every((t) => sameShow(t, nearest));
+  const label = plural(tickets.length, word);
+  return {
+    count: tickets.length,
+    countLabel: oneShow ? label : `${label} · next show`,
+    show: {
+      title: nearest.eventTitle,
+      hallName: nearest.hallName,
+      when: personaWhenLabel(nearest.eventStartsAt, now),
+    },
+  };
 }
 
-export function buildPersonaDescription(
+export function buildPersonaStub(
   tickets: PersonaTicket[],
   now: Date,
-): string {
+): PersonaStub {
   const upcoming = tickets
     .filter((t) => t.eventStatus === "scheduled" && t.eventStartsAt > now)
     .sort((x, y) => x.eventStartsAt.getTime() - y.eventStartsAt.getTime());
-  const valid = part(
-    upcoming.filter((t) => t.status === "valid"),
-    "ticket",
-  );
-  const returned = part(
-    upcoming.filter((t) => t.status === "returned"),
-    "returned ticket",
-  );
+  const valid = upcoming.filter((t) => t.status === "valid");
+  const returned = upcoming.filter((t) => t.status === "returned");
 
-  if (valid && returned) return `${valid}; ${returned}`;
-  if (valid) return valid;
-  if (returned) return `No valid tickets; ${returned}`;
-  return "No upcoming tickets";
+  if (valid.length > 0) {
+    const extraLines =
+      returned.length > 0
+        ? [
+            `Also ${returned.length} ${plural(returned.length, "returned ticket")}`,
+          ]
+        : [];
+    return { ...group(valid, "ticket", now), extraLines };
+  }
+  if (returned.length > 0) {
+    return { ...group(returned, "returned ticket", now), extraLines: [] };
+  }
+  return { count: 0, countLabel: "tickets", show: null, extraLines: [] };
 }
 
 export async function loadPersonaCards(
@@ -103,8 +157,25 @@ export async function loadPersonaCards(
       {
         personaKey: key,
         displayName: user.displayName,
-        description: buildPersonaDescription(tickets, now),
+        initials: monogramInitials(user.displayName),
+        stub: buildPersonaStub(tickets, now),
       },
     ];
   });
+}
+
+// The demo operator (SPEC §3.3: "Sam Reed"), or null when the user is
+// missing; the login screen then shows no operator stub.
+export async function loadOperatorCard(
+  db: PrismaClient,
+): Promise<OperatorCard | null> {
+  const user = await db.user.findUnique({
+    where: { personaKey: "operator" },
+    select: { displayName: true },
+  });
+  if (!user) return null;
+  return {
+    displayName: user.displayName,
+    initials: monogramInitials(user.displayName),
+  };
 }

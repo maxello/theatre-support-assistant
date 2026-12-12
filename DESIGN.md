@@ -331,7 +331,7 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 
 **"Try the full flow" place (US-18).** From a container width of 720px, "Things to ask" and this place are two equal columns, 32px apart and aligned at the top; narrower, the place sits under the questions. Until US-18 nothing is rendered there, and "Things to ask" takes the full width. Its content is US-18's.
 
-**Focus and targets.** Tab order follows the DOM: the stubs A, B, C, then the operator; inside a stub, the main action, then "Sign out". Nothing else on the page takes focus (not the monograms, questions or headings). Every action is at least 44px tall. The focus ring is the base ring (2px `paper`, offset 3px), checked on the pinstripe and on the page (§8).
+**Focus and targets.** Tab order follows the DOM: the stubs A, B, C, then the operator; inside a stub, the main action, then "Sign out". Nothing else on the page takes focus (not the monograms, questions or headings). After a successful "Sign out" here, focus moves to the same stub's "Sign in as …" button (Decision log "Focus after sign-out on the login screen"). Every action is at least 44px tall. The focus ring is the base ring (2px `paper`, offset 3px), checked on the pinstripe and on the page (§8).
 
 **Reflow.** No horizontal scroll at 320px. Long names and actions ("Continue as James Whitaker") wrap inside their element.
 

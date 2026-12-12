@@ -18,17 +18,12 @@ export function useHydrated(): boolean {
   );
 }
 
-interface SignInButtonProps {
-  persona: "a" | "b" | "c" | "operator";
-  label: string;
-  redirectTo: "/chat" | "/operator";
-}
+export type SignInPersona = "a" | "b" | "c" | "operator";
+export type SignInTarget = "/chat" | "/operator";
 
-export function SignInButton({
-  persona,
-  label,
-  redirectTo,
-}: SignInButtonProps) {
+// The sign-in request and its state, for SignInButton and the login
+// screen's stubs (which place the alert themselves, DESIGN.md §5.12).
+export function useSignIn(persona: SignInPersona, redirectTo: SignInTarget) {
   const hydrated = useHydrated();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -51,9 +46,25 @@ export function SignInButton({
     }
   }
 
+  return { disabled: !hydrated || busy, failed, signIn };
+}
+
+interface SignInButtonProps {
+  persona: SignInPersona;
+  label: string;
+  redirectTo: SignInTarget;
+}
+
+export function SignInButton({
+  persona,
+  label,
+  redirectTo,
+}: SignInButtonProps) {
+  const { disabled, failed, signIn } = useSignIn(persona, redirectTo);
+
   return (
     <>
-      <button type="button" disabled={!hydrated || busy} onClick={signIn}>
+      <button type="button" disabled={disabled} onClick={signIn}>
         {label}
       </button>
       {failed && <p role="alert">Something went wrong. Please try again.</p>}

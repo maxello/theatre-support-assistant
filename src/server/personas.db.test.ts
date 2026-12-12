@@ -3,12 +3,13 @@ import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
 import { planSeed } from "@/db/seed/plan";
 import {
-  buildPersonaDescription,
+  buildPersonaStub,
   loadPersonaCards,
+  type PersonaStub,
   type PersonaTicket,
 } from "./personas";
 
-// US-3b: persona login descriptions follow the data after a reseed at a
+// US-3b: persona login stubs (US-21b) follow the data after a reseed at a
 // later `now` (SPEC §3.3, §3.5). Expectations come from the seed plan for
 // each instant, never from hard-coded titles or dates. The file leaves
 // theatre_test seeded at NOW2.
@@ -37,14 +38,14 @@ function plannedTicketsOfA(now: Date): PersonaTicket[] {
     });
 }
 
-async function descriptionOfA(now: Date): Promise<string | undefined> {
+async function stubOfA(now: Date): Promise<PersonaStub | undefined> {
   const cards = await loadPersonaCards(getDb(), now);
-  return cards.find((c) => c.personaKey === "a")?.description;
+  return cards.find((c) => c.personaKey === "a")?.stub;
 }
 
-describe("persona descriptions after a reseed (US-3b, AC3)", () => {
+describe("persona stubs after a reseed (US-3b, AC3)", () => {
   it(
-    "persona A's description names the nearest show planned for each now",
+    "persona A's stub names the nearest show planned for each now",
     { timeout: TIMEOUT },
     async () => {
       const planned1 = plannedTicketsOfA(NOW1);
@@ -56,15 +57,15 @@ describe("persona descriptions after a reseed (US-3b, AC3)", () => {
         planned1[0].eventStartsAt.getTime(),
       );
 
-      const expected1 = buildPersonaDescription(planned1, NOW1);
-      const expected2 = buildPersonaDescription(planned2, NOW2);
-      expect(expected2).not.toBe(expected1);
+      const expected1 = buildPersonaStub(planned1, NOW1);
+      const expected2 = buildPersonaStub(planned2, NOW2);
+      expect(expected2).not.toEqual(expected1);
 
       await applySeed(getDb(), NOW1);
-      expect(await descriptionOfA(NOW1)).toBe(expected1);
+      expect(await stubOfA(NOW1)).toEqual(expected1);
 
       await applySeed(getDb(), NOW2);
-      expect(await descriptionOfA(NOW2)).toBe(expected2);
+      expect(await stubOfA(NOW2)).toEqual(expected2);
     },
   );
 });
