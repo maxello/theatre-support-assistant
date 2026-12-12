@@ -97,6 +97,7 @@ const TEXT_PAIRS: Pair[] = [
     "script word, numerals, dark stripe",
   ],
   ["--color-curtain", "--color-gold", "number on your seat, expanded map"],
+  ["--color-gold", "--color-curtain", "script word on the login page"],
 ];
 
 // Non-text, 3:1.
@@ -110,6 +111,12 @@ const NON_TEXT_PAIRS: Pair[] = [
   ["--color-paper", "--color-crimson", "focus ring, light stripe"],
   ["--color-paper", "--color-crimson-deep", "focus ring, dark stripe"],
   ["--color-paper", "--color-curtain", "focus ring on the page"],
+  ["--color-gold", "--color-curtain", "signed-in outline and dot, login page"],
+  [
+    "--color-paper-muted",
+    "--color-curtain",
+    "operator card frame and rule, frames on the page",
+  ],
 ];
 
 const tokens = parseThemeColors(readFileSync(GLOBALS_CSS, "utf8"));

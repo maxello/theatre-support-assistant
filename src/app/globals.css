@@ -598,6 +598,113 @@
     }
   }
 
+  /* DESIGN.md §5.12: the login screen. The page is a size container; its
+     inner wrapper switches paddings and gaps at a container width of 640px
+     (a container cannot query its own width). */
+  .login {
+    container-type: inline-size;
+    width: 100%;
+    max-width: 1100px;
+    margin-inline: auto;
+  }
+
+  .login-body {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding: 28px 16px 32px;
+  }
+
+  @container (min-width: 640px) {
+    .login-body {
+      gap: 32px;
+      padding: 40px 36px 44px;
+    }
+  }
+
+  /* The guest grid: every stub spans three rows (top, tear line, stub)
+     through subgrid, so tear lines and actions line up across a row. The
+     space between stubs is a margin: a subgrid inherits the row gap. */
+  .guests {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    column-gap: 18px;
+    row-gap: 0;
+  }
+
+  .guest {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    min-width: 0;
+    margin-bottom: 18px;
+  }
+
+  /* The actions, pushed to the bottom of the stub, wrapping. */
+  .guest-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin-top: auto;
+  }
+
+  .guest-actions > * {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  /* A link framed and sized like a base button ("Continue as …"). */
+  .button-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.55rem 1rem;
+    border: 1px solid var(--color-paper-muted);
+    color: var(--color-paper);
+    text-decoration: none;
+    transition:
+      background-color 120ms var(--ease-theatre),
+      border-color 120ms var(--ease-theatre);
+  }
+
+  .button-link:hover {
+    border-color: var(--color-paper);
+    background-color: var(--color-crimson-deep);
+  }
+
+  /* A text-style button ("Sign out"): no frame, no fill, underlined, no
+     hover change. Disabled: paper-muted, still underlined and unframed
+     (overrides the base dashed frame for this button only). */
+  .text-button,
+  .text-button:not(:disabled):hover {
+    padding-inline: 0;
+    border: 0;
+    background-color: transparent;
+    color: var(--color-paper);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  .text-button:disabled {
+    color: var(--color-paper-muted);
+    cursor: not-allowed;
+  }
+
+  /* Things to ask: curly quotation marks added in CSS, so the question
+     string stays plain. */
+  .quote::before {
+    content: "\201C";
+    color: var(--color-paper-muted);
+  }
+
+  .quote::after {
+    content: "\201D";
+    color: var(--color-paper-muted);
+  }
+
   /* DESIGN.md §5.5: the gilt flourish (inline SVG, 150 × 14). */
   .orn {
     display: block;
