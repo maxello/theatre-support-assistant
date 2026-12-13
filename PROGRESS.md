@@ -20,7 +20,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-7 | Ask about my tickets (7a: tool and cards in the stream; 7b: ticket card; 7c: static seat map) | 2 | done | 2026-12-09 |
 | US-8 | Explore a seat (8a: seat facts, tool and route; 8b: interactive map and details; 8c: "Expand map" dialog) | 2 | done | 2026-12-11 |
 | US-21 | Login screen design (21a: prototype variants and DESIGN.md section, done 2026-12-11; 21b: code) | 2 | done | 2026-12-12 |
-| US-9 | Fair demo limits | 3 | todo | |
+| US-9 | Fair demo limits (9a: server limits and accounting; 9b: limit notices in the UI) | 3 | in progress | |
 | US-10 | Conversation data expiry | 3 | todo | |
 | US-11 | FAQ answers with verbatim quotes | 4 | todo | |
 | US-12 | Questions in other languages | 4 | todo | |
@@ -44,6 +44,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Vercel project `theatre-support-assistant` (2026-12-03): Function Region `fra1` and Node.js 26.x set in the dashboard; no integrations; not deployed yet.
 - [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
 - [x] Anthropic Console workspaces `theatre-demo` and `theatre-evals` (2026-12-04), Monthly spend limit $1 each, with $5 of credit on the account. Use workspace-scoped keys only (one per place: Vercel production, Vercel preview, local dev, evals); never the default workspace (its spend limit does not cover all usage). Prompt caches are isolated per workspace. Revisit the demo limit before the demo is shared (US-9 adds the daily $1 budget in code, which is above this monthly cap; US-20).
+  - [ ] Raise the `theatre-demo` monthly spend limit to $5 (Decision log "Demo budget", 2026-12-13; the in-code daily budget is $0.15). `theatre-evals` stays as it is.
 - [ ] When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
