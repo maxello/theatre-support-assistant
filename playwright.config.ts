@@ -17,6 +17,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: "list",
+  // Remote Neon on a slow network (phone hotspot): worst measured expect was
+  // 2335 ms (event-cards.spec.ts:84); slow network windows were up to 4.7x
+  // slower (US-9a notes). The test timeout keeps its 30 s default.
+  expect: { timeout: 11_000 },
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
