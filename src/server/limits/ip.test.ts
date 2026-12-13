@@ -102,4 +102,16 @@ describe("clientIpKey", () => {
       hmac(DEV_IP_HASH_SECRET, "unknown"),
     );
   });
+
+  // `vercel env pull` / `vercel dev` set VERCEL_ENV=development locally: not
+  // a deployment, so the dev secret and the `unknown` fallback apply.
+  it("treats VERCEL_ENV=development like a local run", () => {
+    const env = { VERCEL_ENV: "development" };
+    expect(clientIpKey(withHeaders({ "x-forwarded-for": IP }), env)).toBe(
+      hmac(DEV_IP_HASH_SECRET, IP),
+    );
+    expect(clientIpKey(withHeaders({}), env)).toBe(
+      hmac(DEV_IP_HASH_SECRET, "unknown"),
+    );
+  });
 });
