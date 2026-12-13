@@ -1474,3 +1474,162 @@ describe("runAgent: model view (US-7a)", () => {
     ]);
   });
 });
+
+// ---- US-9a: usage per model call -----------------------------------------
+
+// AC8 and Decision log "US-9a plan review" (1): each model call's usage is
+// reported through deps.onModelUsage once the call settles, including a call
+// aborted or failed after message_start; a call that failed before
+// message_start reports nothing. AgentResult keeps its shape and its sum.
+describe("runAgent: usage per model call (US-9a)", () => {
+  const ZERO = {
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    cacheCreationInputTokens: 0,
+    outputTokens: 0,
+  };
+
+  function startWithUsage(
+    script: StubStep[],
+    options: { signal?: AbortSignal } = {},
+  ) {
+    const model = createStubModel(script);
+    const fake = createFakeStore();
+    const reports: unknown[] = [];
+    const promise = runAgent(
+      {
+        userId: USER_ID,
+        conversationId: CONVERSATION_ID,
+        messages: [{ role: "user", text: USER_TEXT }],
+        now: NOW,
+        model,
+      },
+      {
+        store: fake.store,
+        tools: ALL_TOOLS,
+        emit: () => {},
+        clock,
+        signal: options.signal,
+        onModelUsage: (usage) => reports.push(structuredClone(usage)),
+      },
+    );
+    return { model, fake, reports, promise };
+  }
+
+  it("reports each call once, and the result keeps the sum", async () => {
+    const r = startWithUsage([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use", {
+        input_tokens: 100,
+        output_tokens: 20,
+        cache_read_input_tokens: 4000,
+        cache_creation_input_tokens: 0,
+      }),
+      reply([text("Done.")], "end_turn", {
+        input_tokens: 150,
+        output_tokens: 30,
+        cache_read_input_tokens: 3900,
+        cache_creation_input_tokens: 600,
+      }),
+    ]);
+    const result = await r.promise;
+
+    expect(r.reports).toEqual([
+      { ...ZERO, inputTokens: 100, cachedInputTokens: 4000, outputTokens: 20 },
+      {
+        inputTokens: 150,
+        cachedInputTokens: 3900,
+        cacheCreationInputTokens: 600,
+        outputTokens: 30,
+      },
+    ]);
+    expect(result.usage).toEqual({
+      inputTokens: 250,
+      cachedInputTokens: 7900,
+      cacheCreationInputTokens: 600,
+      outputTokens: 50,
+    });
+  });
+
+  it("reports a call that failed mid-stream after message_start", async () => {
+    const r = startWithUsage([
+      {
+        error: new Error("connection reset"),
+        partialText: "Let me check",
+        usage: { input_tokens: 2000, output_tokens: 40 },
+      },
+    ]);
+    const result = await r.promise;
+
+    expect(result.outcome).toBe("fallback");
+    expect(r.reports).toEqual([
+      { ...ZERO, inputTokens: 2000, outputTokens: 40 },
+    ]);
+    expect(result.usage).toEqual({
+      ...ZERO,
+      inputTokens: 2000,
+      outputTokens: 40,
+    });
+  });
+
+  it("reports nothing for a call that failed before message_start", async () => {
+    const r = startWithUsage([{ error: new Error("overloaded") }]);
+    const result = await r.promise;
+
+    expect(result.outcome).toBe("fallback");
+    expect(r.reports).toEqual([]);
+    expect(result.usage).toEqual(ZERO);
+  });
+
+  it("reports a call aborted after message_start (external abort)", async () => {
+    const controller = new AbortController();
+    const r = startWithUsage(
+      [{ hang: true, usage: { input_tokens: 1200, output_tokens: 3 } }],
+      { signal: controller.signal },
+    );
+    await vi.waitFor(() => expect(r.model.signals).toHaveLength(1));
+    controller.abort();
+    const result = await r.promise;
+
+    expect(result.outcome).toBe("fallback");
+    expect(r.reports).toEqual([
+      { ...ZERO, inputTokens: 1200, outputTokens: 3 },
+    ]);
+    expect(result.usage).toEqual({
+      ...ZERO,
+      inputTokens: 1200,
+      outputTokens: 3,
+    });
+  });
+
+  it("reports a call aborted by the deadline after message_start", async () => {
+    vi.useFakeTimers();
+    const r = startWithUsage([
+      {
+        hang: true,
+        usage: { input_tokens: 900, cache_read_input_tokens: 4000 },
+      },
+    ]);
+    await vi.advanceTimersByTimeAsync(TURN_DEADLINE_MS);
+    const result = await r.promise;
+
+    expect(result.outcome).toBe("fallback");
+    expect(r.reports).toEqual([
+      { ...ZERO, inputTokens: 900, cachedInputTokens: 4000 },
+    ]);
+  });
+
+  it("reports the earlier calls of a turn that later fails", async () => {
+    const r = startWithUsage([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use", {
+        input_tokens: 100,
+        output_tokens: 20,
+      }),
+      { error: new Error("overloaded") },
+    ]);
+    await r.promise;
+
+    expect(r.reports).toEqual([
+      { ...ZERO, inputTokens: 100, outputTokens: 20 },
+    ]);
+  });
+});

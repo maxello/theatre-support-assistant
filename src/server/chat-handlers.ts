@@ -1,8 +1,15 @@
-// POST /api/chat (SPEC §5.5, §5.6, §6.3, §8.1, §8.4).
-// Order: same origin (403), customer session (401), body (400),
-// conversation by (id, userId, visitorId) (404); then the user message under
-// the unique (conversation_id, client_message_id), and the turn streamed as
-// NDJSON. Every response is `private, no-store`.
+// POST /api/chat (SPEC §5.5, §5.6, §6.3, §8.1, §8.3, §8.4).
+// Order: same origin (403), customer session (401), body over 16 KiB (413),
+// body schema (400), message length (429 `length`), conversation by (id,
+// userId, visitorId) (404); then the user message under the unique
+// (conversation_id, client_message_id). A repeated id replays its saved reply
+// (or 409, or the handed-off notice) with no limit check. A new message is
+// counted right before the model (budget, visitor, IP: 429 with a notice; no
+// budget check in a handed-off conversation); a rejected one is deleted
+// again. Then the turn is streamed as NDJSON, and its model usage is added to
+// usage_counters when it ends (Decision log "Limit enforcement", "Model cost
+// accounting", "Chat body cap", "US-9a plan review"). Every response is
+// `private, no-store`.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { AgentEventSchema, type AgentEvent } from "@/agent/events";
@@ -10,6 +17,7 @@ import { ERROR_MESSAGE } from "@/agent/fallbacks";
 import type { HistoryMessage } from "@/agent/history";
 import type {
   AgentResult,
+  AgentUsage,
   RunAgentArgs,
   RunAgentDeps,
 } from "@/agent/run-agent";
@@ -27,7 +35,11 @@ import {
   type ChatConversation,
   type ChatData,
 } from "./chat";
-import { logError } from "./log";
+import { CHAT_BODY_MAX_BYTES, readCappedJson } from "./limits/body";
+import type { LimitsConfig } from "./limits/config";
+import { createRequestLimits, type RequestLimits } from "./limits/limits";
+import { limitResponse } from "./limits/notice";
+import { logError, logLimitHit } from "./log";
 import { isSameOrigin } from "./origin";
 import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
@@ -55,6 +67,8 @@ export interface ChatDeps {
   runAgent: RunAgentFn;
   // Keeps the turn alive after the response (after() in the route).
   runInBackground: (task: Promise<void>) => void;
+  // Demo limits (US-9a).
+  limits: RequestLimits;
 }
 
 // The real wiring, used by the route and the DB tests.
@@ -63,11 +77,14 @@ export function createChatDeps({
   now,
   model,
   runInBackground,
+  env = process.env,
 }: {
   db: PrismaClient;
   now: Date;
   model: ChatModel;
   runInBackground: (task: Promise<void>) => void;
+  // Limit values and the IP secret (US-9a); tests inject their own.
+  env?: Record<string, string | undefined>;
 }): ChatDeps {
   return {
     now,
@@ -82,6 +99,7 @@ export function createChatDeps({
     ],
     runAgent,
     runInBackground,
+    limits: createRequestLimits(db, env),
   };
 }
 
@@ -90,14 +108,6 @@ const NO_STORE = "private, no-store";
 
 const json = (body: unknown, status: number) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": NO_STORE } });
-
-async function readJson(request: NextRequest): Promise<unknown> {
-  try {
-    return await request.json();
-  } catch {
-    return undefined;
-  }
-}
 
 // An NDJSON event stream. Writes after the client cancels are dropped, so
 // the turn keeps running and is saved (Decision log "Client disconnect").
@@ -161,15 +171,24 @@ export async function handleChat(
   let session: CurrentSession | null;
   let conversation: ChatConversation | null;
   let body: ChatBody;
+  let config: LimitsConfig;
   let inserted: { messageId: string } | null;
-  let messages: HistoryMessage[];
   try {
     session = await deps.session(request);
     if (!session) return json({ error: "Unauthorized" }, 401);
 
-    const parsed = ChatBody.safeParse(await readJson(request));
+    const raw = await readCappedJson(request, CHAT_BODY_MAX_BYTES);
+    if (raw.tooLarge) return json({ error: "Request too large" }, 413);
+    const parsed = ChatBody.safeParse(raw.value);
     if (!parsed.success) return json({ error: "Invalid request" }, 400);
     body = parsed.data;
+
+    // A demo limit, so 429 with a notice, not 400; the text is trimmed.
+    config = deps.limits.config();
+    if (body.text.length > config.maxMessageChars) {
+      logLimitHit(ROUTE, "length");
+      return limitResponse("length", config);
+    }
 
     conversation = body.conversationId
       ? await deps.data.findOwnConversation({
@@ -218,25 +237,57 @@ export async function handleChat(
       }
       return json({ error: PENDING_REPLY_ERROR }, 409);
     }
-
-    // The stored history, ending with the new user message.
-    messages = await deps.data.loadHistory(conversation.id);
   } catch (error) {
     logError(ROUTE, error);
     return json({ error: "Something went wrong" }, 500);
   }
 
-  const { stream, write, close } = openEventStream();
   const userId = session.userId;
   const conversationId = conversation.id;
   const userMessageId = inserted.messageId;
 
-  // Removes the user message of a turn that saved no reply, so a retry with
-  // the same clientMessageId runs it again (Decision log "Chat retries and
-  // edge cases").
+  // Removes the user message of a turn that saved no reply (or was not
+  // admitted), so a retry with the same clientMessageId runs it again
+  // (Decision log "Chat retries and edge cases").
   const forgetUserMessage = async () => {
     try {
       await deps.data.deleteUserMessage(userMessageId);
+    } catch (error) {
+      logError(ROUTE, error);
+    }
+  };
+
+  // Counted right before the model. A limiter or database failure is a
+  // generic 500, never a skipped limit (Decision log "US-9a plan review").
+  let messages: HistoryMessage[];
+  try {
+    const admission = await deps.limits.counters.admitMessage({
+      visitorId: session.visitorId,
+      ipKey: deps.limits.ipKey(request),
+      now: deps.now,
+      config,
+      checkBudget: conversation.status !== "handed_off",
+    });
+    if (!admission.ok) {
+      await forgetUserMessage();
+      logLimitHit(ROUTE, admission.kind);
+      return limitResponse(admission.kind, config);
+    }
+
+    // The stored history, ending with the new user message.
+    messages = await deps.data.loadHistory(conversationId);
+  } catch (error) {
+    logError(ROUTE, error);
+    await forgetUserMessage();
+    return json({ error: "Something went wrong" }, 500);
+  }
+
+  const { stream, write, close } = openEventStream();
+  // Each model call's usage, added to usage_counters when the turn ends.
+  const calls: AgentUsage[] = [];
+  const recordUsage = async () => {
+    try {
+      await deps.limits.counters.recordUsage({ now: deps.now, calls });
     } catch (error) {
       logError(ROUTE, error);
     }
@@ -248,7 +299,12 @@ export async function handleChat(
     try {
       const result = await deps.runAgent(
         { userId, conversationId, messages, now: deps.now, model: deps.model },
-        { store: deps.store, tools: deps.tools, emit: write },
+        {
+          store: deps.store,
+          tools: deps.tools,
+          emit: write,
+          onModelUsage: (call) => calls.push(call),
+        },
       );
       if (result.outcome === "handed_off") write(notice());
       if (result.outcome === "error") await forgetUserMessage();
@@ -258,6 +314,7 @@ export async function handleChat(
       await forgetUserMessage();
     } finally {
       close();
+      await recordUsage();
     }
   })();
   deps.runInBackground(turn);

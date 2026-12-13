@@ -24,6 +24,9 @@ import {
   type ChatDeps,
   type RunAgentFn,
 } from "./chat-handlers";
+import type { LimitsConfig } from "./limits/config";
+import type { UsageCounters } from "./limits/counters";
+import type { RequestLimits } from "./limits/limits";
 import type { CurrentSession } from "./session";
 
 // US-5b: POST /api/chat with stub deps (SPEC §5.5, §5.6, §6.3, §8.1, §8.4;
@@ -127,6 +130,8 @@ function makeDeps(
     reply?: SavedReply | null;
     runAgent?: RunAgentFn;
     session?: CurrentSession | null;
+    // US-9a: overrides of the permissive fake limits.
+    limits?: Partial<FakeLimitsOptions>;
   } = {},
 ) {
   const conversation =
@@ -166,6 +171,7 @@ function makeDeps(
   const runInBackground = vi.fn<ChatDeps["runInBackground"]>((task) => {
     tasks.push(task);
   });
+  const limits = fakeLimits(options.limits);
   const deps: ChatDeps = {
     now: NOW,
     model,
@@ -175,6 +181,7 @@ function makeDeps(
     runAgent,
     runInBackground,
     tools: TOOLS,
+    limits: limits.limits,
   };
   return {
     deps,
@@ -185,7 +192,45 @@ function makeDeps(
     runAgent,
     runInBackground,
     tasks,
+    limits,
   };
+}
+
+// US-9a: fake demo limits; permissive unless a test overrides them.
+interface FakeLimitsOptions {
+  config: LimitsConfig;
+  ipKey: () => string;
+  admitMessage: UsageCounters["admitMessage"];
+}
+
+const LIMITS_CONFIG: LimitsConfig = {
+  messagesPerVisitor: 20,
+  messagesPerIp: 60,
+  loginsPerIp: 30,
+  maxMessageChars: 1000,
+  dailyBudgetMicros: 150_000,
+};
+
+function fakeLimits(options: Partial<FakeLimitsOptions> = {}) {
+  const config = vi.fn<RequestLimits["config"]>(
+    () => options.config ?? LIMITS_CONFIG,
+  );
+  const ipKey = vi.fn<RequestLimits["ipKey"]>(
+    options.ipKey ?? (() => "ip-key"),
+  );
+  const admitMessage = vi.fn<UsageCounters["admitMessage"]>(
+    options.admitMessage ?? (async () => ({ ok: true })),
+  );
+  const admitLogin = vi.fn<UsageCounters["admitLogin"]>(async () => ({
+    ok: true,
+  }));
+  const recordUsage = vi.fn<UsageCounters["recordUsage"]>(async () => {});
+  const limits: RequestLimits = {
+    config,
+    ipKey,
+    counters: { admitMessage, admitLogin, recordUsage },
+  };
+  return { limits, config, ipKey, admitMessage, admitLogin, recordUsage };
 }
 
 // Every NDJSON line, each parsed with the event schema.
@@ -297,7 +342,11 @@ describe("POST /api/chat: checks before the stream", () => {
 
   it("accepts 4000 characters with surrounding whitespace and stores the trimmed text", async () => {
     const text = "a".repeat(4000);
-    const { deps, data, tasks } = makeDeps();
+    // The 4000-character schema guard; the demo length limit (US-9a) is
+    // raised here so it does not answer first.
+    const { deps, data, tasks } = makeDeps({
+      limits: { config: { ...LIMITS_CONFIG, maxMessageChars: 4000 } },
+    });
 
     const response = await handleChat(
       post(body({ text: `\n  ${text}  \n` })),
@@ -689,5 +738,304 @@ describe("POST /api/chat: cards (US-6a)", () => {
       "get_seat_info",
       "search_events",
     ]);
+  });
+});
+
+// ---- US-9a: demo limits ----------------------------------------------------
+
+// AC3-AC6, AC12 and plan D3/D4 with fake limits (the counters and the DB are
+// covered in limits.db.test.ts). Order: 403, 401, 413, 400, then 429 length;
+// budget, visitor and IP after the 404 lookup and the user-message insert.
+describe("POST /api/chat: demo limits (US-9a)", () => {
+  const CAP = 16 * 1024;
+  const TOO_LARGE = { error: "Request too large" };
+
+  let consoleWarn: MockInstance<typeof console.warn>;
+  beforeEach(() => {
+    consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  const oversized = () => JSON.stringify(body({ text: "a".repeat(CAP) }));
+
+  const usage = (inputTokens: number, outputTokens: number) => ({
+    inputTokens,
+    cachedInputTokens: 0,
+    cacheCreationInputTokens: 0,
+    outputTokens,
+  });
+
+  function expectNoticeBody(payload: unknown, kind: string) {
+    expect(payload).toEqual({
+      notice: { kind, text: expect.stringMatching(/\S/) },
+    });
+  }
+
+  function expectLimitLogged(kind: string, ...secrets: string[]) {
+    expect(consoleWarn).toHaveBeenCalledWith("chat limit hit", { kind });
+    for (const call of [
+      ...consoleWarn.mock.calls,
+      ...consoleError.mock.calls,
+    ]) {
+      for (const secret of secrets) {
+        expect(inspect(call, { depth: 10 })).not.toContain(secret);
+      }
+    }
+  }
+
+  it("answers 401 before reading an oversized body", async () => {
+    const { deps, limits, data } = makeDeps({ session: null });
+    const response = await handleChat(post(oversized()), deps);
+    await expectJsonError(response, 401, { error: "Unauthorized" });
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+    expect(data.insertUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("answers 413 for a body over 16 KiB, before any limit", async () => {
+    const { deps, limits, data, runAgent } = makeDeps({
+      limits: { admitMessage: async () => ({ ok: false, kind: "visitor" }) },
+    });
+    const response = await handleChat(post(oversized()), deps);
+    await expectJsonError(response, 413, TOO_LARGE);
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+    expect(data.insertUserMessage).not.toHaveBeenCalled();
+    expect(runAgent).not.toHaveBeenCalled();
+  });
+
+  it("answers 413 for a chunked body without Content-Length", async () => {
+    const { deps } = makeDeps();
+    const bytes = new TextEncoder().encode(oversized());
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < bytes.length; i += 4096) {
+          controller.enqueue(bytes.slice(i, i + 4096));
+        }
+        controller.close();
+      },
+    });
+    const request = new NextRequest(CHAT_URL, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as ConstructorParameters<typeof NextRequest>[1]);
+    expect(request.headers.get("content-length")).toBeNull();
+    await expectJsonError(await handleChat(request, deps), 413, TOO_LARGE);
+  });
+
+  it("answers 400 for a schema error before the length limit", async () => {
+    const { deps, limits } = makeDeps();
+    const response = await handleChat(
+      post(body({ text: "a".repeat(4001) })),
+      deps,
+    );
+    await expectJsonError(response, 400, { error: "Invalid request" });
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 length for 1001 characters, before any lookup or insert", async () => {
+    const { deps, limits, data, runAgent } = makeDeps();
+    const text = "a".repeat(1001);
+    const response = await handleChat(post(body({ text })), deps);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+    expectNoticeBody(await response.json(), "length");
+    expect(data.findOwnConversation).not.toHaveBeenCalled();
+    expect(data.insertUserMessage).not.toHaveBeenCalled();
+    expect(limits.ipKey).not.toHaveBeenCalled();
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+    expect(runAgent).not.toHaveBeenCalled();
+    expectLimitLogged("length", text);
+  });
+
+  it("uses the configured maximum", async () => {
+    const { deps } = makeDeps({
+      limits: { config: { ...LIMITS_CONFIG, maxMessageChars: 10 } },
+    });
+    const response = await handleChat(
+      post(body({ text: "a".repeat(11) })),
+      deps,
+    );
+    expect(response.status).toBe(429);
+  });
+
+  it("lets 1000 characters through and counts them before the model", async () => {
+    const { deps, limits, runAgent, tasks } = makeDeps();
+    const response = await handleChat(
+      post(body({ text: ` ${"a".repeat(1000)} ` })),
+      deps,
+    );
+    expectStreamHeaders(response);
+    await readEvents(response);
+    await Promise.all(tasks);
+
+    expect(limits.ipKey).toHaveBeenCalledTimes(1);
+    expect(limits.admitMessage).toHaveBeenCalledTimes(1);
+    expect(limits.admitMessage).toHaveBeenCalledWith({
+      visitorId: SESSION.visitorId,
+      ipKey: "ip-key",
+      now: NOW,
+      config: LIMITS_CONFIG,
+      checkBudget: true,
+    });
+    expect(limits.admitMessage.mock.invocationCallOrder[0]).toBeLessThan(
+      runAgent.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("does not check or count the replay of a saved reply", async () => {
+    const { deps, limits } = makeDeps({
+      duplicate: true,
+      reply: { id: ASSISTANT_MESSAGE_ID, text: "Row C.", unsourced: false },
+      limits: { admitMessage: async () => ({ ok: false, kind: "budget" }) },
+    });
+    const response = await handleChat(post(body()), deps);
+    expectStreamHeaders(response);
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not check or count a repeated id still being answered (409)", async () => {
+    const { deps, limits } = makeDeps({ duplicate: true, reply: null });
+    const response = await handleChat(post(body()), deps);
+    expect(response.status).toBe(409);
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not check limits before the 404 lookup", async () => {
+    const { deps, limits } = makeDeps({ conversation: null });
+    const response = await handleChat(post(body()), deps);
+    expect(response.status).toBe(404);
+    expect(limits.ipKey).not.toHaveBeenCalled();
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(["budget", "visitor", "ip"] as const)(
+    "answers 429 %s, removes the inserted message and never runs the turn",
+    async (kind) => {
+      const { deps, data, runAgent, tasks } = makeDeps({
+        limits: { admitMessage: async () => ({ ok: false, kind }) },
+      });
+      const response = await handleChat(post(body()), deps);
+
+      expect(response.status).toBe(429);
+      expect(response.headers.get("cache-control")).toBe(NO_STORE);
+      expectNoticeBody(await response.json(), kind);
+      expect(data.insertUserMessage).toHaveBeenCalledTimes(1);
+      expect(data.deleteUserMessage).toHaveBeenCalledWith(USER_MESSAGE_ID);
+      expect(data.loadHistory).not.toHaveBeenCalled();
+      expect(runAgent).not.toHaveBeenCalled();
+      expect(tasks).toEqual([]);
+      expectLimitLogged(kind, TEXT, "ip-key");
+    },
+  );
+
+  it("skips the budget check in a handed-off conversation", async () => {
+    const { deps, limits } = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "handed_off" },
+      runAgent: runnerOf([], result("handed_off")),
+    });
+    await readEvents(await handleChat(post(body()), deps));
+    expect(limits.admitMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ checkBudget: false }),
+    );
+  });
+
+  it.each([
+    ["the IP key", "ipKey"],
+    ["the counters", "admitMessage"],
+  ] as const)(
+    "answers a generic 500 when %s fail, and removes the inserted message",
+    async (_, failing) => {
+      const fail = () => {
+        throw Object.assign(new Error("IP_HASH_SECRET missing"), {
+          code: "E_LIMITS",
+        });
+      };
+      const { deps, data, runAgent, limits } = makeDeps({
+        limits:
+          failing === "ipKey"
+            ? { ipKey: fail }
+            : { admitMessage: async () => fail() },
+      });
+      const response = await handleChat(post(body()), deps);
+
+      await expectJsonError(response, 500, { error: "Something went wrong" });
+      expect(data.deleteUserMessage).toHaveBeenCalledWith(USER_MESSAGE_ID);
+      expect(runAgent).not.toHaveBeenCalled();
+      if (failing === "ipKey") {
+        expect(limits.admitMessage).not.toHaveBeenCalled();
+      }
+      expectNoTextInLogs(TEXT);
+      expectNoTextInLogs("IP_HASH_SECRET missing");
+    },
+  );
+
+  it("answers a generic 500 for an invalid limit value, before the insert", async () => {
+    const { deps, data, limits } = makeDeps();
+    limits.config.mockImplementation(() => {
+      throw new Error("DEMO_MESSAGES_PER_IP is invalid");
+    });
+    const response = await handleChat(post(body()), deps);
+    await expectJsonError(response, 500, { error: "Something went wrong" });
+    expect(data.insertUserMessage).not.toHaveBeenCalled();
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a reply", result("reply", ASSISTANT_MESSAGE_ID)],
+    ["a fallback", result("fallback", ASSISTANT_MESSAGE_ID)],
+    ["an error outcome", result("error")],
+  ])("records the usage of every model call after %s", async (_, outcome) => {
+    const runner = vi.fn<RunAgentFn>(async (_args, runDeps) => {
+      runDeps.onModelUsage?.(usage(100, 20));
+      runDeps.onModelUsage?.(usage(150, 30));
+      return outcome;
+    });
+    const { deps, limits, tasks } = makeDeps({ runAgent: runner });
+    await (await handleChat(post(body()), deps)).text();
+    await Promise.all(tasks);
+
+    expect(limits.recordUsage).toHaveBeenCalledTimes(1);
+    expect(limits.recordUsage).toHaveBeenCalledWith({
+      now: NOW,
+      calls: [usage(100, 20), usage(150, 30)],
+    });
+  });
+
+  it("records the usage reported before runAgent throws", async () => {
+    const runner = vi.fn<RunAgentFn>(async (_args, runDeps) => {
+      runDeps.onModelUsage?.(usage(70, 5));
+      throw new Error("bug");
+    });
+    const { deps, limits, tasks } = makeDeps({ runAgent: runner });
+    await (await handleChat(post(body()), deps)).text();
+    await Promise.all(tasks);
+
+    expect(limits.recordUsage).toHaveBeenCalledWith({
+      now: NOW,
+      calls: [usage(70, 5)],
+    });
+  });
+
+  it("records the usage inside the background task", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const runner = vi.fn<RunAgentFn>(async (_args, runDeps) => {
+      runDeps.onModelUsage?.(usage(10, 1));
+      await gate;
+      return result("reply", ASSISTANT_MESSAGE_ID);
+    });
+    const { deps, limits, tasks, runInBackground } = makeDeps({
+      runAgent: runner,
+    });
+    const response = await handleChat(post(body()), deps);
+    expect(response.status).toBe(200);
+    expect(runInBackground).toHaveBeenCalledTimes(1);
+    expect(limits.recordUsage).not.toHaveBeenCalled();
+    release();
+    await Promise.all(tasks);
+    expect(limits.recordUsage).toHaveBeenCalledTimes(1);
   });
 });

@@ -74,6 +74,9 @@ export interface RunAgentDeps {
   // External abort (e.g. the request's signal in 5b); ends the turn like the
   // deadline.
   signal?: AbortSignal;
+  // Each model call's usage, once the call settles (success, abort or error);
+  // none for a call that failed before message_start (US-9a).
+  onModelUsage?: (usage: AgentUsage) => void;
 }
 
 export interface AgentUsage {
@@ -144,11 +147,18 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
   });
 }
 
-function addUsage(total: AgentUsage, usage: Usage): void {
-  total.inputTokens += usage.input_tokens;
-  total.cachedInputTokens += usage.cache_read_input_tokens ?? 0;
-  total.cacheCreationInputTokens += usage.cache_creation_input_tokens ?? 0;
-  total.outputTokens += usage.output_tokens;
+const toAgentUsage = (usage: Usage): AgentUsage => ({
+  inputTokens: usage.input_tokens ?? 0,
+  cachedInputTokens: usage.cache_read_input_tokens ?? 0,
+  cacheCreationInputTokens: usage.cache_creation_input_tokens ?? 0,
+  outputTokens: usage.output_tokens ?? 0,
+});
+
+function addUsage(total: AgentUsage, call: AgentUsage): void {
+  total.inputTokens += call.inputTokens;
+  total.cachedInputTokens += call.cachedInputTokens;
+  total.cacheCreationInputTokens += call.cacheCreationInputTokens;
+  total.outputTokens += call.outputTokens;
 }
 
 export async function runAgent(
@@ -176,6 +186,18 @@ export async function runAgent(
     cachedInputTokens: 0,
     cacheCreationInputTokens: 0,
     outputTokens: 0,
+  };
+  // One model call's usage (US-9a): added to the turn sum and reported to the
+  // caller once the call settles. A failed reporter is logged, not fatal.
+  const settleCall = (callUsage: Usage | null) => {
+    if (!callUsage) return;
+    const call = toAgentUsage(callUsage);
+    addUsage(usage, call);
+    try {
+      deps.onModelUsage?.(call);
+    } catch (error) {
+      logError("agent.usage", error);
+    }
   };
   const fail = (): AgentResult => {
     emit({ type: "error", message: ERROR_MESSAGE });
@@ -348,17 +370,23 @@ export async function runAgent(
       };
 
       let message: Message;
+      // The call's usage so far: set from message_start on (US-9a).
+      let callUsage: Usage | null = null;
       try {
         message = await model.stream(request, {
           signal: turn.signal,
           onTextDelta: emitText,
+          onUsage: (snapshot) => {
+            callUsage = snapshot;
+          },
         });
       } catch (error) {
+        settleCall(callUsage);
         logError("agent.model", error);
         fallback = FALLBACK.generic;
         break;
       }
-      addUsage(usage, message.usage);
+      settleCall(message.usage);
 
       if (message.stop_reason === "end_turn") break;
       if (message.stop_reason !== "tool_use") {

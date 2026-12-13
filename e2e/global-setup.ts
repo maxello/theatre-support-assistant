@@ -1,6 +1,6 @@
 // Playwright global setup (SPEC §5.9, e2e skill): guard the test env, apply
-// migrations to theatre_test, then seed it with the real time captured once
-// per run (the server runs on the real clock). Specs read that instant from
+// migrations to theatre_test, clear usage_counters, then seed it with the
+// real time captured once per run (the server runs on the real clock). Specs read that instant from
 // E2E_SEED_NOW and take expectations from planSeed(seedNow).
 
 import { execFileSync } from "node:child_process";
@@ -9,11 +9,16 @@ import {
   assertTestDatabaseUrls,
   prepareTestDatabaseEnv,
 } from "../src/db/test-env";
-import { migrateTestDatabase } from "../src/db/test-global-setup";
+import {
+  clearUsageCounters,
+  migrateTestDatabase,
+} from "../src/db/test-global-setup";
 
 export default function globalSetup(): void {
   prepareTestDatabaseEnv();
   migrateTestDatabase(process.env);
+  // Demo limits start from zero on every run (US-9a, plan D1).
+  clearUsageCounters(process.env);
 
   const seedNow = new Date().toISOString();
   const childEnv = { ...process.env };

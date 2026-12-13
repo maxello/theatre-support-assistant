@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentEvent } from "../events";
 import { buildSystem } from "../prompt";
 import { runAgent } from "../run-agent";
@@ -560,5 +560,109 @@ describe("createFixedStubModel: the tickets trigger", () => {
     expect(message.content).toEqual([
       expect.objectContaining({ type: "text", text: STUB_TICKETS_LEAD_IN }),
     ]);
+  });
+});
+
+// US-9a AC8: the scripted stub reports usage through onUsage like the
+// Anthropic adapter (message_start, then message_delta), so tests can model a
+// call that was aborted or failed after message_start.
+describe("createStubModel: usage reports (US-9a)", () => {
+  const FULL_USAGE = {
+    input_tokens: 120,
+    output_tokens: 7,
+    cache_read_input_tokens: 4000,
+    cache_creation_input_tokens: 0,
+  };
+
+  it("reports a message step's usage before it returns", async () => {
+    const model = createStubModel([
+      {
+        message: {
+          content: [{ type: "text", text: "Hi", citations: null }],
+          stop_reason: "end_turn",
+          usage: {
+            input_tokens: 120,
+            output_tokens: 7,
+            cache_read_input_tokens: 4000,
+          },
+        },
+      },
+    ]);
+    const reports: unknown[] = [];
+    const message = await model.stream(request("one"), {
+      signal: new AbortController().signal,
+      onTextDelta: noop,
+      onUsage: (usage) => reports.push(structuredClone(usage)),
+    });
+    expect(reports.length).toBeGreaterThan(0);
+    expect(reports.at(-1)).toMatchObject(FULL_USAGE);
+    expect(message.usage).toMatchObject(FULL_USAGE);
+  });
+
+  it("reports an error step's usage before it rejects", async () => {
+    const model = createStubModel([
+      {
+        error: new Error("connection reset"),
+        partialText: "Let me",
+        usage: { input_tokens: 2000, output_tokens: 40 },
+      },
+    ]);
+    const reports: unknown[] = [];
+    const call = model.stream(request("one"), {
+      signal: new AbortController().signal,
+      onTextDelta: noop,
+      onUsage: (usage) => reports.push(structuredClone(usage)),
+    });
+    await expect(call).rejects.toThrow("connection reset");
+    expect(reports.at(-1)).toMatchObject({
+      input_tokens: 2000,
+      output_tokens: 40,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    });
+  });
+
+  it("reports nothing for an error step without usage (failed before message_start)", async () => {
+    const model = createStubModel([{ error: new Error("overloaded") }]);
+    const reports: unknown[] = [];
+    await expect(
+      model.stream(request("one"), {
+        signal: new AbortController().signal,
+        onTextDelta: noop,
+        onUsage: (usage) => reports.push(usage),
+      }),
+    ).rejects.toThrow("overloaded");
+    expect(reports).toEqual([]);
+  });
+
+  it("reports a hang step's usage, then waits for the abort", async () => {
+    const model = createStubModel([
+      { hang: true, usage: { input_tokens: 1200, output_tokens: 3 } },
+    ]);
+    const controller = new AbortController();
+    const reports: unknown[] = [];
+    const call = model.stream(request("one"), {
+      signal: controller.signal,
+      onTextDelta: noop,
+      onUsage: (usage) => reports.push(structuredClone(usage)),
+    });
+    await vi.waitFor(() => expect(reports).toHaveLength(1));
+    expect(reports[0]).toMatchObject({ input_tokens: 1200, output_tokens: 3 });
+    controller.abort(new Error("stop"));
+    await expect(call).rejects.toThrow("stop");
+  });
+
+  it("reports nothing for a hang step without usage", async () => {
+    const model = createStubModel([{ hang: true }]);
+    const controller = new AbortController();
+    const reports: unknown[] = [];
+    const call = model.stream(request("one"), {
+      signal: controller.signal,
+      onTextDelta: noop,
+      onUsage: (usage) => reports.push(usage),
+    });
+    controller.abort(new Error("stop"));
+    await expect(call).rejects.toThrow("stop");
+    expect(reports).toEqual([]);
   });
 });

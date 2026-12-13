@@ -12,6 +12,7 @@
 // old; if its row is already gone, signIn creates a new visitor.
 
 import type { PrismaClient } from "@/generated/prisma/client";
+import { cleanupUsageCounters } from "./limits/counters";
 
 const VISITOR_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -34,4 +35,18 @@ export async function cleanupExpired(
     },
   });
   return { sessions: sessions.count, visitors: visitors.count };
+}
+
+export interface DailyCleanupSummary extends CleanupSummary {
+  usageCounters: number;
+}
+
+// The cron's cleanup step (US-9a AC11): expired session data, then
+// usage_counters rows older than 7 days.
+export async function cleanupDaily(
+  db: PrismaClient,
+  now: Date,
+): Promise<DailyCleanupSummary> {
+  const expired = await cleanupExpired(db, now);
+  return { ...expired, usageCounters: await cleanupUsageCounters(db, now) };
 }

@@ -48,6 +48,13 @@ enum MessageRole {
   notice
 }
 
+// Scope of a usage_counters row (SPEC §4, §8.3).
+enum UsageScope {
+  visitor
+  ip
+  global
+}
+
 model User {
   id          String  @id @default(uuid(7)) @db.Uuid
   role        Role
@@ -230,4 +237,26 @@ model ToolCall {
 
   @@index([messageId])
   @@map("tool_calls")
+}
+
+// Demo limit counters (SPEC §4, §8.3; US-9a): one row per (scope, key, UTC
+// day). `messages` counts chat messages (visitor, ip and global rows),
+// `logins` demo logins (ip rows); tokens and cost are kept on the global
+// row only. Keys: the visitor id, the IP's HMAC (never the raw IP), or
+// `global`. Rows older than 7 days are deleted by the daily cron.
+model UsageCounter {
+  scope                    UsageScope
+  key                      String
+  windowDate               DateTime   @map("window_date") @db.Date
+  messages                 Int        @default(0)
+  logins                   Int        @default(0)
+  inputTokens              Int        @default(0) @map("input_tokens")
+  cachedInputTokens        Int        @default(0) @map("cached_input_tokens")
+  cacheCreationInputTokens Int        @default(0) @map("cache_creation_input_tokens")
+  outputTokens             Int        @default(0) @map("output_tokens")
+  costUsdMicros            Int        @default(0) @map("cost_usd_micros")
+
+  @@id([scope, key, windowDate])
+  @@index([windowDate])
+  @@map("usage_counters")
 }

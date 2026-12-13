@@ -29,6 +29,13 @@ export default defineConfig({
     timeout: 300_000,
     // The deterministic stub model (SPEC §5.9, Decision log "Model
     // selection"); merged with process.env, so the test database URLs stay.
-    env: { CHAT_MODEL: "stub" },
+    // Every spec runs from one IP, so the per-IP limits are raised through
+    // their normal env variables (US-9a, plan D1); the per-visitor, length
+    // and budget limits keep their defaults.
+    env: {
+      CHAT_MODEL: "stub",
+      DEMO_LOGINS_PER_IP: "10000",
+      DEMO_MESSAGES_PER_IP: "10000",
+    },
   },
 });

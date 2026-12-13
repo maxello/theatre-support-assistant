@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
 import { handleDemoLogin, handleLogout } from "./auth-handlers";
+import { createRequestLimits } from "./limits/limits";
 import { readSession, type SessionRole } from "./session";
 
 // US-1: demo login, sessions per role, visitor cookie, logout and the Origin
@@ -22,6 +23,12 @@ const TIMEOUT = 120_000;
 type Jar = Record<string, string>;
 
 const visitorsSeen = new Set<string>();
+
+// US-9a: the real login limiter. This file signs in ~32 times on one day
+// from one key, so the login limit is raised (limits are covered in
+// limits.db.test.ts).
+const loginLimits = () =>
+  createRequestLimits(getDb(), { DEMO_LOGINS_PER_IP: "1000" });
 
 function request(
   path: string,
@@ -92,7 +99,7 @@ async function login(
 ): Promise<NextResponse> {
   const response = await handleDemoLogin(
     request("/api/demo-login", { persona }, { jar }),
-    { db: getDb(), now },
+    { db: getDb(), now, limits: loginLimits() },
   );
   applyCookies(jar, response);
   expect(response.status, `login as ${persona}`).toBe(200);
@@ -179,6 +186,7 @@ describe("demo-login picks the user by persona_key", () => {
       const response = await handleDemoLogin(request("/api/demo-login", body), {
         db: getDb(),
         now: NOW,
+        limits: loginLimits(),
       });
       expect(response.status).toBe(400);
       expect(response.headers.getSetCookie()).toEqual([]);
@@ -193,7 +201,7 @@ describe("demo-login picks the user by persona_key", () => {
       const before = await totals();
       const response = await handleDemoLogin(
         request("/api/demo-login", null, { rawBody: "{persona" }),
-        { db: getDb(), now: NOW },
+        { db: getDb(), now: NOW, limits: loginLimits() },
       );
       expect(response.status).toBe(400);
       expect(await totals()).toEqual(before);
@@ -583,7 +591,7 @@ describe("Origin check", () => {
       const before = await totals();
       const response = await handleDemoLogin(
         request("/api/demo-login", { persona: "a" }, { origin }),
-        { db: getDb(), now: NOW },
+        { db: getDb(), now: NOW, limits: loginLimits() },
       );
       expect(response.status).toBe(403);
       expect(response.headers.getSetCookie()).toEqual([]);
@@ -617,7 +625,7 @@ describe("Origin check", () => {
     async () => {
       const response = await handleDemoLogin(
         request("/api/demo-login", { persona: "filler" }, { origin: null }),
-        { db: getDb(), now: NOW },
+        { db: getDb(), now: NOW, limits: loginLimits() },
       );
       expect(response.status).toBe(403);
     },

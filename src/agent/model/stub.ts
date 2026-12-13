@@ -2,7 +2,7 @@
 // loop, limits and persistence run unchanged. Each call takes the next step
 // of the script. Requests are recorded as deep copies, with their signals.
 
-import type { Message } from "@anthropic-ai/sdk/resources/messages";
+import type { Message, Usage } from "@anthropic-ai/sdk/resources/messages";
 import { addDays } from "@/db/seed/london-time";
 import type { ChatModel, ModelRequest } from "./types";
 
@@ -16,9 +16,15 @@ export type StubStep =
   // A response; `delayMs` waits on the timers first (abortable).
   | { message: StubMessage; delayMs?: number }
   // Streams `partialText` (if any), then rejects with `error`.
-  | { error: Error; partialText?: string }
-  // Never answers; rejects with the signal's reason when it aborts.
-  | { hang: true };
+  // With `usage`, reports it first (a call that failed after message_start).
+  | {
+      error: Error;
+      partialText?: string;
+      usage?: Record<string, number | null>;
+    }
+  // Never answers; rejects with the signal's reason when it aborts. With
+  // `usage`, reports it first.
+  | { hang: true; usage?: Record<string, number | null> };
 
 export interface StubModel extends ChatModel {
   requests: ModelRequest[];
@@ -48,6 +54,17 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+// A step's usage with the zero defaults of a real response.
+function fullUsage(usage: Record<string, number | null> = {}): Usage {
+  return {
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+    ...usage,
+  } as unknown as Usage;
+}
+
 export function createStubModel(script: StubStep[]): StubModel {
   const queue = [...script];
   const requests: ModelRequest[] = [];
@@ -57,7 +74,7 @@ export function createStubModel(script: StubStep[]): StubModel {
   return {
     requests,
     signals,
-    async stream(request, { signal, onTextDelta }) {
+    async stream(request, { signal, onTextDelta, onUsage }) {
       requests.push(structuredClone(request));
       signals.push(signal);
       count += 1;
@@ -65,14 +82,20 @@ export function createStubModel(script: StubStep[]): StubModel {
       if (!step) {
         throw new Error(`Stub model script ran out at call ${count}`);
       }
-      if ("hang" in step) return waitForAbort(signal);
+      if ("hang" in step) {
+        if (step.usage) onUsage?.(fullUsage(step.usage));
+        return waitForAbort(signal);
+      }
       if ("error" in step) {
+        if (step.usage) onUsage?.(fullUsage(step.usage));
         if (step.partialText) onTextDelta(step.partialText);
         throw step.error;
       }
       if (step.delayMs) await delay(step.delayMs, signal);
 
       const { content, stop_reason, usage } = step.message;
+      const messageUsage = fullUsage(usage);
+      onUsage?.(messageUsage);
       for (const block of content as Array<{ type: string; text?: string }>) {
         if (block.type === "text" && block.text) onTextDelta(block.text);
       }
@@ -85,13 +108,7 @@ export function createStubModel(script: StubStep[]): StubModel {
         stop_reason,
         stop_sequence: null,
         stop_details: null,
-        usage: {
-          input_tokens: 0,
-          output_tokens: 0,
-          cache_read_input_tokens: 0,
-          cache_creation_input_tokens: 0,
-          ...usage,
-        },
+        usage: messageUsage,
       } as unknown as Message;
     },
   };
