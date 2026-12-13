@@ -1,5 +1,6 @@
 // Playwright global setup (SPEC §5.9, e2e skill): guard the test env, apply
-// migrations to theatre_test, clear usage_counters, then seed it with the
+// migrations to theatre_test, clear usage_counters and the rows interrupted
+// DB test runs left behind, then seed it with the
 // real time captured once per run (the server runs on the real clock). Specs read that instant from
 // E2E_SEED_NOW and take expectations from planSeed(seedNow).
 
@@ -10,6 +11,7 @@ import {
   prepareTestDatabaseEnv,
 } from "../src/db/test-env";
 import {
+  clearLeftoverTestRows,
   clearUsageCounters,
   migrateTestDatabase,
 } from "../src/db/test-global-setup";
@@ -19,6 +21,8 @@ export default function globalSetup(): void {
   migrateTestDatabase(process.env);
   // Demo limits start from zero on every run (US-9a, plan D1).
   clearUsageCounters(process.env);
+  // A leftover tagged "Test event" would show up in the event cards.
+  clearLeftoverTestRows(process.env);
 
   const seedNow = new Date().toISOString();
   const childEnv = { ...process.env };
