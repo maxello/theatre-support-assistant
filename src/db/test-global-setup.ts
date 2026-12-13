@@ -2,7 +2,8 @@
 // the test env, apply migrations to `theatre_test` with `prisma migrate
 // deploy` over the direct URL (DATABASE_URL_UNPOOLED), then clear
 // usage_counters, so demo limits never carry over from an earlier run on the
-// same day (US-9a, plan D1). The e2e global setup reuses both helpers.
+// same day (US-9a, plan D1), and the rows an interrupted DB test run left
+// behind. The e2e global setup reuses these helpers.
 
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -36,8 +37,42 @@ export function clearUsageCounters(env: NodeJS.ProcessEnv): void {
   });
 }
 
+// Tag of the rows created by the DB tests: hall keys and user display names
+// start with it (schema.db.test.ts `us3a-<run>-`, seed/apply.db.test.ts
+// `us3a-seed-<id>`).
+const TEST_ROW_TAG = "us3a-";
+
+// Deletes every row tagged by the DB tests that an interrupted run left in
+// the test database, in foreign-key order: tickets, then events and seats of
+// tagged halls, then those halls and tagged users. Guards the exact env
+// object the child process receives.
+export function clearLeftoverTestRows(env: NodeJS.ProcessEnv): void {
+  const childEnv = { ...env };
+  assertTestDatabaseUrls(childEnv);
+
+  const tagged = `'${TEST_ROW_TAG}%'`;
+  const taggedHalls = `SELECT id FROM halls WHERE "key" LIKE ${tagged}`;
+  const sql = `
+DELETE FROM event_tickets
+ WHERE event_id IN (SELECT id FROM events WHERE hall_id IN (${taggedHalls}))
+    OR seat_id IN (SELECT id FROM seats WHERE hall_id IN (${taggedHalls}))
+    OR user_id IN (SELECT id FROM users WHERE display_name LIKE ${tagged});
+DELETE FROM events WHERE hall_id IN (${taggedHalls});
+DELETE FROM seats WHERE hall_id IN (${taggedHalls});
+DELETE FROM halls WHERE "key" LIKE ${tagged};
+DELETE FROM users WHERE display_name LIKE ${tagged};
+`;
+
+  execFileSync(process.execPath, [prismaCli(), "db", "execute", "--stdin"], {
+    env: childEnv,
+    input: sql,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+}
+
 export default function setup(): void {
   prepareTestDatabaseEnv();
   migrateTestDatabase(process.env);
   clearUsageCounters(process.env);
+  clearLeftoverTestRows(process.env);
 }
