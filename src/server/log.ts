@@ -9,3 +9,9 @@ export function logError(route: string, error: unknown): void {
       : undefined;
   console.error(`${route} failed`, { name, code });
 }
+
+// A demo limit hit (SPEC §8.4; US-9a AC12): the route and the limit kind
+// only. Never message text, ids or IPs.
+export function logLimitHit(route: string, kind: string): void {
+  console.warn(`${route} limit hit`, { kind });
+}

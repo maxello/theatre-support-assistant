@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
-import { cleanupExpired } from "@/server/cleanup";
+import { cleanupDaily } from "@/server/cleanup";
 import { handleDailyCron } from "@/server/cron-handlers";
 
 // Only GET is exported; Next.js answers HEAD by running GET (auth applies)
@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
     now: new Date(),
     secret: process.env.CRON_SECRET,
     seed: applySeed,
-    cleanup: cleanupExpired,
+    // Expired session data and old usage_counters rows (US-9a).
+    cleanup: cleanupDaily,
   });
 }
