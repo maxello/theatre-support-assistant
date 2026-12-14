@@ -37,6 +37,21 @@ export function clearUsageCounters(env: NodeJS.ProcessEnv): void {
   });
 }
 
+// Runs SQL that changes usage_counters on the test database, for e2e specs
+// that reach a demo limit with real counter rows (US-9b, plan D8). The
+// caller builds the SQL from constants and checked values only. Guards the
+// exact env object the child process receives.
+export function addUsage(env: NodeJS.ProcessEnv, sql: string): void {
+  const childEnv = { ...env };
+  assertTestDatabaseUrls(childEnv);
+
+  execFileSync(process.execPath, [prismaCli(), "db", "execute", "--stdin"], {
+    env: childEnv,
+    input: sql,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+}
+
 // Tag of the rows created by the DB tests: hall keys and user display names
 // start with it (schema.db.test.ts `us3a-<run>-`, seed/apply.db.test.ts
 // `us3a-seed-<id>`).

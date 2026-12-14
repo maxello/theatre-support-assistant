@@ -8,7 +8,9 @@
 // - the replying indicator: its own `aria-live="polite"` region;
 // - the reply announcer: visually hidden `aria-live="polite"`, holding the
 //   complete reply after `done`;
-// - errors and notices only through `role="status"`.
+// - errors and notices only through `role="status"`;
+// - a closed chat (spent daily budget, US-9b): the budget notice at the end
+//   of the log, and the textarea and Send disabled and described by it.
 // All text is rendered as React text (escaped), line breaks kept.
 
 import {
@@ -80,6 +82,10 @@ interface ChatProps {
   now: string;
   // The client clock, read once at mount (injectable).
   clock?: () => Date;
+  // The composer's character limit (US-9b).
+  maxMessageChars: number;
+  // The budget notice when the chat opens closed (US-9b), else null.
+  closedNotice: string | null;
   onSend: () => void;
   onUnauthorized: () => void;
   onPersonaSwitched: (displayName: string) => void;
@@ -90,6 +96,8 @@ export function Chat({
   initial,
   now: serverNow,
   clock = () => new Date(),
+  maxMessageChars,
+  closedNotice,
   onSend,
   onUnauthorized,
   onPersonaSwitched,
@@ -100,29 +108,38 @@ export function Chat({
   // plan decision 7).
   const [clientNow] = useState(clock);
   const now = hydrated ? clientNow : new Date(serverNow);
+  const [text, setText] = useState("");
   // One controller per mount; the parent remounts this component for
   // another persona (key), so the props it captures stay valid.
   const [controller] = useState(() =>
-    createChatController(initial, {
-      fetch: (input, init) => fetch(input, init),
-      getMe: fetchMe,
-      newId: () => crypto.randomUUID(),
-      persona,
-      onUnauthorized,
-      onPersonaSwitched,
-    }),
+    createChatController(
+      { ...initial, closedNotice },
+      {
+        fetch: (input, init) => fetch(input, init),
+        getMe: fetchMe,
+        newId: () => crypto.randomUUID(),
+        persona,
+        onUnauthorized,
+        onPersonaSwitched,
+        // After a limit hit, only into an empty composer: a draft typed
+        // during the turn stays.
+        onRestoreText: (restored) =>
+          setText((current) => (current === "" ? restored : current)),
+      },
+    ),
   );
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getState,
     controller.getState,
   );
-  const [text, setText] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastRef = useRef<HTMLLIElement>(null);
   const streamRef = useRef<HTMLLIElement>(null);
+  const closedRef = useRef<HTMLDivElement>(null);
 
   const replying = isReplying(state);
+  const closed = state.closed !== null;
   const streaming =
     replying &&
     state.turn !== null &&
@@ -142,11 +159,17 @@ export function Chat({
   useEffect(() => {
     if (streaming) streamRef.current?.scrollIntoView({ block: "nearest" });
   }, [streaming]);
+  // The closed notice ends the log: shown on load and when the budget runs
+  // out during a send.
+  useEffect(() => {
+    if (closed) closedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [closed]);
 
   // The state guard: a send during a turn is ignored, and the typed text
   // stays (the button's `disabled` is only the visible cue).
   function submit(value: string, fromInput: boolean) {
-    if (isReplying(controller.getState())) return;
+    const current = controller.getState();
+    if (isReplying(current) || current.closed !== null) return;
     if (value.trim() === "") return;
     onSend();
     if (fromInput) setText("");
@@ -262,6 +285,12 @@ export function Chat({
             )}
           </ol>
 
+          {state.closed !== null && (
+            <div ref={closedRef}>
+              <ChatNotice id="chat-closed" text={state.closed} />
+            </div>
+          )}
+
           <div role="status">
             {isFailed(state) && (
               <div className="flex flex-col items-start gap-3 border border-paper-muted p-4 outline-1 outline-offset-3 outline-paper-muted">
@@ -295,7 +324,7 @@ export function Chat({
               textarea (DESIGN.md §5.11). */}
           <form
             onSubmit={onSubmit}
-            className="mt-2 flex items-end gap-2 border border-paper-muted bg-curtain py-1.5 pr-1.5 pl-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-3 has-[textarea:focus-visible]:outline-paper"
+            className="mt-2 flex items-end gap-2 border border-paper-muted bg-curtain has-[textarea:disabled]:border-dashed py-1.5 pr-1.5 pl-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-3 has-[textarea:focus-visible]:outline-paper"
           >
             <label htmlFor="chat-input" className="sr-only">
               Your message
@@ -304,14 +333,20 @@ export function Chat({
               id="chat-input"
               ref={inputRef}
               rows={2}
-              maxLength={4000}
+              maxLength={maxMessageChars}
+              disabled={closed}
+              aria-describedby={closed ? "chat-closed" : undefined}
               placeholder="Ask about the playbill, your tickets or house rules"
               value={text}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={onKeyDown}
-              className="min-w-0 flex-1 resize-none overflow-y-hidden border-0 bg-transparent py-1.5 text-body text-paper placeholder:text-paper-muted focus-visible:outline-none"
+              className="min-w-0 flex-1 resize-none overflow-y-hidden border-0 bg-transparent py-1.5 text-body text-paper placeholder:text-paper-muted focus-visible:outline-none disabled:cursor-not-allowed"
             />
-            <button type="submit" disabled={!hydrated || replying}>
+            <button
+              type="submit"
+              disabled={!hydrated || replying || closed}
+              aria-describedby={closed ? "chat-closed" : undefined}
+            >
               Send
             </button>
           </form>

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentEvent, CardEvent, EventCardData } from "@/agent/events";
+import { DEFAULT_LIMITS } from "@/server/limits/config";
+import { noticeText, type LimitKind } from "@/server/limits/notice";
 import {
   announcementFor,
   CHAT_ERROR,
@@ -1088,5 +1090,179 @@ describe("cards (US-7b)", () => {
     );
     // None.
     expect(say(0, 0, 0)).toBe("Reply.");
+  });
+});
+
+// US-9b: demo limit hits in the chat (SPEC §8.3; Decision log "Limit hits in
+// the chat"; plan L1-L9). A limit hit is a 429 with a `LimitNoticeBody`.
+describe("limits (US-9b)", () => {
+  const limitBody = (kind: LimitKind) => ({
+    notice: { kind, text: noticeText(kind, DEFAULT_LIMITS) },
+  });
+
+  function limitSetup(initial: ChatInitial = WITH_CONVERSATION) {
+    let ids = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const onRestoreText = vi.fn<(text: string) => void>();
+    const deps: ChatDeps = {
+      fetch,
+      getMe: vi.fn<ChatDeps["getMe"]>().mockResolvedValue(EMMA),
+      newId: () => `0193a6f0-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+      persona: "a",
+      onUnauthorized: vi.fn(),
+      onPersonaSwitched: vi.fn(),
+      onRestoreText,
+    };
+    return { chat: createChatController(initial, deps), fetch, onRestoreText };
+  }
+
+  it.each(["visitor", "ip", "length"] as const)(
+    "L1-L3: a %s limit shows the notice, drops the user entry and restores the text, with no Try again",
+    async (kind) => {
+      const { chat, fetch, onRestoreText } = limitSetup();
+      const text = noticeText(kind, DEFAULT_LIMITS);
+      fetch.mockResolvedValueOnce(jsonResponse(429, limitBody(kind)));
+      await chat.send("Hello");
+
+      const state = chat.getState();
+      expect(state.entries).toHaveLength(3);
+      expect(state.entries.slice(2)).toEqual([
+        { kind: "notice", key: `${ID1}:limit`, text },
+      ]);
+      expect(state.turn).toBeNull();
+      expect(isFailed(state)).toBe(false);
+      expect(isReplying(state)).toBe(false);
+      expect(state.noticeText).toBe(text);
+      expect(state.closed).toBeNull();
+      expect(onRestoreText).toHaveBeenCalledTimes(1);
+      expect(onRestoreText).toHaveBeenCalledWith("Hello");
+    },
+  );
+
+  it("L4: after a limit notice the next send runs and clears the notice status", async () => {
+    const { chat, fetch } = limitSetup();
+    fetch.mockResolvedValueOnce(jsonResponse(429, limitBody("visitor")));
+    await chat.send("Hello");
+    expect(chat.getState().noticeText).not.toBe("");
+
+    fetch.mockResolvedValueOnce(eventsResponse([delta("Answer"), done()]));
+    await chat.send("Again");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const state = chat.getState();
+    expect(state.noticeText).toBe("");
+    expect(state.closed).toBeNull();
+    expect(state.entries.slice(3)).toEqual([
+      { kind: "user", key: ID2, text: "Again" },
+      { kind: "assistant", key: expect.any(String), text: "Answer" },
+    ]);
+  });
+
+  it("L5: a budget limit closes the chat: no notice entry, the text restored, later sends ignored", async () => {
+    const { chat, fetch, onRestoreText } = limitSetup();
+    const text = noticeText("budget", DEFAULT_LIMITS);
+    fetch.mockResolvedValueOnce(jsonResponse(429, limitBody("budget")));
+    await chat.send("Hello");
+
+    const state = chat.getState();
+    expect(state.entries).toEqual(
+      WITH_CONVERSATION.messages.map((m) => ({
+        kind: m.role,
+        key: m.id,
+        text: m.text,
+      })),
+    );
+    expect(state.turn).toBeNull();
+    expect(isFailed(state)).toBe(false);
+    expect(state.closed).toBe(text);
+    expect(state.noticeText).toBe(text);
+    expect(onRestoreText).toHaveBeenCalledTimes(1);
+    expect(onRestoreText).toHaveBeenCalledWith("Hello");
+
+    await chat.send("Another");
+    await chat.retry();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(chat.getState().entries).toHaveLength(2);
+  });
+
+  it("L6: a chat opened closed hides the chips and sends nothing; the status stays empty", async () => {
+    const closedNotice = noticeText("budget", DEFAULT_LIMITS);
+    const { chat, fetch } = limitSetup({ ...EMPTY, closedNotice });
+    const state = chat.getState();
+    expect(state.closed).toBe(closedNotice);
+    expect(state.entries).toEqual([]);
+    expect(showsChips(state)).toBe(false);
+    expect(state.noticeText).toBe("");
+
+    await chat.send("Hello");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(chat.getState().entries).toEqual([]);
+    expect(chat.getState().turn).toBeNull();
+  });
+
+  it.each([
+    [
+      "an unknown kind",
+      () => jsonResponse(429, { notice: { kind: "other", text: "x" } }),
+    ],
+    [
+      "an extra key",
+      () => jsonResponse(429, { ...limitBody("visitor"), extra: 1 }),
+    ],
+    [
+      "an empty text",
+      () => jsonResponse(429, { notice: { kind: "visitor", text: "" } }),
+    ],
+    [
+      "a non-JSON body",
+      () => new Response("Too many requests", { status: 429 }),
+    ],
+  ])("L7: a 429 with %s is a generic failed turn", async (_name, response) => {
+    const { chat, fetch, onRestoreText } = limitSetup();
+    fetch.mockResolvedValueOnce(response());
+    await chat.send("Hello");
+
+    const state = chat.getState();
+    expect(isFailed(state)).toBe(true);
+    expect(state.entries.slice(2)).toEqual([
+      { kind: "user", key: ID1, text: "Hello" },
+    ]);
+    expect(state.noticeText).toBe("");
+    expect(state.closed).toBeNull();
+    expect(onRestoreText).not.toHaveBeenCalled();
+  });
+
+  it("L8: a 429 login notice in the chat is a generic failed turn", async () => {
+    const { chat, fetch, onRestoreText } = limitSetup();
+    fetch.mockResolvedValueOnce(jsonResponse(429, limitBody("login")));
+    await chat.send("Hello");
+
+    const state = chat.getState();
+    expect(isFailed(state)).toBe(true);
+    expect(state.entries).toHaveLength(3);
+    expect(state.noticeText).toBe("");
+    expect(state.closed).toBeNull();
+    expect(onRestoreText).not.toHaveBeenCalled();
+  });
+
+  it("L9: a limit hit on Try again drops the failed turn the same way", async () => {
+    const { chat, fetch, onRestoreText } = limitSetup();
+    fetch.mockResolvedValueOnce(
+      eventsResponse([{ type: "error", message: "x" }]),
+    );
+    await chat.send("Hello");
+    expect(isFailed(chat.getState())).toBe(true);
+
+    fetch.mockResolvedValueOnce(jsonResponse(429, limitBody("ip")));
+    await chat.retry();
+    const state = chat.getState();
+    expect(state.turn).toBeNull();
+    expect(state.entries.slice(2)).toEqual([
+      {
+        kind: "notice",
+        key: `${ID1}:limit`,
+        text: noticeText("ip", DEFAULT_LIMITS),
+      },
+    ]);
+    expect(onRestoreText).toHaveBeenCalledWith("Hello");
   });
 });

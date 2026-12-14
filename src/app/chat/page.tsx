@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { loadLatestConversation } from "@/server/chat-history";
+import { loadChatLimits } from "@/server/limits/chat-limits";
 import { getSession } from "@/server/session";
 import { ChatScreen } from "@/ui/chat-screen";
 import { SignOutButton } from "@/ui/sign-out-button";
@@ -13,10 +14,12 @@ export default async function ChatPage() {
   const session = await getSession("customer");
   if (!session) redirect("/");
 
+  const now = new Date();
   const history = await loadLatestConversation(getDb(), {
     userId: session.userId,
     visitorId: session.visitorId,
   });
+  const limits = await loadChatLimits(getDb(), { now });
 
   return (
     <div className="flex h-dvh flex-col">
@@ -40,7 +43,9 @@ export default async function ChatPage() {
         <ChatScreen
           persona={session.personaKey ?? ""}
           initial={history ?? { conversationId: null, messages: [] }}
-          now={new Date().toISOString()}
+          now={now.toISOString()}
+          maxMessageChars={limits.maxMessageChars}
+          closedNotice={limits.closedNotice}
         />
       </main>
     </div>

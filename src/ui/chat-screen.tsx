@@ -17,9 +17,17 @@ interface ChatScreenProps {
   initial: ChatInitial;
   // The server's time of this render (ISO), passed to the chat's cards.
   now: string;
+  maxMessageChars: number;
+  closedNotice: string | null;
 }
 
-export function ChatScreen({ persona, initial, now }: ChatScreenProps) {
+export function ChatScreen({
+  persona,
+  initial,
+  now,
+  maxMessageChars,
+  closedNotice,
+}: ChatScreenProps) {
   const router = useRouter();
   const [switchedTo, setSwitchedTo] = useState<string | null>(null);
 
@@ -37,6 +45,8 @@ export function ChatScreen({ persona, initial, now }: ChatScreenProps) {
         persona={persona}
         initial={initial}
         now={now}
+        maxMessageChars={maxMessageChars}
+        closedNotice={closedNotice}
         onSend={() => setSwitchedTo(null)}
         onUnauthorized={() => router.push("/")}
         onPersonaSwitched={(displayName) => {
