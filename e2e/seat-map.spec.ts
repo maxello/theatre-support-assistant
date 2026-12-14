@@ -1186,7 +1186,17 @@ async function expandMap(page: Page, m: ExpectedMap, card = mapCard(page, m)) {
   await expandButton(card).click();
   const dialog = mapDialog(page, m);
   await expect(dialog).toBeVisible();
+  await expect(page.locator("dialog")).toHaveCount(1);
   return dialog;
+}
+
+// The dialog leaves the accessibility tree as soon as it closes, but the
+// <dialog> element (with its own details panel, inside the card) stays in the
+// DOM until its queued "close" event has run. The seat map's is the page's
+// only <dialog>.
+async function expectMapClosed(page: Page, m: ExpectedMap) {
+  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expect(page.locator("dialog")).toHaveCount(0);
 }
 
 const boxOf = (locator: Locator) =>
@@ -1281,7 +1291,7 @@ test("US-8c: Expand map opens the whole hall; Close map closes it and gives focu
   const card = mapCard(page, m);
   // The card shows the crop, without the furthest seat.
   await expect(seat(page, m, m.far)).toHaveCount(0);
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
 
   let dialog = await expandMap(page, m);
   await expect(closeMap(dialog)).toBeFocused();
@@ -1293,7 +1303,7 @@ test("US-8c: Expand map opens the whole hall; Close map closes it and gives focu
   expect(await dialog.evaluate((el) => el.matches(":modal"))).toBe(true);
 
   await closeMap(dialog).click();
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(card)).toBeFocused();
 
   // On a wide screen, a click on the (opaque) backdrop does nothing.
@@ -1312,7 +1322,7 @@ test("US-8c: Expand map opens the whole hall; Close map closes it and gives focu
   await page.mouse.click(640, 8);
   await expect(dialog).toBeVisible();
   await closeMap(dialog).click();
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(card)).toBeFocused();
 });
 
@@ -1331,7 +1341,7 @@ test("US-8c: Escape closes the dialog with the details open, and the selection s
   await expectDetails(dialog, s);
   await expect(dialogSeat(dialog, s)).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(card)).toBeFocused();
   await expectDetails(card, s);
 
@@ -1339,7 +1349,7 @@ test("US-8c: Escape closes the dialog with the details open, and the selection s
   dialog = await expandMap(page, m);
   await closeButton(dialog).focus();
   await page.keyboard.press("Escape");
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(card)).toBeFocused();
   await expectDetails(card, s);
 });
@@ -1387,7 +1397,7 @@ test("US-8c: the expanded map works from the keyboard alone", async ({
   await page.keyboard.press("Shift+Tab");
   await expect(closeMap(dialog)).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(card)).toBeFocused();
   await expectDetails(card, right);
   await page.keyboard.press("Tab");
@@ -1409,7 +1419,7 @@ test("US-8c: the card and the dialog share one selection", async ({ page }) => {
   await dialogSeat(dialog, inDialog).click();
   await expectDetails(dialog, inDialog);
   await closeMap(dialog).click();
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expectDetails(card, inDialog);
 
   // "Close" in the panel closes the details, not the dialog.
@@ -1419,7 +1429,7 @@ test("US-8c: the card and the dialog share one selection", async ({ page }) => {
   await expect(dialog).toBeVisible();
   await expect(dialogSeat(dialog, inDialog)).toBeFocused();
   await closeMap(dialog).click();
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expectNoDetails(card);
 });
 
@@ -1455,7 +1465,7 @@ test("US-8c: the map opens centred on your seats, or on the selected seat", asyn
   });
   expect(panned.then).toEqual(panned.put);
   await closeMap(dialog).click();
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   dialog = await expandMap(page, m);
   await expectCentredOn(dialog, [m.farSeat]);
   await expectRingInMap(dialogSeat(dialog, m.farSeat), ".seat-selected-ring");
@@ -1718,7 +1728,7 @@ for (const [width, low] of [
     await closeMap(dialog).scrollIntoViewIfNeeded();
     await expect(closeMap(dialog)).toBeInViewport({ ratio: 1 });
     await closeMap(dialog).click();
-    await expect(mapDialog(page, m)).toHaveCount(0);
+    await expectMapClosed(page, m);
   });
 }
 
@@ -1807,7 +1817,7 @@ test("US-8c: signed out in another tab, selecting a seat in the dialog goes to t
   await dialogSeat(dialog, m.yours[0]).click();
   await expect(page).toHaveURL("/");
   // Nothing is left over the page: it can be clicked.
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await page
     .getByRole("button", { name: "Sign in as Emma Carter", exact: true })
     .click();
@@ -1834,7 +1844,7 @@ test("US-8c: two seat maps expand with their own selections", async ({
   await dialogSeat(dialog, m.yours[0]).click();
   await expectDetails(dialog, m.yours[0]);
   await page.keyboard.press("Escape");
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(one)).toBeFocused();
 
   dialog = await expandMap(page, m, two);
@@ -1842,7 +1852,7 @@ test("US-8c: two seat maps expand with their own selections", async ({
   await dialogSeat(dialog, m.available[0]).click();
   await expectDetails(dialog, m.available[0]);
   await page.keyboard.press("Escape");
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   await expect(expandButton(two)).toBeFocused();
 
   await expectDetails(one, m.yours[0]);
@@ -1872,7 +1882,7 @@ test("US-8c: after a reload the map expands, with no hydration error", async ({
   await dialogSeat(dialog, m.yours[1]).click();
   await expectDetails(dialog, m.yours[1]);
   await closeMap(dialog).click();
-  await expect(mapDialog(page, m)).toHaveCount(0);
+  await expectMapClosed(page, m);
   expect(problems).toEqual([]);
 });
 
