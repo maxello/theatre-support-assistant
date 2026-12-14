@@ -26,6 +26,11 @@ export default defineConfig({
           include: ["**/*.db.test.ts"],
           exclude: ["e2e/**", "**/node_modules/**"],
           fileParallelism: false,
+          // Remote Neon on a slow network (phone hotspot): worst measured
+          // test on the default timeout was 2233 ms ("delete rules" in
+          // schema.db.test.ts); slow network windows were up to 4.7x slower
+          // (US-9a notes). hookTimeout keeps its 10 s default.
+          testTimeout: 11_000,
           // Test env loader and `theatre_test` guard (SPEC §5.9); the global
           // setup also applies migrations with `prisma migrate deploy`.
           globalSetup: ["src/db/test-global-setup.ts"],
