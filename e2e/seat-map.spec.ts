@@ -1186,6 +1186,7 @@ async function expandMap(page: Page, m: ExpectedMap, card = mapCard(page, m)) {
   await expandButton(card).click();
   const dialog = mapDialog(page, m);
   await expect(dialog).toBeVisible();
+  await expect(page.locator("dialog")).toHaveCount(1);
   return dialog;
 }
 
