@@ -5,6 +5,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { readLimitNotice } from "./limit-notice";
 
 const subscribe = () => () => {};
 
@@ -21,32 +22,58 @@ export function useHydrated(): boolean {
 export type SignInPersona = "a" | "b" | "c" | "operator";
 export type SignInTarget = "/chat" | "/operator";
 
+export const SIGN_IN_ERROR = "Something went wrong. Please try again.";
+
+export type SignInResult = { ok: true } | { ok: false; alert: string };
+
+// POST /api/demo-login. A login limit hit (429 `login`, US-9b) shows the
+// server's notice text; any other failure the generic text.
+export async function requestSignIn(
+  fetchFn: typeof fetch,
+  persona: SignInPersona,
+): Promise<SignInResult> {
+  try {
+    const response = await fetchFn("/api/demo-login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ persona }),
+    });
+    if (response.ok) return { ok: true };
+    const notice = await readLimitNotice(response);
+    return {
+      ok: false,
+      alert: notice?.kind === "login" ? notice.text : SIGN_IN_ERROR,
+    };
+  } catch {
+    return { ok: false, alert: SIGN_IN_ERROR };
+  }
+}
+
 // The sign-in request and its state, for SignInButton and the login
 // screen's stubs (which place the alert themselves, DESIGN.md §5.12).
 export function useSignIn(persona: SignInPersona, redirectTo: SignInTarget) {
   const hydrated = useHydrated();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The alert's text after a failed sign-in, else null.
+  const [alert, setAlert] = useState<string | null>(null);
 
   async function signIn() {
     setBusy(true);
-    setFailed(false);
-    try {
-      const response = await fetch("/api/demo-login", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ persona }),
-      });
-      if (!response.ok) throw new Error("Sign-in failed");
+    setAlert(null);
+    const result = await requestSignIn(
+      (input, init) => fetch(input, init),
+      persona,
+    );
+    if (result.ok) {
       router.push(redirectTo);
-    } catch {
-      setFailed(true);
-      setBusy(false);
+      return;
     }
+    setAlert(result.alert);
+    setBusy(false);
   }
 
-  return { disabled: !hydrated || busy, failed, signIn };
+  return { disabled: !hydrated || busy, alert, signIn };
 }
 
 interface SignInButtonProps {
@@ -60,14 +87,14 @@ export function SignInButton({
   label,
   redirectTo,
 }: SignInButtonProps) {
-  const { disabled, failed, signIn } = useSignIn(persona, redirectTo);
+  const { disabled, alert, signIn } = useSignIn(persona, redirectTo);
 
   return (
     <>
       <button type="button" disabled={disabled} onClick={signIn}>
         {label}
       </button>
-      {failed && <p role="alert">Something went wrong. Please try again.</p>}
+      {alert !== null && <p role="alert">{alert}</p>}
     </>
   );
 }

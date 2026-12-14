@@ -4,14 +4,24 @@
 
 interface ChatNoticeProps {
   text: string;
+  // An id on the message, for aria-describedby (the closed chat, US-9b).
+  id?: string;
+  // The message can take focus from script (the closed chat, US-9b).
+  focusable?: boolean;
 }
 
-export function ChatNotice({ text }: ChatNoticeProps) {
+export function ChatNotice({ text, id, focusable = false }: ChatNoticeProps) {
   return (
     <div className="surface px-5.5">
       <div aria-hidden="true" className="holes -mx-5.5" />
       <p className="mt-3 text-label text-paper-muted uppercase">Notice</p>
-      <p className="mt-2.5 mb-3 font-display wrap-anywhere">{text}</p>
+      <p
+        id={id}
+        tabIndex={focusable ? -1 : undefined}
+        className="mt-2.5 mb-3 font-display wrap-anywhere"
+      >
+        {text}
+      </p>
       <div aria-hidden="true" className="holes -mx-5.5" />
     </div>
   );

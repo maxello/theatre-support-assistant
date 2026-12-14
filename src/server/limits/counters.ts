@@ -22,7 +22,7 @@
 // overshoot a little (Decision log "Limit enforcement").
 
 import type { AgentUsage } from "@/agent/run-agent";
-import type { PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { LimitsConfig } from "./config";
 import { costMicros } from "./cost";
 import type { LimitKind } from "./notice";
@@ -67,6 +67,27 @@ class LimitHit extends Error {
   }
 }
 
+// The budget comparison, shared by admitMessage and isBudgetOpen so the
+// chat page and the API cannot disagree (US-9b): today's global cost is
+// below the daily budget (no row counts as zero).
+const budgetOpenSql = (day: string, budgetMicros: number) => Prisma.sql`
+  COALESCE((
+    SELECT cost_usd_micros FROM usage_counters
+    WHERE scope = 'global'::"UsageScope" AND key = ${GLOBAL_KEY}
+      AND window_date = ${day}::date
+  ), 0) < ${budgetMicros}::int`;
+
+// Whether `now`'s UTC day still has budget: the same comparison as
+// admitMessage (US-9b: the chat page closes the chat when it is spent).
+export async function isBudgetOpen(
+  db: PrismaClient,
+  { now, config }: { now: Date; config: LimitsConfig },
+): Promise<boolean> {
+  const [row] = await db.$queryRaw<{ ok: boolean }[]>`
+    SELECT ${budgetOpenSql(utcDay(now), config.dailyBudgetMicros)} AS ok`;
+  return row.ok;
+}
+
 // Which steps of the admission statement passed.
 interface AdmitRow {
   budget_ok: boolean;
@@ -82,11 +103,8 @@ export function createUsageCounters(db: PrismaClient): UsageCounters {
         await db.$transaction(async (tx) => {
           const [row] = await tx.$queryRaw<AdmitRow[]>`
             WITH budget AS (
-              SELECT NOT ${checkBudget}::boolean OR COALESCE((
-                SELECT cost_usd_micros FROM usage_counters
-                WHERE scope = 'global'::"UsageScope" AND key = ${GLOBAL_KEY}
-                  AND window_date = ${day}::date
-              ), 0) < ${config.dailyBudgetMicros}::int AS ok
+              SELECT NOT ${checkBudget}::boolean
+                OR ${budgetOpenSql(day, config.dailyBudgetMicros)} AS ok
             ),
             visitor AS (
               INSERT INTO usage_counters (scope, key, window_date, messages)

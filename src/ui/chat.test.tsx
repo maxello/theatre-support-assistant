@@ -1,0 +1,100 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { Chat } from "./chat";
+import type { ChatInitial } from "./chat-controller";
+
+// The chat imports useHydrated from the sign-in module, which imports
+// useRouter; only the navigation hook is replaced.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
+// US-9b: the composer's limit and the closed chat (plan K1-K3; criteria 3,
+// 4, 7; DESIGN.md §5.11). Server markup, before hydration.
+
+const NOW = new Date().toISOString();
+// No apostrophe, so the markup holds it verbatim.
+const CLOSED = "The demo is closed for today. Chat reopens at midnight UTC.";
+const HISTORY: ChatInitial = {
+  conversationId: "0193a6f0-0000-7000-8000-0000000000c1",
+  messages: [
+    { id: "m1", role: "user", text: "Earlier question" },
+    { id: "m2", role: "assistant", text: "Earlier answer" },
+  ],
+};
+const EMPTY: ChatInitial = { conversationId: null, messages: [] };
+
+function render(
+  props: {
+    initial?: ChatInitial;
+    maxMessageChars?: number;
+    closedNotice?: string | null;
+  } = {},
+) {
+  return renderToStaticMarkup(
+    <Chat
+      persona="a"
+      initial={props.initial ?? EMPTY}
+      now={NOW}
+      maxMessageChars={props.maxMessageChars ?? 1000}
+      closedNotice={props.closedNotice ?? null}
+      onSend={() => {}}
+      onUnauthorized={() => {}}
+      onPersonaSwitched={() => {}}
+    />,
+  );
+}
+
+const tag = (html: string, pattern: RegExp) => {
+  const match = html.match(pattern);
+  if (!match) throw new Error(`No match for ${pattern}`);
+  return match[0];
+};
+const textarea = (html: string) => tag(html, /<textarea[^>]*>/);
+const sendButton = (html: string) =>
+  tag(html, /<button type="submit"[^>]*>Send<\/button>/);
+const form = (html: string) => tag(html, /<form[^>]*>/);
+
+describe("Chat composer (US-9b)", () => {
+  it.each([1000, 37])(
+    "K1: the textarea accepts at most maxMessageChars (%i) characters",
+    (max) => {
+      expect(textarea(render({ maxMessageChars: max }))).toMatch(
+        new RegExp(`maxlength="${max}"`, "i"),
+      );
+    },
+  );
+
+  it("K2: a closed chat disables the composer, describes it by the notice and hides the chips", () => {
+    const html = render({ initial: HISTORY, closedNotice: CLOSED });
+    const field = textarea(html);
+    expect(field).toMatch(/\sdisabled=""/);
+    expect(field).toContain('aria-describedby="chat-closed"');
+    expect(field).toContain("disabled:cursor-not-allowed");
+    expect(sendButton(html)).toContain('aria-describedby="chat-closed"');
+    // The visible cue that is not colour alone: the slot's dashed frame.
+    expect(form(html)).toContain("has-[textarea:disabled]:border-dashed");
+    expect(html).toMatch(new RegExp(`id="chat-closed"[^>]*>${CLOSED}<`));
+    expect(html).toContain(">Notice<");
+    expect(html).not.toContain('aria-label="Suggested questions"');
+    // The history still renders.
+    expect(html).toContain("Earlier question");
+    expect(html).toContain("Earlier answer");
+  });
+
+  it("K2: a closed chat with no history shows no chips either", () => {
+    const html = render({ closedNotice: CLOSED });
+    expect(html).not.toContain('aria-label="Suggested questions"');
+    expect(html).toContain('id="chat-closed"');
+  });
+
+  it("K3: an open chat keeps the composer enabled, with chips and no closed notice", () => {
+    const html = render();
+    const field = textarea(html);
+    expect(field).not.toMatch(/\sdisabled=""/);
+    expect(field).not.toContain("aria-describedby");
+    expect(html).toContain('aria-label="Suggested questions"');
+    expect(html).not.toContain('id="chat-closed"');
+    expect(html).not.toContain(">Notice<");
+  });
+});

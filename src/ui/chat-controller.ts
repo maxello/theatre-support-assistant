@@ -10,10 +10,16 @@
 //   showing another persona never starts that persona's conversation.
 // - "Try again" resends the same text and clientMessageId (replay or rerun,
 //   SPEC §6.3). Server error text is never shown: the UI uses CHAT_ERROR.
+// - A demo limit hit (429 with a limit notice, US-9b; Decision log "Limit
+//   hits in the chat") shows the server's notice text instead: the turn and
+//   its user entry are dropped (the server deleted the message) and the text
+//   goes back to the composer. A spent budget closes the chat; the other
+//   kinds add a notice entry and leave the chat open.
 
 import { z } from "zod";
 import type { CardEvent } from "@/agent/events";
 import { readChatEvents } from "./chat-ndjson";
+import { readLimitNotice, type LimitNotice } from "./limit-notice";
 
 export const CHAT_ERROR = "Something went wrong on our side. Please try again.";
 
@@ -42,6 +48,8 @@ export interface ChatState {
   // Text for the persistent notice status (SPEC §9.1): set when a turn ends
   // with a notice, cleared when the next turn starts.
   noticeText: string;
+  // The budget notice while the chat is closed (US-9b), else null.
+  closed: string | null;
 }
 
 export interface ChatInitial {
@@ -52,6 +60,8 @@ export interface ChatInitial {
     text: string;
     cards?: CardEvent[];
   }[];
+  // The budget notice when the chat opens closed (US-9b).
+  closedNotice?: string | null;
 }
 
 // GET /api/me (SPEC §5.6), validated where the page reads it.
@@ -72,6 +82,8 @@ export interface ChatDeps {
   persona: string;
   onUnauthorized: () => void;
   onPersonaSwitched: (displayName: string) => void;
+  // Puts a turn's text back in the composer after a limit hit (US-9b).
+  onRestoreText?: (text: string) => void;
 }
 
 export interface ChatController {
@@ -86,9 +98,10 @@ export const isReplying = (state: ChatState) =>
 
 export const isFailed = (state: ChatState) => state.turn?.status === "failed";
 
-// Suggested-question chips: only while the conversation has no messages.
+// Suggested-question chips: only while the conversation has no messages
+// and the chat is open.
 export const showsChips = (state: ChatState) =>
-  state.entries.length === 0 && state.turn === null;
+  state.entries.length === 0 && state.turn === null && state.closed === null;
 
 const counted = (n: number, one: string, many: string) =>
   n === 1 ? `1 ${one}` : `${n} ${many}`;
@@ -149,6 +162,7 @@ export function createChatController(
     turn: null,
     announcement: "",
     noticeText: "",
+    closed: initial.closedNotice ?? null,
   };
   const listeners = new Set<() => void>();
 
@@ -164,6 +178,30 @@ export function createChatController(
   // Any failure: the partial reply and its cards are dropped, the user
   // entry stays.
   const fail = () => updateTurn({ status: "failed", reply: "", cards: [] });
+
+  // A limit hit: the turn is dropped with its user entry, the notice is
+  // announced and the text goes back to the composer. The budget closes the
+  // chat; the other kinds add a notice entry.
+  const limitHit = (turn: ChatTurn, notice: LimitNotice) => {
+    const entries = state.entries.filter((e) => e.key !== turn.clientMessageId);
+    set(
+      notice.kind === "budget"
+        ? { entries, turn: null, closed: notice.text, noticeText: notice.text }
+        : {
+            entries: [
+              ...entries,
+              {
+                kind: "notice",
+                key: `${turn.clientMessageId}:limit`,
+                text: notice.text,
+              },
+            ],
+            turn: null,
+            noticeText: notice.text,
+          },
+    );
+    deps.onRestoreText?.(turn.text);
+  };
 
   // The turn of a persona this tab no longer shows: dropped with its entry.
   const switched = (turn: ChatTurn, displayName: string) => {
@@ -213,7 +251,15 @@ export function createChatController(
         fail();
         return;
       }
-      if (!response.ok || !response.body) {
+      if (!response.ok) {
+        // A chat limit (not the login limit) is shown; anything else, an
+        // invalid limit body included, is a generic failure.
+        const notice = await readLimitNotice(response);
+        if (notice && notice.kind !== "login") limitHit(turn, notice);
+        else fail();
+        return;
+      }
+      if (!response.body) {
         fail();
         return;
       }
@@ -291,7 +337,7 @@ export function createChatController(
       return () => listeners.delete(listener);
     },
     async send(raw) {
-      if (isReplying(state)) return;
+      if (isReplying(state) || state.closed !== null) return;
       const text = raw.trim();
       if (text === "") return;
       const turn: ChatTurn = {

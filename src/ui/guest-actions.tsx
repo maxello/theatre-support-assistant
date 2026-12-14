@@ -4,13 +4,14 @@
 // signed-in state"; Decision log "Signed-in roles on the login screen").
 // Not signed in: "Sign in as …". Signed in: a button-style link ("Continue
 // as …" or "Open operator panel") and a text-style "Sign out" for that role.
-// A failed request shows the generic alert on its own line below the
-// actions row, never inside it. After a sign-out here the stub re-renders
-// with its sign-in button, which takes the focus.
+// A failed request shows an alert (the generic text, or the login limit
+// notice, US-9b) on its own line below the actions row, never inside it.
+// After a sign-out here the stub re-renders with its sign-in button, which
+// takes the focus.
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { useSignIn, type SignInPersona } from "./sign-in-button";
+import { SIGN_IN_ERROR, useSignIn, type SignInPersona } from "./sign-in-button";
 import { useSignOut } from "./sign-out-button";
 
 type GuestActionsProps =
@@ -48,7 +49,13 @@ export function GuestActions(props: GuestActionsProps) {
     }
   }, [signedIn]);
 
-  const failed = signedIn ? signOut.failed : signIn.failed;
+  // Sign-out keeps the generic text; sign-in may show a limit notice
+  // (US-9b).
+  const alert = signedIn
+    ? signOut.failed
+      ? SIGN_IN_ERROR
+      : null
+    : signIn.alert;
 
   return (
     <>
@@ -79,9 +86,9 @@ export function GuestActions(props: GuestActionsProps) {
           </button>
         )}
       </div>
-      {failed && (
+      {alert !== null && (
         <p role="alert" className="text-small text-paper">
-          Something went wrong. Please try again.
+          {alert}
         </p>
       )}
     </>
