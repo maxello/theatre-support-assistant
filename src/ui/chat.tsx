@@ -150,19 +150,29 @@ export function Chat({
     if (inputRef.current) fitInput(inputRef.current);
   }, [text]);
 
-  // Scroll to the end when a message is added, and once when a streamed
+  // Scroll to the end when a message is added (or a limit notice replaces
+  // the user entry: same count, new last key), and once when a streamed
   // reply first appears (its first text_delta), not on every delta.
   const count = state.entries.length;
+  const lastKey = state.entries.at(-1)?.key;
   useEffect(() => {
     lastRef.current?.scrollIntoView({ block: "nearest" });
-  }, [count]);
+  }, [lastKey]);
   useEffect(() => {
     if (streaming) streamRef.current?.scrollIntoView({ block: "nearest" });
   }, [streaming]);
   // The closed notice ends the log: shown on load and when the budget runs
-  // out during a send.
+  // out during a send. Closed during a send, the focused textarea becomes
+  // disabled, so focus moves to the notice; never on load.
+  const openedClosed = useRef(closedNotice !== null);
   useEffect(() => {
-    if (closed) closedRef.current?.scrollIntoView({ block: "nearest" });
+    if (!closed) return;
+    closedRef.current?.scrollIntoView({ block: "nearest" });
+    if (!openedClosed.current) {
+      closedRef.current
+        ?.querySelector<HTMLElement>("#chat-closed")
+        ?.focus({ preventScroll: true });
+    }
   }, [closed]);
 
   // The state guard: a send during a turn is ignored, and the typed text
@@ -287,7 +297,7 @@ export function Chat({
 
           {state.closed !== null && (
             <div ref={closedRef}>
-              <ChatNotice id="chat-closed" text={state.closed} />
+              <ChatNotice id="chat-closed" text={state.closed} focusable />
             </div>
           )}
 

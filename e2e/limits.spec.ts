@@ -140,6 +140,8 @@ DO UPDATE SET cost_usd_micros = usage_counters.cost_usd_micros + ${SATURATE};`);
     await sendButton(page).click();
 
     await expect(conversation(page).getByText(BUDGET_TEXT)).toBeVisible();
+    // The focused textarea was disabled: focus moves to the notice.
+    await expect(page.locator("#chat-closed")).toBeFocused();
     await expect(composer(page)).toBeDisabled();
     await expect(sendButton(page)).toBeDisabled();
     await expect(composer(page)).toHaveValue(typed);
