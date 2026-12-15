@@ -1,12 +1,13 @@
 // The chat page's history (SPEC §3.4, §9.2; Decision log "Chat page
 // behaviour", "US-6b details"): the latest conversation of (userId,
 // visitorId) with its user and assistant messages and each assistant
-// message's stored cards. Never creates a conversation; no TTL filter until
-// US-10. No `next/*`.
+// message's stored cards. Never creates a conversation; expired conversations
+// are skipped with the injected `now` (US-10). No `next/*`.
 
 import { z } from "zod";
 import { StoredCard, type CardEvent } from "@/agent/events";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { liveConversationWhere } from "./cleanup";
 import { logError } from "./log";
 
 export interface ChatHistoryMessage {
@@ -45,12 +46,12 @@ function validCards(stored: unknown): CardEvent[] {
 
 export async function loadLatestConversation(
   db: PrismaClient,
-  { userId, visitorId }: { userId: string; visitorId: string },
+  { userId, visitorId, now }: { userId: string; visitorId: string; now: Date },
 ): Promise<ChatHistory | null> {
   // The same choice as the route's `conversationId: null` (chat.ts), so the
   // page shows the conversation a first send would continue.
   const conversation = await db.conversation.findFirst({
-    where: { userId, visitorId },
+    where: { userId, visitorId, ...liveConversationWhere(now) },
     orderBy: [{ lastActiveAt: "desc" }, { id: "desc" }],
     select: { id: true },
   });

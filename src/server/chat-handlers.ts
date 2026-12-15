@@ -9,7 +9,9 @@
 // again. Then the turn is streamed as NDJSON, and its model usage is added to
 // usage_counters when it ends (Decision log "Limit enforcement", "Model cost
 // accounting", "Chat body cap", "US-9a plan review"). Every response is
-// `private, no-store`.
+// `private, no-store`. After the session check, expired conversations and
+// sessions are deleted in the background (US-10); an expired conversation
+// gets the 404 of a missing one.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { AgentEventSchema, type AgentEvent } from "@/agent/events";
@@ -35,6 +37,11 @@ import {
   type ChatConversation,
   type ChatData,
 } from "./chat";
+import {
+  createLazyCleanup,
+  scheduleLazyCleanup,
+  type LazyCleanup,
+} from "./cleanup";
 import { CHAT_BODY_MAX_BYTES, readCappedJson } from "./limits/body";
 import type { LimitsConfig } from "./limits/config";
 import { createRequestLimits, type RequestLimits } from "./limits/limits";
@@ -69,6 +76,8 @@ export interface ChatDeps {
   runInBackground: (task: Promise<void>) => void;
   // Demo limits (US-9a).
   limits: RequestLimits;
+  // Lazy deletion of expired data (US-10).
+  lazyCleanup: LazyCleanup;
 }
 
 // The real wiring, used by the route and the DB tests.
@@ -100,6 +109,7 @@ export function createChatDeps({
     runAgent,
     runInBackground,
     limits: createRequestLimits(db, env),
+    lazyCleanup: createLazyCleanup(db, now, runInBackground),
   };
 }
 
@@ -176,6 +186,9 @@ export async function handleChat(
   try {
     session = await deps.session(request);
     if (!session) return json({ error: "Unauthorized" }, 401);
+    // US-10: past the Origin and session checks, expired data is deleted in
+    // the background, whatever the outcome below.
+    scheduleLazyCleanup(ROUTE, deps.lazyCleanup);
 
     const raw = await readCappedJson(request, CHAT_BODY_MAX_BYTES);
     if (raw.tooLarge) return json({ error: "Request too large" }, 413);
@@ -195,6 +208,7 @@ export async function handleChat(
           id: body.conversationId,
           userId: session.userId,
           visitorId: session.visitorId,
+          now: deps.now,
         })
       : await deps.data.findOrCreateLatestConversation({
           userId: session.userId,

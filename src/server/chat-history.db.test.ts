@@ -97,6 +97,7 @@ describe("loadLatestConversation", () => {
         await loadLatestConversation(getDb(), {
           userId: emma,
           visitorId: visitor,
+          now: NOW,
         }),
       ).toBeNull();
       expect(await count()).toBe(0);
@@ -116,6 +117,7 @@ describe("loadLatestConversation", () => {
       const history = await loadLatestConversation(getDb(), {
         userId: emma,
         visitorId: visitor,
+        now: NOW,
       });
       expect(history?.conversationId).toBe(latest);
       expect(history?.messages.map((m) => m.text)).toEqual(["Latest question"]);
@@ -132,6 +134,7 @@ describe("loadLatestConversation", () => {
         await loadLatestConversation(getDb(), {
           userId: emma,
           visitorId: visitor,
+          now: NOW,
         }),
       ).toEqual({ conversationId: conversation, messages: [] });
     },
@@ -164,6 +167,7 @@ describe("loadLatestConversation", () => {
       const history = await loadLatestConversation(getDb(), {
         userId: emma,
         visitorId: visitor,
+        now: NOW,
       });
       expect(history).toEqual({
         conversationId: conversation,
@@ -191,6 +195,7 @@ describe("loadLatestConversation", () => {
       const history = await loadLatestConversation(getDb(), {
         userId: emma,
         visitorId: visitor,
+        now: NOW,
       });
       expect(history?.messages.map((m) => [m.role, m.text])).toEqual([
         ["user", "Question"],
@@ -212,6 +217,7 @@ describe("loadLatestConversation", () => {
         await loadLatestConversation(getDb(), {
           userId: emma,
           visitorId: other,
+          now: NOW,
         }),
       ).toBeNull();
       // The owner still gets it (the same query is not just empty).
@@ -220,6 +226,7 @@ describe("loadLatestConversation", () => {
           await loadLatestConversation(getDb(), {
             userId: emma,
             visitorId: owner,
+            now: NOW,
           })
         )?.conversationId,
       ).toBe(conversation);
@@ -238,6 +245,7 @@ describe("loadLatestConversation", () => {
         await loadLatestConversation(getDb(), {
           userId: emma,
           visitorId: visitor,
+          now: NOW,
         }),
       ).toBeNull();
       expect(
@@ -245,6 +253,7 @@ describe("loadLatestConversation", () => {
           await loadLatestConversation(getDb(), {
             userId: james,
             visitorId: visitor,
+            now: NOW,
           })
         )?.conversationId,
       ).toBe(conversation);
@@ -351,6 +360,7 @@ describe("loadLatestConversation: cards (US-6b)", () => {
     return loadLatestConversation(getDb(), {
       userId: emma,
       visitorId: visitor,
+      now: NOW,
     });
   }
 
@@ -533,6 +543,63 @@ describe("loadLatestConversation: cards (US-6b)", () => {
       } finally {
         errors.mockRestore();
       }
+    },
+    TIMEOUT,
+  );
+});
+
+// US-10: the page restore skips expired conversations (Decision log "US-10
+// conversation expiry"): exactly 1 hour after the last activity is expired.
+describe("loadLatestConversation: expiry (US-10)", () => {
+  const HOUR = 60 * MINUTE;
+
+  async function conversationAt(visitorId: string, lastActiveAt: Date) {
+    const conversation = await getDb().conversation.create({
+      data: {
+        userId: emma,
+        visitorId,
+        status: "bot",
+        createdAt: lastActiveAt,
+        lastActiveAt,
+      },
+      select: { id: true },
+    });
+    return conversation.id;
+  }
+
+  it(
+    "returns null when the pair's only conversation is exactly 1 h old",
+    async () => {
+      const visitor = await newVisitor();
+      await conversationAt(visitor, new Date(NOW.getTime() - HOUR));
+
+      expect(
+        await loadLatestConversation(getDb(), {
+          userId: emma,
+          visitorId: visitor,
+          now: NOW,
+        }),
+      ).toBeNull();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "returns a conversation 1 h - 1 ms old",
+    async () => {
+      const visitor = await newVisitor();
+      const live = await conversationAt(
+        visitor,
+        new Date(NOW.getTime() - HOUR + 1),
+      );
+
+      expect(
+        await loadLatestConversation(getDb(), {
+          userId: emma,
+          visitorId: visitor,
+          now: NOW,
+        }),
+      ).toEqual({ conversationId: live, messages: [] });
     },
     TIMEOUT,
   );

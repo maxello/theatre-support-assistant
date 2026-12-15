@@ -15,9 +15,11 @@ export default async function ChatPage() {
   if (!session) redirect("/");
 
   const now = new Date();
+  // Expired conversations are skipped (US-10).
   const history = await loadLatestConversation(getDb(), {
     userId: session.userId,
     visitorId: session.visitorId,
+    now,
   });
   const limits = await loadChatLimits(getDb(), { now });
 

@@ -2,7 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
-import { cleanupExpired, type CleanupSummary } from "./cleanup";
+import {
+  cleanupDaily,
+  cleanupExpired,
+  type CleanupSummary,
+  type DailyCleanupSummary,
+} from "./cleanup";
 
 // US-3b: the daily cleanup (SPEC §3.4, §5.7, §8.3) on theatre_test with a
 // fixed `now`. The file creates its own visitors and sessions and asserts
@@ -195,5 +200,123 @@ describe("cleanupExpired (US-3b)", { timeout: TIMEOUT }, () => {
     });
     expect(await visitorExists(ids.oldLiveVisitor)).toBe(true);
     expect(await sessionExists(ids.liveSession)).toBe(true);
+  });
+});
+
+// US-10: the daily cleanup also deletes expired conversations (messages and
+// tool_calls cascade) and counts them, before the visitor cascade, so a
+// deleted visitor's expired conversation is counted (Decision log "US-10
+// conversation expiry"). Runs after the block above; the count is exact.
+describe("cleanupDaily: conversations (US-10)", { timeout: TIMEOUT }, () => {
+  const conversations = {} as Record<
+    "expired" | "live" | "oldVisitorExpired",
+    string
+  >;
+  let expiredMessage: string;
+  let oldVisitor: string;
+  let summary: DailyCleanupSummary;
+  // Expired conversations in theatre_test right before the cleanup (DB test
+  // files run serially), the stale visitor's included.
+  let expiredBefore: number;
+
+  async function createConversation(
+    visitorId: string,
+    userId: string,
+    lastActiveAt: Date,
+  ): Promise<string> {
+    const row = await getDb().conversation.create({
+      data: {
+        userId,
+        visitorId,
+        status: "bot",
+        createdAt: lastActiveAt,
+        lastActiveAt,
+      },
+    });
+    return row.id;
+  }
+
+  beforeAll(async () => {
+    const db = getDb();
+    const user = await db.user.findUniqueOrThrow({
+      where: { personaKey: "a" },
+    });
+    const visitor = await createVisitor(at(-HOUR));
+    conversations.expired = await createConversation(
+      visitor,
+      user.id,
+      at(-HOUR),
+    );
+    const message = await db.message.create({
+      data: {
+        conversationId: conversations.expired,
+        role: "assistant",
+        text: "An expired answer",
+        createdAt: at(-HOUR),
+      },
+    });
+    expiredMessage = message.id;
+    await db.toolCall.create({
+      data: {
+        messageId: message.id,
+        tool: "search_events",
+        input: {},
+        result: {},
+        isError: false,
+        startedAt: at(-HOUR),
+        durationMs: 5,
+      },
+    });
+    conversations.live = await createConversation(
+      visitor,
+      user.id,
+      at(-HOUR + 1),
+    );
+    oldVisitor = await createVisitor(at(-31 * DAY));
+    conversations.oldVisitorExpired = await createConversation(
+      oldVisitor,
+      user.id,
+      at(-31 * DAY),
+    );
+
+    expiredBefore = await db.conversation.count({
+      where: { lastActiveAt: { lte: at(-HOUR) } },
+    });
+    summary = await cleanupDaily(db, NOW);
+  }, TIMEOUT);
+
+  const conversationExists = async (id: string) =>
+    (await getDb().conversation.count({ where: { id } })) === 1;
+
+  it("deletes a conversation exactly 1 h old with its messages and tool calls (AC4)", async () => {
+    expect(await conversationExists(conversations.expired)).toBe(false);
+    expect(await getDb().message.count({ where: { id: expiredMessage } })).toBe(
+      0,
+    );
+    expect(
+      await getDb().toolCall.count({ where: { messageId: expiredMessage } }),
+    ).toBe(0);
+  });
+
+  it("keeps a conversation 1 h - 1 ms old (AC4 boundary)", async () => {
+    expect(await conversationExists(conversations.live)).toBe(true);
+  });
+
+  it("deletes a stale visitor's expired conversation along with the visitor (AC4)", async () => {
+    expect(await conversationExists(conversations.oldVisitorExpired)).toBe(
+      false,
+    );
+    expect(await visitorExists(oldVisitor)).toBe(false);
+  });
+
+  it("counts the deleted conversations, the stale visitor's included (AC4)", () => {
+    expect(Object.keys(summary).sort()).toEqual([
+      "conversations",
+      "sessions",
+      "usageCounters",
+      "visitors",
+    ]);
+    expect(expiredBefore).toBeGreaterThanOrEqual(2);
+    expect(summary.conversations).toBe(expiredBefore);
   });
 });
