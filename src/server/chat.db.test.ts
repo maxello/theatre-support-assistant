@@ -852,4 +852,31 @@ describe("conversation expiry (US-10)", () => {
     },
     TIMEOUT,
   );
+
+  it(
+    "with the real wiring, a chat request deletes another visitor's expired conversation",
+    async () => {
+      const james = await signInAs("b");
+      // send() runs at a later tick, so the conversation is past the TTL.
+      const expired = await createConversation(
+        await userIdOf("b"),
+        james.demo_visitor_id,
+        before(tick(), HOUR),
+      );
+      const emma = await signInAs("a");
+
+      const result = await send(emma);
+
+      expect(result.response.status).toBe(200);
+      expect(
+        await getDb().conversation.count({ where: { id: expired.id } }),
+      ).toBe(0);
+      expect(
+        await getDb().demoVisitor.count({
+          where: { id: james.demo_visitor_id },
+        }),
+      ).toBe(1);
+    },
+    TIMEOUT,
+  );
 });
