@@ -442,3 +442,22 @@ describe("STATIC_SYSTEM_PROMPT: house rules (US-11a)", () => {
     expect(prompt).not.toContain("cite:");
   });
 });
+
+// US-11a review, finding 1: the seat rules cover a particular seat; general
+// accessibility questions are house-rules questions for search_faq.
+describe("STATIC_SYSTEM_PROMPT: seats vs house rules (US-11a review)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("H9: get_seat_info is for a particular seat; general accessibility questions go to search_faq", () => {
+    expect(prompt).toMatch(
+      /describe a seat's view, price, zone or wheelchair access only from get_seat_info results when the visitor asks about a particular seat/,
+    );
+    expect(prompt).toMatch(
+      /use get_seat_info for any other seat, or for whether a particular seat is a wheelchair space/,
+    );
+    expect(prompt).not.toContain("or for wheelchair access.");
+    expect(prompt).toMatch(
+      /general questions about wheelchair spaces, step-free access and other accessibility arrangements[^.]*call search_faq/,
+    );
+  });
+});

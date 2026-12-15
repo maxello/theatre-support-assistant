@@ -162,6 +162,8 @@ function parse(source: string, markdown: string): Section {
       endBlock();
       const level = heading[1].length;
       const title = heading[2].trim();
+      // Titles become section paths and bold subheadings: plain text only.
+      if (title.includes("*")) fail(n, "headings cannot contain markup");
       const slug = slugify(title);
       if (level === 1) {
         if (root) fail(n, "only one # title is allowed");
@@ -204,8 +206,12 @@ function parse(source: string, markdown: string): Section {
   endBlock();
 
   if (!root) fail(1, "the file must start with a # title");
-  assertNotEmpty(root!);
-  return root!;
+  const file = root! as Section;
+  if (file.blocks.length === 0 && file.children.length === 0) {
+    fail(file.line, "the file has no text or sections");
+  }
+  assertNotEmpty(file);
+  return file;
 }
 
 // The whole section as one text: its blocks, then each subsection with its

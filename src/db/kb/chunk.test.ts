@@ -338,6 +338,34 @@ describe("chunkMarkdown: only the markdown subset", () => {
   });
 });
 
+// US-11a review, findings 2 and 3.
+describe("chunkMarkdown: review fixes (US-11a)", () => {
+  it("C15: rejects markup in a heading, naming the file and line", () => {
+    const doc = md(
+      "# House rules",
+      "",
+      "## Visiting",
+      "",
+      "Intro.",
+      "",
+      "### **Cloakroom**",
+      "",
+      "The cloakroom is free.",
+    );
+    expect(() => chunkMarkdown(SRC, doc)).toThrow(KbFormatError);
+    expect(() => chunkMarkdown(SRC, doc)).toThrow(/^kb\/rules\.md:7: /);
+  });
+
+  it("C16: rejects a file with only a # title, naming line 1", () => {
+    expect(() => chunkMarkdown(SRC, md("# Only a title"))).toThrow(
+      KbFormatError,
+    );
+    expect(() => chunkMarkdown(SRC, md("# Only a title", ""))).toThrow(
+      /^kb\/rules\.md:1: /,
+    );
+  });
+});
+
 describe("the real knowledge base", () => {
   const dir = path.join(process.cwd(), "kb");
   const files = readdirSync(dir)
