@@ -3,7 +3,8 @@
 // deploy` over the direct URL (DATABASE_URL_UNPOOLED), then clear
 // usage_counters, so demo limits never carry over from an earlier run on the
 // same day (US-9a, plan D1), and the rows an interrupted DB test run left
-// behind. The e2e global setup reuses these helpers.
+// behind; then load the knowledge base (US-11a). The e2e global setup
+// reuses these helpers.
 
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -85,9 +86,30 @@ DELETE FROM users WHERE display_name LIKE ${tagged};
   });
 }
 
+// Loads the knowledge base into theatre_test with `npm run kb:load`'s
+// script (US-11a; Decision log "FAQ index load"), guarding the exact env
+// object the child process receives.
+export function loadTestKnowledgeBase(env: NodeJS.ProcessEnv): void {
+  const childEnv = { ...env };
+  assertTestDatabaseUrls(childEnv);
+
+  const tsxCli = path.join(
+    process.cwd(),
+    "node_modules",
+    "tsx",
+    "dist",
+    "cli.mjs",
+  );
+  execFileSync(process.execPath, [tsxCli, "scripts/load-kb.ts"], {
+    env: childEnv,
+    stdio: "inherit",
+  });
+}
+
 export default function setup(): void {
   prepareTestDatabaseEnv();
   migrateTestDatabase(process.env);
   clearUsageCounters(process.env);
   clearLeftoverTestRows(process.env);
+  loadTestKnowledgeBase(process.env);
 }

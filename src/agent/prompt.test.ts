@@ -236,7 +236,15 @@ describe("STATIC_SYSTEM_PROMPT: ticket rules (US-7a)", () => {
     expect(prompt).toMatch(
       /returned ticket is no longer valid: say so plainly/,
     );
-    expect(prompt).toContain("say nothing about refunds");
+    // US-11a (approved change): general refund terms come from search_faq;
+    // nothing is said about a particular ticket's refund.
+    expect(prompt).not.toContain("say nothing about refunds");
+    expect(prompt).toMatch(
+      /general refund terms come only from search_faq results/,
+    );
+    expect(prompt).toMatch(
+      /never state anything about a particular ticket's refund[^.]*whether it was paid[^.]*when[^.]*how much/,
+    );
   });
 
   it("P6: a cancelled performance is said plainly, nothing invented", () => {
@@ -360,5 +368,77 @@ describe("STATIC_SYSTEM_PROMPT: own seat price (US-8a review)", () => {
     expect(prompt).not.toContain(
       "quote a seat's price only from the price label in get_seat_info results",
     );
+  });
+});
+
+// US-11a AC6 (SPEC §6.4 rule 3, §6.5, §7.4; Decision log "US-11 details"
+// (2), "Fallbacks before stage 5"): house-rules questions are answered only
+// from search_faq; with no answer the bot says so and offers nothing it
+// cannot do. Prohibitions are asserted as whole rules, not single words.
+describe("STATIC_SYSTEM_PROMPT: house rules (US-11a)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("H1: offers help with the house rules too", () => {
+    expect(prompt).toMatch(
+      /the playbill and their own tickets[^.]*the theatre's house rules/,
+    );
+  });
+
+  it("H2: house-rules questions call search_faq with a self-contained English query", () => {
+    expect(prompt).toMatch(
+      /questions about the theatre's house rules and services[^.]*call search_faq/,
+    );
+    for (const topic of [
+      "ticket returns",
+      "late arrival",
+      "the cloakroom",
+      "parking",
+      "dress code",
+      "age limits",
+      "accessibility",
+    ]) {
+      expect(prompt, topic).toContain(topic);
+    }
+    expect(prompt).toMatch(
+      /search_faq query[^.]*one self-contained question in english[^.]*whatever language/,
+    );
+  });
+
+  it("H3: answers only from search_faq results and invents no policy", () => {
+    expect(prompt).toMatch(
+      /answer questions about the house rules only from search_faq results/,
+    );
+    expect(prompt).toMatch(
+      /never invent or guess a policy[^.]*never fill gaps from general knowledge/,
+    );
+  });
+
+  it("H4: live data never comes from search_faq", () => {
+    expect(prompt).toMatch(
+      /search_faq never gives live information[^.]*performances, tickets, seats, availability and prices come only from the other tools/,
+    );
+  });
+
+  it("H5: with no relevant result, says the house rules do not cover it and invites a rephrase", () => {
+    expect(prompt).toMatch(
+      /when search_faq returns nothing, or nothing that answers the question, say plainly that the house rules do not cover it[^.]*invite the visitor to rephrase or ask something else/,
+    );
+  });
+
+  it("H6: with no answer, offers no ticket, handoff, staff or channel", () => {
+    expect(prompt).toMatch(
+      /when the house rules do not cover a question, do not offer a support ticket, a handoff, a member of staff, a website, a phone line, an email address or a desk/,
+    );
+  });
+
+  it("H7: quotes a time limit but never works out whether something falls inside it", () => {
+    expect(prompt).toMatch(
+      /when a house rule has a time limit[^.]*quote the rule[^.]*never work out whether a particular ticket, performance or moment falls inside it[^.]*never compute the resulting clock time or date/,
+    );
+  });
+
+  it("H8: no citation markers yet", () => {
+    expect(STATIC_SYSTEM_PROMPT).not.toContain("[[cite");
+    expect(prompt).not.toContain("cite:");
   });
 });
