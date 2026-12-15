@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-11 (FAQ answers with verbatim quotes); stage 3 is done with US-10
+**Next task:** US-11a (knowledge base, chunker, index load, `search_faq`); US-11 is split into 11a/11b/11c (Decision log "US-11 split")
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -22,7 +22,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-21 | Login screen design (21a: prototype variants and DESIGN.md section, done 2026-12-11; 21b: code) | 2 | done | 2026-12-12 |
 | US-9 | Fair demo limits (9a: server limits and accounting, done 2026-12-13; 9b: limit notices in the UI) | 3 | done | 2026-12-15 |
 | US-10 | Conversation data expiry | 3 | done | 2026-12-15 |
-| US-11 | FAQ answers with verbatim quotes | 4 | todo | |
+| US-11 | FAQ answers with verbatim quotes (11a: KB, chunker, index load, `search_faq`; 11b: citation markers and events; 11c: citation block, designed first) | 4 | todo | |
 | US-12 | Questions in other languages | 4 | todo | |
 | US-13 | Incremental knowledge-base reindex | 4 | todo | |
 | US-14 | Hybrid retrieval | 4 | todo | |
@@ -159,8 +159,8 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Checks: lint, typecheck, format check, `npm test` 980/980, `test:db` 243/243 (tech lead and implementer).
   - Manual checks done (user, 2026-12-15, local `dev` with `CHAT_MODEL=stub`, conversations aged with SQL on the Neon `dev` branch): `/chat` shows an empty chat for an expired conversation; a send from an open tab into an expired conversation shows the generic error and "Try again" starts a new conversation; the expired conversation is deleted in the background after that chat request (`after()` wiring).
   - Post-merge checks:
-    - [ ] On production: an aged own conversation (SQL on the `production` branch) is gone shortly after a chat request or a demo login (`after()` on Vercel).
-    - [ ] The next daily cron (or the manual fallback workflow) returns 200.
+    - [x] On production: an aged own conversation (SQL on the `production` branch) is gone shortly after a chat request or a demo login (`after()` on Vercel). User, 2026-12-15: the open tab got the generic error as expected, then the count was 0.
+    - [x] The next daily cron (or the manual fallback workflow) returns 200. User, 2026-12-15: manual cron fallback run, HTTP 200.
   - For US-20 (before the public link): every chat request with a valid session schedules two global deletes, also on 400/404/413/429 (security-reviewer note, by decision). Cheap while the tables are small; recheck with the other limits.
   - For stage 5: an operator reply must refresh `conversations.last_active_at` (§4, §8.3); non-seed `support_tickets` must expire with their conversation (cascade from it or join `deleteExpiredConversations`); today a `handed_off` conversation expires like a `bot` one.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
