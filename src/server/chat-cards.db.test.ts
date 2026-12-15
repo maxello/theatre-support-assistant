@@ -371,6 +371,7 @@ describe("ticket cards through POST /api/chat (US-7a)", () => {
       const history = await loadLatestConversation(getDb(), {
         userId: await personaAId(),
         visitorId: jar.demo_visitor_id,
+        now: NOW,
       });
       expect(history?.messages.at(-1)).toEqual({
         id: done.messageId,

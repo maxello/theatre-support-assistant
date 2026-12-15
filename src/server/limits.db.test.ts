@@ -205,6 +205,7 @@ async function login(
       db: getDb(),
       now: options.now ?? NOW,
       limits: createRequestLimits(getDb(), options.env ?? {}),
+      lazyCleanup: { run: async () => {}, runInBackground: () => {} },
     },
   );
   readCookies(response);

@@ -99,7 +99,12 @@ async function login(
 ): Promise<NextResponse> {
   const response = await handleDemoLogin(
     request("/api/demo-login", { persona }, { jar }),
-    { db: getDb(), now, limits: loginLimits() },
+    {
+      db: getDb(),
+      now,
+      limits: loginLimits(),
+      lazyCleanup: { run: async () => {}, runInBackground: () => {} },
+    },
   );
   applyCookies(jar, response);
   expect(response.status, `login as ${persona}`).toBe(200);
@@ -187,6 +192,7 @@ describe("demo-login picks the user by persona_key", () => {
         db: getDb(),
         now: NOW,
         limits: loginLimits(),
+        lazyCleanup: { run: async () => {}, runInBackground: () => {} },
       });
       expect(response.status).toBe(400);
       expect(response.headers.getSetCookie()).toEqual([]);
@@ -201,7 +207,12 @@ describe("demo-login picks the user by persona_key", () => {
       const before = await totals();
       const response = await handleDemoLogin(
         request("/api/demo-login", null, { rawBody: "{persona" }),
-        { db: getDb(), now: NOW, limits: loginLimits() },
+        {
+          db: getDb(),
+          now: NOW,
+          limits: loginLimits(),
+          lazyCleanup: { run: async () => {}, runInBackground: () => {} },
+        },
       );
       expect(response.status).toBe(400);
       expect(await totals()).toEqual(before);
@@ -591,7 +602,12 @@ describe("Origin check", () => {
       const before = await totals();
       const response = await handleDemoLogin(
         request("/api/demo-login", { persona: "a" }, { origin }),
-        { db: getDb(), now: NOW, limits: loginLimits() },
+        {
+          db: getDb(),
+          now: NOW,
+          limits: loginLimits(),
+          lazyCleanup: { run: async () => {}, runInBackground: () => {} },
+        },
       );
       expect(response.status).toBe(403);
       expect(response.headers.getSetCookie()).toEqual([]);
@@ -625,7 +641,12 @@ describe("Origin check", () => {
     async () => {
       const response = await handleDemoLogin(
         request("/api/demo-login", { persona: "filler" }, { origin: null }),
-        { db: getDb(), now: NOW, limits: loginLimits() },
+        {
+          db: getDb(),
+          now: NOW,
+          limits: loginLimits(),
+          lazyCleanup: { run: async () => {}, runInBackground: () => {} },
+        },
       );
       expect(response.status).toBe(403);
     },

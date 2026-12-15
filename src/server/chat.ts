@@ -1,11 +1,13 @@
 // Chat data access for POST /api/chat (SPEC §3.4, §6.3, §8.1). No `next/*`.
-// Conversations are looked up by (id, userId, visitorId) from the session;
-// user messages are idempotent on (conversation_id, client_message_id).
+// Conversations are looked up by (id, userId, visitorId) from the session,
+// unexpired only (US-10); user messages are idempotent on (conversation_id,
+// client_message_id).
 
 import { z } from "zod";
 import { StoredCard, type CardEvent } from "@/agent/events";
 import type { HistoryMessage } from "@/agent/history";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { liveConversationWhere } from "./cleanup";
 import { logError } from "./log";
 
 export const ChatBody = z
@@ -52,6 +54,7 @@ export interface ChatData {
     id: string;
     userId: string;
     visitorId: string;
+    now: Date;
   }): Promise<ChatConversation | null>;
   findOrCreateLatestConversation(args: {
     userId: string;
@@ -85,18 +88,19 @@ const IN_ORDER = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
 export function createChatData(db: PrismaClient): ChatData {
   return {
-    // One query on all three: another persona's or visitor's conversation
-    // and a missing one look the same (SPEC §8.1).
-    async findOwnConversation({ id, userId, visitorId }) {
+    // One query on all three and the TTL: another persona's or visitor's
+    // conversation, an expired one (US-10) and a missing one look the same
+    // (SPEC §8.1).
+    async findOwnConversation({ id, userId, visitorId, now }) {
       return db.conversation.findFirst({
-        where: { id, userId, visitorId },
+        where: { id, userId, visitorId, ...liveConversationWhere(now) },
         select: { id: true, status: true },
       });
     },
 
-    // The pair's conversation with the latest activity, whatever its
-    // status, or a new one. A race creating two is accepted (Decision log
-    // "Chat route basics").
+    // The pair's unexpired conversation with the latest activity, whatever
+    // its status, or a new one; an expired one is never reused (US-10). A
+    // race creating two is accepted (Decision log "Chat route basics").
     async findOrCreateLatestConversation({
       userId,
       visitorId,
@@ -104,7 +108,7 @@ export function createChatData(db: PrismaClient): ChatData {
       now,
     }) {
       const latest = await db.conversation.findFirst({
-        where: { userId, visitorId },
+        where: { userId, visitorId, ...liveConversationWhere(now) },
         orderBy: [{ lastActiveAt: "desc" }, { id: "desc" }],
         select: { id: true, status: true },
       });

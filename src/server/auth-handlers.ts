@@ -1,10 +1,12 @@
 // POST /api/demo-login and POST /api/logout (SPEC §3.2, §3.4, §5.6, §8.4).
 // Order: same-origin check (403), body (400), then for demo login the IP's
-// login limit (429 with a notice; US-9a), then the session change.
+// login limit (429 with a notice; US-9a), then the session change; after a
+// successful login, expired data is deleted in the background (US-10).
 // Errors are logged without the request body.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { DemoLoginBody, LogoutBody } from "./auth-schemas";
+import { scheduleLazyCleanup, type LazyCleanup } from "./cleanup";
 import type { RequestLimits } from "./limits/limits";
 import { LIMIT_HEADERS, LIMIT_STATUS, limitNotice } from "./limits/notice";
 import { logError, logLimitHit } from "./log";
@@ -27,6 +29,8 @@ async function readJson(request: NextRequest): Promise<unknown> {
 export interface DemoLoginDeps extends SessionDeps {
   // Demo limits (US-9a).
   limits: RequestLimits;
+  // Lazy deletion of expired data (US-10).
+  lazyCleanup: LazyCleanup;
 }
 
 export async function handleDemoLogin(
@@ -55,6 +59,9 @@ export async function handleDemoLogin(
       });
     }
     await signIn(request, response, body.data.persona, deps);
+    // US-10: after a successful login, expired data is deleted in the
+    // background.
+    scheduleLazyCleanup(ROUTE, deps.lazyCleanup);
   } catch (error) {
     logError(ROUTE, error);
     return errorResponse(500, "Something went wrong");

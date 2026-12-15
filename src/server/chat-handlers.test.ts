@@ -18,6 +18,7 @@ import type { ConversationStore } from "@/agent/store";
 import type { AnyAgentTool } from "@/agent/tools/registry";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { ChatConversation, ChatData, SavedReply } from "./chat";
+import type { LazyCleanup } from "./cleanup";
 import {
   createChatDeps,
   handleChat,
@@ -172,6 +173,14 @@ function makeDeps(
     tasks.push(task);
   });
   const limits = fakeLimits(options.limits);
+  // US-10: the lazy deletion; its background tasks are collected.
+  const lazyTasks: Promise<void>[] = [];
+  const lazyCleanup = {
+    run: vi.fn<LazyCleanup["run"]>(async () => {}),
+    runInBackground: vi.fn<LazyCleanup["runInBackground"]>((task) => {
+      lazyTasks.push(task);
+    }),
+  };
   const deps: ChatDeps = {
     now: NOW,
     model,
@@ -182,6 +191,7 @@ function makeDeps(
     runInBackground,
     tools: TOOLS,
     limits: limits.limits,
+    lazyCleanup,
   };
   return {
     deps,
@@ -193,6 +203,8 @@ function makeDeps(
     runInBackground,
     tasks,
     limits,
+    lazyCleanup,
+    lazyTasks,
   };
 }
 
@@ -374,6 +386,7 @@ describe("POST /api/chat: checks before the stream", () => {
       id: CONVERSATION_ID,
       userId: SESSION.userId,
       visitorId: SESSION.visitorId,
+      now: NOW,
     });
     expect(data.insertUserMessage).not.toHaveBeenCalled();
     expect(runAgent).not.toHaveBeenCalled();
@@ -1037,5 +1050,198 @@ describe("POST /api/chat: demo limits (US-9a)", () => {
     release();
     await Promise.all(tasks);
     expect(limits.recordUsage).toHaveBeenCalledTimes(1);
+  });
+});
+
+// US-10: lazy deletion of expired data after a chat request that passed the
+// Origin and session checks, whatever the later outcome (Decision log "US-10
+// conversation expiry").
+describe("POST /api/chat: lazy expiry (US-10)", () => {
+  const MARKER = `expiry-marker-${randomUUID()}`;
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  type Made = ReturnType<typeof makeDeps>;
+
+  function expectScheduledOnce({ lazyCleanup, lazyTasks }: Made) {
+    expect(lazyCleanup.run).toHaveBeenCalledOnce();
+    expect(lazyCleanup.runInBackground).toHaveBeenCalledOnce();
+    expect(lazyTasks).toHaveLength(1);
+  }
+
+  function expectNotScheduled({ lazyCleanup, lazyTasks }: Made) {
+    expect(lazyCleanup.run).not.toHaveBeenCalled();
+    expect(lazyCleanup.runInBackground).not.toHaveBeenCalled();
+    expect(lazyTasks).toHaveLength(0);
+  }
+
+  it("is scheduled after a turn", async () => {
+    const made = makeDeps();
+
+    const response = await handleChat(post(body()), made.deps);
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual(REPLY_EVENTS);
+    await Promise.all([...made.tasks, ...made.lazyTasks]);
+
+    expectScheduledOnce(made);
+  });
+
+  it.each<[string, number, () => { made: Made; request: NextRequest }]>([
+    [
+      "a 400 (invalid body)",
+      400,
+      () => ({ made: makeDeps(), request: post("{not json") }),
+    ],
+    [
+      "a 413 (body over 16 KiB)",
+      413,
+      () => ({
+        made: makeDeps(),
+        request: post(body({ text: "a".repeat(16 * 1024) })),
+      }),
+    ],
+    [
+      "a 429 length",
+      429,
+      () => ({
+        made: makeDeps(),
+        request: post(body({ text: "a".repeat(1001) })),
+      }),
+    ],
+    [
+      "a 429 visitor limit",
+      429,
+      () => ({
+        made: makeDeps({
+          limits: {
+            admitMessage: async () => ({ ok: false, kind: "visitor" }),
+          },
+        }),
+        request: post(body()),
+      }),
+    ],
+    [
+      "a 404 (no such conversation)",
+      404,
+      () => ({ made: makeDeps({ conversation: null }), request: post(body()) }),
+    ],
+    [
+      "a 409 (reply still pending)",
+      409,
+      () => ({ made: makeDeps({ duplicate: true }), request: post(body()) }),
+    ],
+  ])("is scheduled after %s", async (_label, status, setup) => {
+    const { made, request } = setup();
+
+    const response = await handleChat(request, made.deps);
+
+    expect(response.status).toBe(status);
+    expect(made.runAgent).not.toHaveBeenCalled();
+    expectScheduledOnce(made);
+  });
+
+  it("is scheduled after a 500 from the data layer", async () => {
+    const made = makeDeps();
+    made.data.findOwnConversation.mockRejectedValue(new Error("db down"));
+
+    const response = await handleChat(post(body()), made.deps);
+
+    await expectJsonError(response, 500, { error: "Something went wrong" });
+    expectScheduledOnce(made);
+  });
+
+  it("is not scheduled after a 403 (missing Origin)", async () => {
+    const made = makeDeps();
+
+    const response = await handleChat(
+      post(body(), { origin: null }),
+      made.deps,
+    );
+
+    expect(response.status).toBe(403);
+    expectNotScheduled(made);
+  });
+
+  it("is not scheduled after a 401 (no session)", async () => {
+    const made = makeDeps({ session: null });
+
+    const response = await handleChat(post(body()), made.deps);
+
+    expect(response.status).toBe(401);
+    expectNotScheduled(made);
+  });
+
+  it("is not scheduled when the session read fails (500)", async () => {
+    const made = makeDeps();
+    made.session.mockRejectedValue(new Error("db down"));
+
+    const response = await handleChat(post(body()), made.deps);
+
+    expect(response.status).toBe(500);
+    expectNotScheduled(made);
+  });
+
+  it("logs a failed deletion by name only and keeps the response and the turn", async () => {
+    const made = makeDeps();
+    made.lazyCleanup.run.mockRejectedValue(
+      Object.assign(new Error(`delete failed near "${MARKER}"`), {
+        name: "ExpiryError",
+        code: "P1001",
+      }),
+    );
+
+    const response = await handleChat(post(body()), made.deps);
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual(REPLY_EVENTS);
+    await Promise.all([...made.tasks, ...made.lazyTasks]);
+
+    expect(made.runAgent).toHaveBeenCalledOnce();
+    expectScheduledOnce(made);
+    expect(consoleError).toHaveBeenCalledWith("chat:expiry failed", {
+      name: "ExpiryError",
+      code: "P1001",
+    });
+    expectNoTextInLogs(MARKER);
+  });
+});
+
+// US-10 AC5 (SPEC §8.4): application logs never carry message text, on any
+// console channel, when the turn or the data layer fails.
+describe("POST /api/chat: no message text in logs (US-10)", () => {
+  it("logs no message text when the turn or the data layer throws it", async () => {
+    const marker = `log-marker-${randomUUID()}`;
+    const text = `Please keep ${marker} private`;
+    const spies = [
+      consoleError,
+      vi.spyOn(console, "warn").mockImplementation(() => {}),
+      vi.spyOn(console, "log").mockImplementation(() => {}),
+      vi.spyOn(console, "info").mockImplementation(() => {}),
+    ];
+
+    const failingTurn = makeDeps({
+      runAgent: vi.fn<RunAgentFn>(async () => {
+        throw new Error(`model failed on "${text}"`);
+      }),
+    });
+    const first = await handleChat(post(body({ text })), failingTurn.deps);
+    expect(first.status).toBe(200);
+    await readEvents(first);
+    await Promise.all(failingTurn.tasks);
+
+    const failingData = makeDeps();
+    failingData.data.findOwnConversation.mockRejectedValue(
+      new Error(`query failed near "${text}"`),
+    );
+    const second = await handleChat(post(body({ text })), failingData.deps);
+    expect(second.status).toBe(500);
+
+    expect(consoleError).toHaveBeenCalled();
+    for (const spy of spies) {
+      for (const call of spy.mock.calls) {
+        expect(inspect(call, { depth: 10 })).not.toContain(marker);
+      }
+    }
   });
 });

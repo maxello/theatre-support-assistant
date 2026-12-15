@@ -695,3 +695,188 @@ describe("findReply", () => {
     TIMEOUT,
   );
 });
+
+// US-10: every read skips a conversation whose last activity is 1 hour or
+// more before `now` (Decision log "US-10 conversation expiry"). The data
+// layer is called directly, so no lazy deletion runs; `now` is a tick.
+describe("conversation expiry (US-10)", () => {
+  const HOUR = 60 * MINUTE;
+  const before = (now: Date, ms: number) => new Date(now.getTime() - ms);
+
+  async function sessionIdOf(visitorId: string) {
+    const session = await getDb().session.findFirstOrThrow({
+      where: { visitorId, role: "customer" },
+      select: { id: true },
+    });
+    return session.id;
+  }
+
+  it(
+    "findOwnConversation: exactly 1 h old is expired, 1 h - 1 ms is live",
+    async () => {
+      const emma = await signInAs("a");
+      const visitorId = emma.demo_visitor_id;
+      const emmaId = await userIdOf("a");
+      const now = tick();
+      const expired = await createConversation(
+        emmaId,
+        visitorId,
+        before(now, HOUR),
+      );
+      const live = await createConversation(
+        emmaId,
+        visitorId,
+        before(now, HOUR - 1),
+      );
+      const data = createChatData(getDb());
+
+      expect(
+        await data.findOwnConversation({
+          id: expired.id,
+          userId: emmaId,
+          visitorId,
+          now,
+        }),
+      ).toBeNull();
+      expect(
+        await data.findOwnConversation({
+          id: live.id,
+          userId: emmaId,
+          visitorId,
+          now,
+        }),
+      ).toEqual({ id: live.id, status: "bot" });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "conversationId null: an expired conversation is neither reused nor revived; a new one is created",
+    async () => {
+      const emma = await signInAs("a");
+      const visitorId = emma.demo_visitor_id;
+      const emmaId = await userIdOf("a");
+      const now = tick();
+      const expired = await createConversation(
+        emmaId,
+        visitorId,
+        before(now, HOUR),
+      );
+      await getDb().message.create({
+        data: {
+          conversationId: expired.id,
+          clientMessageId: randomUUID(),
+          role: "user",
+          text: "An old question",
+          createdAt: before(now, HOUR),
+        },
+      });
+
+      const chosen = await createChatData(
+        getDb(),
+      ).findOrCreateLatestConversation({
+        userId: emmaId,
+        visitorId,
+        sessionId: await sessionIdOf(visitorId),
+        now,
+      });
+
+      expect(chosen.id).not.toBe(expired.id);
+      expect(
+        await getDb().conversation.findUniqueOrThrow({
+          where: { id: chosen.id },
+        }),
+      ).toMatchObject({
+        userId: emmaId,
+        visitorId,
+        status: "bot",
+        lastActiveAt: now,
+      });
+      const kept = await getDb().conversation.findUniqueOrThrow({
+        where: { id: expired.id },
+        include: { messages: true },
+      });
+      expect(kept.lastActiveAt).toEqual(before(now, HOUR));
+      expect(kept.messages.map((message) => message.text)).toEqual([
+        "An old question",
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "conversationId null: a conversation 1 h - 1 ms old is still used",
+    async () => {
+      const emma = await signInAs("a");
+      const visitorId = emma.demo_visitor_id;
+      const emmaId = await userIdOf("a");
+      const now = tick();
+      const live = await createConversation(
+        emmaId,
+        visitorId,
+        before(now, HOUR - 1),
+      );
+
+      const chosen = await createChatData(
+        getDb(),
+      ).findOrCreateLatestConversation({
+        userId: emmaId,
+        visitorId,
+        sessionId: await sessionIdOf(visitorId),
+        now,
+      });
+
+      expect(chosen).toEqual({ id: live.id, status: "bot" });
+      expect(await getDb().conversation.count({ where: { visitorId } })).toBe(
+        1,
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "a send to an expired conversation id gets the same 404 as a missing one",
+    async () => {
+      const emma = await signInAs("a");
+      // send() runs at a later tick, so the conversation is past the TTL.
+      const conversation = await createConversation(
+        await userIdOf("a"),
+        emma.demo_visitor_id,
+        before(tick(), HOUR),
+      );
+
+      const result = await send(emma, { conversationId: conversation.id });
+
+      expectNotFound(result);
+      expect(await countByClientId(result.clientMessageId)).toBe(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "with the real wiring, a chat request deletes another visitor's expired conversation",
+    async () => {
+      const james = await signInAs("b");
+      // send() runs at a later tick, so the conversation is past the TTL.
+      const expired = await createConversation(
+        await userIdOf("b"),
+        james.demo_visitor_id,
+        before(tick(), HOUR),
+      );
+      const emma = await signInAs("a");
+
+      const result = await send(emma);
+
+      expect(result.response.status).toBe(200);
+      expect(
+        await getDb().conversation.count({ where: { id: expired.id } }),
+      ).toBe(0);
+      expect(
+        await getDb().demoVisitor.count({
+          where: { id: james.demo_visitor_id },
+        }),
+      ).toBe(1);
+    },
+    TIMEOUT,
+  );
+});
