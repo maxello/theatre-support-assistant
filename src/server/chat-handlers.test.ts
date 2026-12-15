@@ -750,6 +750,7 @@ describe("POST /api/chat: cards (US-6a)", () => {
       "get_my_tickets",
       "get_seat_info",
       "search_events",
+      "search_faq",
     ]);
   });
 });

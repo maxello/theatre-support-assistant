@@ -26,6 +26,7 @@ import type {
 import type { ChatModel } from "@/agent/model/types";
 import { createPrismaStore, type ConversationStore } from "@/agent/store";
 import { runAgent } from "@/agent/run-agent";
+import { createFaqTools } from "@/agent/tools/faq";
 import { createMyTicketsTools } from "@/agent/tools/my-tickets";
 import { createPlaybillTools } from "@/agent/tools/playbill";
 import type { AnyAgentTool } from "@/agent/tools/registry";
@@ -47,6 +48,7 @@ import type { LimitsConfig } from "./limits/config";
 import { createRequestLimits, type RequestLimits } from "./limits/limits";
 import { limitResponse } from "./limits/notice";
 import { logError, logLimitHit } from "./log";
+import { createFaqData } from "./faq";
 import { isSameOrigin } from "./origin";
 import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
@@ -69,7 +71,8 @@ export interface ChatDeps {
   session: (request: NextRequest) => Promise<CurrentSession | null>;
   data: ChatData;
   store: ConversationStore;
-  // The agent's tools (US-6a: the playbill tools).
+  // The agent's tools (US-6a playbill, US-7a tickets, US-8a seats, US-11a
+  // search_faq).
   tools: readonly AnyAgentTool[];
   runAgent: RunAgentFn;
   // Keeps the turn alive after the response (after() in the route).
@@ -105,6 +108,7 @@ export function createChatDeps({
       ...createPlaybillTools(createPlaybillData(db)),
       ...createMyTicketsTools(createMyTicketsData(db)),
       ...createSeatInfoTools(createSeatInfoData(db)),
+      ...createFaqTools(createFaqData(db)),
     ],
     runAgent,
     runInBackground,

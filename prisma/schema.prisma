@@ -1,7 +1,7 @@
 // Prisma schema (SPEC §4). The connection URL is set in prisma.config.ts
 // (Prisma 7). Seeded tables, demo visitors and sessions (US-1), and
 // conversations with their messages and tool calls (US-5a); message cards
-// (US-6a).
+// (US-6a); the FAQ index (US-11a).
 
 generator client {
   provider        = "prisma-client"
@@ -259,4 +259,34 @@ model UsageCounter {
   @@id([scope, key, windowDate])
   @@index([windowDate])
   @@map("usage_counters")
+}
+
+// One knowledge-base chunk of one index version (SPEC §4, §7.2; US-11a).
+// `id` is the stable chunk id (section path + paragraph index); a load
+// writes a whole new `index_version`. `text` is the verbatim markdown body;
+// `tsv` is filled by the load (section path weighted A, text D) for FTS.
+// No embedding column until US-14.
+model FaqChunk {
+  indexVersion Int                      @map("index_version")
+  id           String
+  source       String
+  sectionPath  String[]                 @map("section_path")
+  text         String
+  contentHash  String                   @map("content_hash")
+  updatedAt    DateTime                 @map("updated_at") @db.Timestamptz(3)
+  tsv          Unsupported("tsvector")?
+
+  @@id([indexVersion, id])
+  @@index([tsv], type: Gin)
+  @@map("faq_chunks")
+}
+
+// The active FAQ index version (SPEC §4, §7.5; US-11a): a single row with
+// id 1, switched in the same transaction as the load that built the version.
+model KbIndexState {
+  id            Int      @id @default(1)
+  activeVersion Int      @map("active_version")
+  updatedAt     DateTime @map("updated_at") @db.Timestamptz(3)
+
+  @@map("kb_index_state")
 }

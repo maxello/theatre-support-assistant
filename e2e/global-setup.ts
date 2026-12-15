@@ -1,7 +1,7 @@
 // Playwright global setup (SPEC §5.9, e2e skill): guard the test env, apply
 // migrations to theatre_test, clear usage_counters and the rows interrupted
 // DB test runs left behind, then seed it with the
-// real time captured once per run (the server runs on the real clock). Specs read that instant from
+// real time captured once per run and load the knowledge base (US-11a) (the server runs on the real clock). Specs read that instant from
 // E2E_SEED_NOW and take expectations from planSeed(seedNow).
 
 import { execFileSync } from "node:child_process";
@@ -13,6 +13,7 @@ import {
 import {
   clearLeftoverTestRows,
   clearUsageCounters,
+  loadTestKnowledgeBase,
   migrateTestDatabase,
 } from "../src/db/test-global-setup";
 
@@ -39,6 +40,9 @@ export default function globalSetup(): void {
     [tsxCli, "scripts/seed.ts", "--now", seedNow],
     { env: childEnv, stdio: "inherit" },
   );
+
+  // The FAQ index for search_faq (US-11a), after the seed as in vercel-build.
+  loadTestKnowledgeBase(process.env);
 
   process.env.E2E_SEED_NOW = seedNow;
 }

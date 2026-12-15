@@ -1,0 +1,43 @@
+// FAQ search over the active index version (SPEC §7.3 stage 4a; US-11a;
+// plan Q6). No next/*. Postgres FTS with the English config.
+//
+// plainto_tsquery ANDs every lexeme, so a natural question ("What happens
+// if I arrive late?") would need every word in one chunk. The query is
+// therefore turned into an OR over its lexemes (plainto_tsquery's output
+// with `&` replaced by `|`; its lexemes are quoted, so the replace never
+// breaks the syntax) and ranked with ts_rank, section path words weighing
+// more (see load.ts). A chunk must share at least one lexeme with the
+// query, so an off-domain question returns nothing. Ties break by id.
+//
+// One statement reads the pointer and the chunks, so a load switching the
+// version at the same time is never half seen.
+
+import { z } from "zod";
+import { FaqHit, type FaqData } from "@/agent/tools/faq";
+import type { PrismaClient } from "@/generated/prisma/client";
+
+const FaqHits = z.array(FaqHit);
+
+export function createFaqData(db: PrismaClient): FaqData {
+  return {
+    async search(query, limit) {
+      const rows = await db.$queryRaw<unknown[]>`
+        WITH q AS (
+          SELECT replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery AS q
+        )
+        SELECT c.id,
+               c.section_path AS "sectionPath",
+               c.text,
+               c.source,
+               c.content_hash AS "contentHash"
+          FROM faq_chunks c
+          JOIN kb_index_state s
+            ON s.id = 1 AND c.index_version = s.active_version
+         CROSS JOIN q
+         WHERE c.tsv @@ q.q
+         ORDER BY ts_rank(c.tsv, q.q) DESC, c.id
+         LIMIT ${limit}`;
+      return FaqHits.parse(rows);
+    },
+  };
+}
