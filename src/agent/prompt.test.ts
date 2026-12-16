@@ -598,4 +598,15 @@ describe("STATIC_SYSTEM_PROMPT: other languages (US-12)", () => {
       /writing in a different language is not such a request/,
     );
   });
+
+  // PROGRESS "For US-12": a general-rule answer opened with a verdict ("Yes,
+  // in general you can return a ticket...") on the US-11a and US-11c previews.
+  it("L7: states a house rule as a rule, with no opening yes or no about the visitor's own case", () => {
+    expect(prompt).toMatch(
+      /when you answer with a house rule, state the general rule as a rule[^.]*do not open with a yes or no that reads like a decision about the visitor's own ticket, performance or situation[^.]*"yes, you can return your ticket"/,
+    );
+    expect(prompt).toContain(
+      "never work out whether a particular ticket, performance or moment falls inside it",
+    );
+  });
 });
