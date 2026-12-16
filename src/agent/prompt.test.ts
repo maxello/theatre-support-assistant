@@ -609,4 +609,15 @@ describe("STATIC_SYSTEM_PROMPT: other languages (US-12)", () => {
       "never work out whether a particular ticket, performance or moment falls inside it",
     );
   });
+
+  // PR #43 preview: the Ukrainian "Що йде цими вихідними?" got a reply in
+  // Russian (the earlier "Нет" case was the same confusion).
+  it("L8: Ukrainian is not Russian: a Ukrainian message gets a Ukrainian reply", () => {
+    expect(prompt).toMatch(
+      /ukrainian and russian are different languages[^.]*a message with ukrainian letters such as і, ї, є or ґ, or ukrainian words such as "що", is ukrainian[^.]*reply in ukrainian and never in russian/,
+    );
+    expect(prompt).toMatch(
+      /write the whole reply in one language, with no words from another language/,
+    );
+  });
 });
