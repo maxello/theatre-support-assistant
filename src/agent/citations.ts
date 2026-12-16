@@ -77,10 +77,15 @@ export function createMarkerStripper(): MarkerStripper {
         held += char;
         return "";
       }
-      // A near-miss: released unchanged; the character starts afresh.
-      const out = space + held;
+      // A near-miss: its first character is released; the rest and the new
+      // character are read again, since a marker may start inside it
+      // (`[[[cite:` — US-11b review, finding 1).
+      const out = space + held[0];
+      const rest = held.slice(1) + char;
       reset();
-      return out + step(char);
+      let more = "";
+      for (const next of rest) more += step(next);
+      return out + more;
     }
 
     const id = held.slice(CITE_PREFIX.length);

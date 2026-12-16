@@ -226,6 +226,25 @@ describe("createMarkerStripper", () => {
   });
 });
 
+// US-11b review, finding 1: extra brackets before a marker do not hide it;
+// the stray brackets stay in the text.
+describe("createMarkerStripper: extra brackets (US-11b review)", () => {
+  it.each([
+    ["Close [[[cite:a#0]] now", "Close [ now", "a#0"],
+    ["X [[[[cite:b]] y", "X [[ y", "b"],
+  ])("X11: %j finds the marker", (source, expected, id) => {
+    for (const chunks of [[source], chars(source)]) {
+      const r = strip(chunks);
+      expect(r.text).toBe(expected);
+      expect(r.ids).toEqual([id]);
+      expect(r.malformed).toBe(false);
+      for (const out of [...r.pushes, r.flushed]) {
+        expect(out).not.toContain("[[cite:");
+      }
+    }
+  });
+});
+
 const RETURNS: StoredCitation = {
   chunkId: "tickets/returning-a-ticket#0",
   sectionPath: "Tickets > Returning a ticket",
