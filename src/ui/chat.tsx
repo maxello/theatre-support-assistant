@@ -11,7 +11,8 @@
 // - errors and notices only through `role="status"`;
 // - a closed chat (spent daily budget, US-9b): the budget notice at the end
 //   of the log, and the textarea and Send disabled and described by it.
-// All text is rendered as React text (escaped), line breaks kept.
+// All text is rendered as React text (escaped), line breaks kept; citation
+// quotes go through the own quote renderer (US-11c).
 
 import {
   useEffect,
@@ -32,6 +33,7 @@ import {
   type ChatInitial,
   type ChatMe,
 } from "./chat-controller";
+import { ReplyCitations } from "./citation-block";
 import { ChatNotice } from "./chat-notice";
 import { ReplyCards } from "./reply-cards";
 import { ReplyingIndicator } from "./replying-indicator";
@@ -276,6 +278,7 @@ export function Chat({
                     now={now}
                     onUnauthorized={onUnauthorized}
                   />
+                  <ReplyCitations citations={entry.citations ?? []} />
                 </li>
               );
             })}
@@ -291,6 +294,7 @@ export function Chat({
                   now={now}
                   onUnauthorized={onUnauthorized}
                 />
+                <ReplyCitations citations={state.turn?.citations ?? []} />
               </li>
             )}
           </ol>

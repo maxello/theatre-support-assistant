@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Chat } from "./chat";
+import type { CardEvent, StoredCitation } from "@/agent/events";
 import type { ChatInitial } from "./chat-controller";
 
 // The chat imports useHydrated from the sign-in module, which imports
@@ -96,5 +97,106 @@ describe("Chat composer (US-9b)", () => {
     expect(html).toContain('aria-label="Suggested questions"');
     expect(html).not.toContain('id="chat-closed"');
     expect(html).not.toContain(">Notice<");
+  });
+});
+
+// US-11c AC1, AC2, AC4 (plan R1-R3; DESIGN.md §5.13): restored citation
+// blocks after the reply text and its cards, in stored order; nothing for
+// an unsourced reply; the announcer empty on load.
+
+const LANTERN: CardEvent = {
+  kind: "event",
+  data: {
+    eventId: "0193a0b2-0000-7000-8000-0000000000e1",
+    title: "The Lantern Keeper",
+    genre: "drama",
+    hall: { key: "large", name: "Main Hall" },
+    description: "A play.",
+    startsAt: "2027-03-27T19:30:00.000Z",
+    priceFromPence: 2500,
+  },
+};
+const RETURNS: StoredCitation = {
+  chunkId: "tickets/returning-a-ticket#0",
+  sectionPath: "Tickets > Returning a ticket",
+  quote: "You can return a ticket up to **48 hours** before.",
+};
+const CLOAKROOM: StoredCitation = {
+  chunkId: "visiting/cloakroom#0",
+  sectionPath: "Visiting the theatre > Cloakroom",
+  quote: "The cloakroom is free.",
+};
+
+describe("Citations (US-11c)", () => {
+  it("R1: a restored reply shows its blocks after the text and cards, in stored order", () => {
+    const html = render({
+      initial: {
+        conversationId: HISTORY.conversationId,
+        messages: [
+          { id: "m1", role: "user", text: "Earlier question" },
+          {
+            id: "m2",
+            role: "assistant",
+            text: "Earlier answer",
+            cards: [LANTERN],
+            citations: [CLOAKROOM, RETURNS],
+          },
+        ],
+      },
+    });
+    const reply = html.indexOf("Earlier answer");
+    const cards = html.indexOf('aria-label="Performances"');
+    const first = html.indexOf("Visiting the theatre · Cloakroom");
+    const second = html.indexOf("Tickets · Returning a ticket");
+    expect(reply).toBeGreaterThan(-1);
+    expect(cards).toBeGreaterThan(reply);
+    expect(first).toBeGreaterThan(cards);
+    expect(second).toBeGreaterThan(first);
+    expect(html.match(/<figure/g)).toHaveLength(2);
+    expect(html).toContain("<strong");
+    // Both blocks sit inside the reply's list item, the last message: the first
+    // "</li>" after the last block closes it, right before the Messages list ends.
+    const after = html.slice(second);
+    expect(after.indexOf("</li></ol>")).toBeGreaterThan(-1);
+    expect(after.indexOf("</li>")).toBe(after.indexOf("</li></ol>"));
+  });
+
+  it("R2: an unsourced reply without citations shows nothing extra", () => {
+    const unsourced = {
+      id: "m2",
+      role: "assistant" as const,
+      text: "Earlier answer",
+      unsourced: true as const,
+    };
+    const html = render({
+      initial: {
+        conversationId: HISTORY.conversationId,
+        messages: [
+          { id: "m1", role: "user", text: "Earlier question" },
+          unsourced,
+        ],
+      },
+    });
+    expect(html).toContain("Earlier answer");
+    expect(html).not.toContain("<figure");
+    expect(html).not.toContain("From our house rules");
+  });
+
+  it("R3: the announcer is empty on load with restored citations", () => {
+    const html = render({
+      initial: {
+        conversationId: HISTORY.conversationId,
+        messages: [
+          {
+            id: "m2",
+            role: "assistant",
+            text: "Earlier answer",
+            citations: [RETURNS],
+          },
+        ],
+      },
+    });
+    expect(html).toContain("Tickets · Returning a ticket");
+    expect(html).toMatch(/<div id="chat-announcer"[^>]*><\/div>/);
   });
 });
