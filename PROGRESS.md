@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-11b in PR (manual preview checks pending), then the citation block design session, then US-11c
+**Next task:** US-11b in PR #40 (manual preview checks done), then the citation block design session, then US-11c
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -182,12 +182,13 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Approved test edits: the two expected deltas in `run-agent.test.ts` "streams text deltas, saves the reply and ends with done" (held trailing space, plan A2); H8 "no citation markers yet" deleted (replaced by P1-P6).
   - Review: code-reviewer finding 1 confirmed and fixed in `6c6f928` (`[[[cite:x]]` passed through unstripped and unflagged; the near-miss branch now releases one character and re-steps the rest; test X11). Finding 2 (the A2 test edit) was approved. Security review: no findings.
   - Checks (tech lead): lint, typecheck, format check, `npm test` 1176/1176 (after the fix); `test:db` 294/294 (before the fix, which touches only `citations.ts` and its unit test).
-  - Manual checks on the PR preview (real model), to do:
-    - [ ] "Can I leave my suitcase in the cloakroom?": at least one `citation` event (or `messages.citations` not null), `unsourced` false, no `[[cite:` in the shown or stored text.
-    - [ ] "Is there a bar?": no citations, `unsourced` false.
-    - [ ] The cloakroom question in Ukrainian: at least one citation.
-    - [ ] The model cites after the sentence or paragraph it relies on and only this turn's results (read the stored text against `tool_calls`).
-    - [ ] A reload of `/chat` shows plain text with no markers.
+  - Manual checks on the PR preview (real model), done 2026-12-16 (PR #40):
+    - [x] "Can I leave my suitcase in the cloakroom?": at least one `citation` event (or `messages.citations` not null), `unsourced` false, no `[[cite:` in the shown or stored text. One citation `visiting/cloakroom#0`, path "Visiting the theatre > Cloakroom", verbatim quote.
+    - [x] "Is there a bar?": no citations, `unsourced` false.
+    - [x] The cloakroom question in Ukrainian: at least one citation. The `search_faq` query was English; the same chunk was cited. The reply opened with the Russian word "Нет" (see For US-12).
+    - [x] The model cites after the sentence or paragraph it relies on and only this turn's results (read the stored text against `tool_calls`).
+    - [x] A reload of `/chat` shows plain text with no markers.
+  - For US-12: a Ukrainian reply on the preview opened with the Russian word "Нет" instead of "Ні" (Haiku 5.5, 2026-12-16); add such a case to the US-12 evals (no mixed-language words).
   - For 11c: the e2e trigger is `STUB_FAQ_TRIGGER`; `quote` and `sectionPath` must reach the page only through the own quote renderer or as escaped text (security review); `StoredCitation` has no maximum string length (fine while quotes come only from the knowledge base); a restored message carries `citations` and `unsourced: true` only when set.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
