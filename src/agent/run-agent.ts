@@ -246,11 +246,14 @@ export async function runAgent(
   deps.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
   // Streamed text, markers stripped; consecutive iterations (and a fallback)
-  // are separated by a blank line once some text was streamed. What is
-  // streamed is exactly what is saved.
+  // are separated by a blank line once some text was streamed. Leading
+  // whitespace of each iteration is dropped, so a reply never starts with it
+  // and a whitespace-only iteration adds no join. What is streamed is
+  // exactly what is saved.
   let text = "";
   let iterationHasText = false;
-  const emitText = (chunk: string) => {
+  const emitText = (raw: string) => {
+    const chunk = iterationHasText ? raw : raw.trimStart();
     if (!chunk) return;
     if (!iterationHasText && text) {
       text += "\n\n";
