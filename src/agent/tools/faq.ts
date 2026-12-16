@@ -3,9 +3,10 @@
 // the best chunks. An empty result is valid output: the house rules do not
 // cover the question. The model sees only each hit's id, section path and
 // text (`forModel`, Decision log "US-7a details"); source and hash stay in
-// the full output. No cards. Data access is injected (`FaqData`,
-// implemented in src/server/faq.ts), so the core never imports Prisma
-// queries directly.
+// the full output. No cards. Its hits are what a reply may cite (US-11b):
+// the same joined section path and the verbatim text. Data access is
+// injected (`FaqData`, implemented in src/server/faq.ts), so the core never
+// imports Prisma queries directly.
 
 import { z } from "zod";
 import { defineTool, type AnyAgentTool } from "./registry";
@@ -70,6 +71,12 @@ export function createFaqTools(data: FaqData): AnyAgentTool[] {
         if (!query) return { results: [] };
         return { results: await data.search(query, FAQ_TOP_K) };
       },
+      citations: (output: z.output<typeof SearchFaqOutput>) =>
+        output.results.map((hit) => ({
+          chunkId: hit.id,
+          sectionPath: hit.sectionPath.join(" > "),
+          quote: hit.text,
+        })),
       forModel: {
         schema: SearchFaqModelView,
         view: (output: z.output<typeof SearchFaqOutput>) => ({

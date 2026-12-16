@@ -19,6 +19,15 @@
 // text, right before `done` (none after a fallback). A ToolResultError's
 // message goes back to the model as the `is_error` result.
 //
+// Citations (US-11b; Decision log "US-11b details"): `[[cite:<id>]]`
+// markers are stripped from the model text before it is streamed or saved
+// (citations.ts; the stripper is flushed after every model call, so a
+// marker never spans calls). A tool's citations hook (search_faq) gives the
+// chunks a successful call returned; at the end of the turn each cited id is
+// looked up among them. Accepted citations are saved with the reply and
+// emitted after its cards, right before `done`; any other id, or a broken
+// marker, flags the reply `unsourced`. A fallback has neither.
+//
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
 
@@ -35,9 +44,11 @@ import { logError } from "@/server/log";
 import {
   AgentEventSchema,
   StoredCard,
+  StoredCitation,
   type AgentEvent,
   type CardEvent,
 } from "./events";
+import { createMarkerStripper, resolveCitations } from "./citations";
 import { ERROR_MESSAGE, FALLBACK, TOOL_ERROR } from "./fallbacks";
 import { toModelMessages, type HistoryMessage } from "./history";
 import type { ChatModel, ModelRequest } from "./model/types";
@@ -129,8 +140,12 @@ class InvalidCardsError extends Error {
 class InvalidModelViewError extends Error {
   name = "InvalidModelViewError";
 }
+class InvalidCitationsError extends Error {
+  name = "InvalidCitationsError";
+}
 
 const StoredCards = z.array(StoredCard);
+const StoredCitations = z.array(StoredCitation);
 
 const STOP_FALLBACK: Partial<Record<StopReason, string>> = {
   refusal: FALLBACK.refusal,
@@ -230,8 +245,9 @@ export async function runAgent(
   if (deps.signal?.aborted) onExternalAbort();
   deps.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
-  // Streamed text; consecutive iterations (and a fallback) are separated by
-  // a blank line. What is streamed is exactly what is saved.
+  // Streamed text, markers stripped; consecutive iterations (and a fallback)
+  // are separated by a blank line once some text was streamed. What is
+  // streamed is exactly what is saved.
   let text = "";
   let iterationHasText = false;
   const emitText = (chunk: string) => {
@@ -244,6 +260,7 @@ export async function runAgent(
     text += chunk;
     emit({ type: "text_delta", text: chunk });
   };
+  const stripper = createMarkerStripper();
 
   const toolsByName = new Map(deps.tools.map((tool) => [tool.name, tool]));
   const toolDefinitions = toToolDefinitions(deps.tools);
@@ -253,11 +270,14 @@ export async function runAgent(
   // Cards of successful tool calls, in call order, without duplicates.
   const cards: CardEvent[] = [];
   const cardKeys = new Set<string>();
+  // What the reply may cite: chunks returned by successful calls, by id.
+  const sources = new Map<string, StoredCitation>();
 
   async function runTool(block: ToolUseBlock): Promise<{
     result: ToolResultBlockParam;
     record: ToolCallRecord;
     cards: CardEvent[];
+    sources: StoredCitation[];
   }> {
     const startedAt = elapsedNow();
     const started = clock();
@@ -268,6 +288,7 @@ export async function runAgent(
       output: unknown,
       error: string | null,
       cards: CardEvent[] = [],
+      sources: StoredCitation[] = [],
     ) => {
       if (registered) {
         emit({
@@ -298,6 +319,7 @@ export async function runAgent(
           durationMs: Math.max(0, Math.round(clock() - started)),
         },
         cards: error ? [] : cards,
+        sources: error ? [] : sources,
       };
     };
 
@@ -329,6 +351,14 @@ export async function runAgent(
         logError("agent.tool", new InvalidCardsError());
         return finish(null, TOOL_ERROR.failed);
       }
+      // Citable chunks from the validated output only (US-11b).
+      const citable = StoredCitations.safeParse(
+        tool.citations?.(output.data) ?? [],
+      );
+      if (!citable.success) {
+        logError("agent.tool", new InvalidCitationsError());
+        return finish(null, TOOL_ERROR.failed);
+      }
       // What the model gets and tool_calls stores (US-7a); without the hook,
       // the full output.
       if (tool.forModel) {
@@ -339,9 +369,9 @@ export async function runAgent(
           logError("agent.tool", new InvalidModelViewError());
           return finish(null, TOOL_ERROR.failed);
         }
-        return finish(view.data, null, cards.data);
+        return finish(view.data, null, cards.data, citable.data);
       }
-      return finish(output.data, null, cards.data);
+      return finish(output.data, null, cards.data, citable.data);
     } catch (error) {
       // An expected outcome with a model-safe message, e.g. "not found".
       if (error instanceof ToolResultError) {
@@ -375,7 +405,7 @@ export async function runAgent(
       try {
         message = await model.stream(request, {
           signal: turn.signal,
-          onTextDelta: emitText,
+          onTextDelta: (delta) => emitText(stripper.push(delta)),
           onUsage: (snapshot) => {
             callUsage = snapshot;
           },
@@ -385,6 +415,9 @@ export async function runAgent(
         logError("agent.model", error);
         fallback = FALLBACK.generic;
         break;
+      } finally {
+        // A marker never spans model calls (plan Q7).
+        emitText(stripper.flush());
       }
       settleCall(message.usage);
 
@@ -418,6 +451,11 @@ export async function runAgent(
           cardKeys.add(key);
           cards.push(card);
         }
+        for (const source of outcome.sources) {
+          if (!sources.has(source.chunkId)) {
+            sources.set(source.chunkId, source);
+          }
+        }
       }
 
       if (turn.signal.aborted) {
@@ -442,8 +480,12 @@ export async function runAgent(
     emitText(fallback);
   }
 
-  // Cards only with a normal reply: a fallback says something went wrong.
+  // Cards and citations only with a normal reply: a fallback says something
+  // went wrong.
   const replyCards = fallback ? [] : cards;
+  const { citations, unsourced } = fallback
+    ? { citations: [], unsourced: false }
+    : resolveCitations(stripper.ids, stripper.malformed, sources);
 
   let messageId: string;
   try {
@@ -453,6 +495,8 @@ export async function runAgent(
       createdAt: elapsedNow(),
       toolCalls,
       cards: replyCards,
+      citations,
+      unsourced,
     }));
   } catch (error) {
     logError("agent.save", error);
@@ -461,6 +505,7 @@ export async function runAgent(
 
   // After the text and before done, as on a replay (plan D6).
   for (const card of replyCards) emit({ type: "card", ...card });
-  emit({ type: "done", messageId, unsourced: false });
+  for (const citation of citations) emit({ type: "citation", ...citation });
+  emit({ type: "done", messageId, unsourced });
   return { outcome: fallback ? "fallback" : "reply", messageId, usage };
 }

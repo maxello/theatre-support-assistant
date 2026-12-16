@@ -9,10 +9,14 @@ import {
   type PlaybillData,
   type PlaybillEventRow,
 } from "../tools/playbill";
+import { createFaqTools } from "../tools/faq";
 import type { ChatModel, ModelRequest } from "./types";
 import {
   createFixedStubModel,
   createStubModel,
+  STUB_FAQ_QUERY,
+  STUB_FAQ_REPLY,
+  STUB_FAQ_TRIGGER,
   STUB_LEAD_IN,
   STUB_REPLY,
   STUB_TICKETS_LEAD_IN,
@@ -664,5 +668,202 @@ describe("createStubModel: usage reports (US-9a)", () => {
     controller.abort(new Error("stop"));
     await expect(call).rejects.toThrow("stop");
     expect(reports).toEqual([]);
+  });
+});
+
+// US-11b AC7 (plan Q10, S10-S14): a third trigger gets a search_faq call
+// with a fixed query; after its result the reply cites the first result's
+// id with a marker split across two deltas (for 11c's e2e).
+describe("createFixedStubModel: the house-rules trigger (US-11b)", () => {
+  const FAQ_TOOL_USE_ID = "toolu_stub_faq";
+  const FIRST_ID = "tickets/returning-a-ticket#0";
+
+  const faqRequest = (
+    content: ModelRequest["messages"][number]["content"] = STUB_FAQ_TRIGGER,
+  ): ModelRequest => ({
+    model: "claude-haiku-5-5",
+    max_tokens: 10,
+    messages: [{ role: "user", content }],
+  });
+
+  // The request after a search_faq call with this tool result.
+  const afterSearch = (
+    result: { content: string; is_error?: boolean },
+    tool = "search_faq",
+  ): ModelRequest => ({
+    model: "claude-haiku-5-5",
+    max_tokens: 10,
+    messages: [
+      { role: "user", content: STUB_FAQ_TRIGGER },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool_use",
+            id: FAQ_TOOL_USE_ID,
+            name: tool,
+            input: { query: STUB_FAQ_QUERY },
+          },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: FAQ_TOOL_USE_ID, ...result },
+        ],
+      },
+    ],
+  });
+
+  const viewOf = (ids: string[]) =>
+    JSON.stringify({
+      results: ids.map((id) => ({
+        id,
+        sectionPath: "Tickets > Returning a ticket",
+        text: "You can return a ticket.",
+      })),
+    });
+
+  async function call(model: ChatModel, body: ModelRequest) {
+    const deltas: string[] = [];
+    const message = await model.stream(body, {
+      signal: new AbortController().signal,
+      onTextDelta: (text) => deltas.push(text),
+    });
+    return { message, deltas };
+  }
+
+  it("S10: the trigger, query and reply are the agreed words", () => {
+    expect(STUB_FAQ_TRIGGER).toBe("What are the house rules on returns?");
+    expect(STUB_FAQ_QUERY).toBe("Can I return a ticket I cannot use?");
+    expect(STUB_FAQ_REPLY).toBe(
+      "Here is what the house rules say about returns.",
+    );
+  });
+
+  it.each([
+    ["as written", STUB_FAQ_TRIGGER],
+    ["trimmed, in any case", `  ${STUB_FAQ_TRIGGER.toUpperCase()} `],
+  ])(
+    "S11: the trigger %s gets one search_faq call with the fixed query",
+    async (_label, text) => {
+      for (const content of [text, [{ type: "text" as const, text }]]) {
+        const { message, deltas } = await call(
+          createFixedStubModel(),
+          faqRequest(content),
+        );
+        expect(deltas).toEqual([]);
+        expect(message.stop_reason).toBe("tool_use");
+        expect(message.content).toEqual([
+          {
+            type: "tool_use",
+            id: FAQ_TOOL_USE_ID,
+            name: "search_faq",
+            input: { query: STUB_FAQ_QUERY },
+          },
+        ]);
+      }
+    },
+  );
+
+  it("S12: after results it cites the first id with a marker split across two deltas", async () => {
+    const { message, deltas } = await call(
+      createFixedStubModel(),
+      afterSearch({ content: viewOf([FIRST_ID, "visiting/cloakroom#0"]) }),
+    );
+    expect(deltas).toEqual([`${STUB_FAQ_REPLY} [[cite:`, `${FIRST_ID}]]`]);
+    expect(message.stop_reason).toBe("end_turn");
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        type: "text",
+        text: `${STUB_FAQ_REPLY} [[cite:${FIRST_ID}]]`,
+      }),
+    ]);
+  });
+
+  it.each([
+    ["an empty result", { content: viewOf([]) }],
+    ["an error result", { content: "The tool failed.", is_error: true }],
+  ])("S13: after %s it replies without a marker", async (_label, result) => {
+    const { message, deltas } = await call(
+      createFixedStubModel(),
+      afterSearch(result),
+    );
+    expect(deltas.join("")).toBe(STUB_FAQ_REPLY);
+    expect(message.content).toEqual([
+      expect.objectContaining({ type: "text", text: STUB_FAQ_REPLY }),
+    ]);
+  });
+
+  it("S13: the playbill lead-in after search_events is unchanged", async () => {
+    const { deltas } = await call(
+      createFixedStubModel(),
+      afterSearch({ content: "{}" }, "search_events"),
+    );
+    expect(deltas.join("")).toBe(STUB_LEAD_IN);
+  });
+
+  it("S14: drives the real loop and search_faq to one citation", async () => {
+    const hit = {
+      id: FIRST_ID,
+      sectionPath: ["Tickets", "Returning a ticket"],
+      text: "You can return a ticket up to **48 hours before the performance starts**.",
+      source: "kb/tickets.md",
+      contentHash: "a".repeat(64),
+    };
+    const queries: string[] = [];
+    const messageId = randomUUID();
+    const saved: string[] = [];
+    const store: ConversationStore = {
+      async findConversation(id) {
+        return { id, status: "bot" };
+      },
+      async saveAssistantTurn(turn) {
+        saved.push(turn.text);
+        return { messageId };
+      },
+    };
+    const events: AgentEvent[] = [];
+
+    const result = await runAgent(
+      {
+        userId: randomUUID(),
+        conversationId: randomUUID(),
+        messages: [{ role: "user", text: STUB_FAQ_TRIGGER }],
+        now: new Date("2027-01-13T12:00:00Z"),
+        model: createFixedStubModel(),
+      },
+      {
+        store,
+        tools: createFaqTools({
+          async search(query) {
+            queries.push(query);
+            return [hit];
+          },
+        }),
+        emit: (event) => events.push(event),
+        clock: () => 0,
+      },
+    );
+
+    expect(result.outcome).toBe("reply");
+    expect(queries).toHaveLength(1);
+    expect(saved).toEqual([STUB_FAQ_REPLY]);
+    const deltas = events.filter((event) => event.type === "text_delta");
+    expect(deltas.map((event) => event.text).join("")).toBe(STUB_FAQ_REPLY);
+    for (const event of deltas) expect(event.text).not.toContain("[[cite:");
+    expect(events.filter((event) => event.type === "citation")).toEqual([
+      {
+        type: "citation",
+        chunkId: FIRST_ID,
+        sectionPath: "Tickets > Returning a ticket",
+        quote: hit.text,
+      },
+    ]);
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      messageId,
+      unsourced: false,
+    });
   });
 });

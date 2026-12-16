@@ -9,8 +9,8 @@
 // rules: US-8a (Decision log "Seat details", "Own seat view", "Earlier
 // answers stand"). House rules: US-11a (search_faq; Decision log "US-11
 // details" (2), "Fallbacks before stage 5"; refunds and time limits from
-// the US-11a KB review). Citation and disclaimer rules come with
-// US-11b/US-12.
+// the US-11a KB review). Citation markers: US-11b (Decision log "US-11b
+// details"; plan Q8). Disclaimer rules come with US-12.
 
 import type { TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { THEATRE_TIME_ZONE } from "./settings";
@@ -71,9 +71,14 @@ House rules:
 - When search_faq returns nothing, or nothing that answers the question, say plainly that the house rules do not cover it, and invite the visitor to rephrase or ask something else.
 - When the house rules do not cover a question, do not offer a support ticket, a handoff, a member of staff, a website, a phone line, an email address or a desk.
 - When a house rule has a time limit, such as returns up to 48 hours before the performance or the cloakroom closing 30 minutes after it ends, quote the rule, but never work out whether a particular ticket, performance or moment falls inside it, and never compute the resulting clock time or date.
+- When your reply uses search_faq results, put a citation marker [[cite:<id>]] right after each sentence or paragraph that relies on a result, with the exact id of that result from search_faq in this turn. The markers are hidden from the visitor, who sees the quoted passage instead.
+- Cite only results that search_faq returned in this turn, since the visitor's latest message. Never cite an id from an earlier answer, data from other tools or general knowledge, and never make up an id.
+- To rely on a house rule from an earlier answer, call search_faq again and cite that result.
+- Write no markers in a reply that uses no search_faq result, including when the house rules do not cover a question.
+- Write the markers in exactly the same form in every reply language.
 
 Format:
-- Write plain prose in short paragraphs. Do not use Markdown: no headings, bullet lists, tables, bold or links. The chat shows your text exactly as written.
+- Write plain prose in short paragraphs. Do not use Markdown: no headings, bullet lists, tables, bold or links. The chat shows your text exactly as written, apart from citation markers, which are hidden.
 - Keep answers brief and to the point.`;
 
 const DATE_PARTS = new Intl.DateTimeFormat("en-GB", {

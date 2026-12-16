@@ -245,6 +245,11 @@ export async function handleChat(
               type: "card",
               ...card,
             })),
+            // Then the citations, as in the live turn (US-11b).
+            ...(reply.citations ?? []).map((citation): AgentEvent => ({
+              type: "citation",
+              ...citation,
+            })),
             { type: "done", messageId: reply.id, unsourced: reply.unsourced },
           ],
           conversation.id,

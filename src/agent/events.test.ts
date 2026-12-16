@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AgentEventSchema } from "./events";
+import { AgentEventSchema, StoredCitation } from "./events";
 
 // US-5a AC2: the stream event schemas (SPEC §5.5), shared by the core, the
 // HTTP layer and the UI. All seven kinds are defined; `card` and `citation`
@@ -273,5 +273,34 @@ describe("AgentEventSchema", () => {
 
   it.each(invalid)("rejects %s", (_, event) => {
     expect(AgentEventSchema.safeParse(event).success).toBe(false);
+  });
+});
+
+// US-11b AC5 (plan E1): the stored citation shape, shared by the event,
+// messages.citations and the citations hook.
+describe("StoredCitation (US-11b)", () => {
+  const citation = {
+    chunkId: "tickets/returning-a-ticket#0",
+    sectionPath: "Tickets > Returning a ticket",
+    quote: "You can return a ticket up to **48 hours before**.",
+  };
+
+  it("E1: accepts a citation and matches the event without its type", () => {
+    expect(StoredCitation.parse(citation)).toEqual(citation);
+    expect(AgentEventSchema.parse({ type: "citation", ...citation })).toEqual({
+      type: "citation",
+      ...citation,
+    });
+  });
+
+  it.each([
+    ["an extra key", { ...citation, source: "kb/tickets.md" }],
+    ["the event type", { ...citation, type: "citation" }],
+    ["an empty chunk id", { ...citation, chunkId: "" }],
+    ["an empty section path", { ...citation, sectionPath: "" }],
+    ["an empty quote", { ...citation, quote: "" }],
+    ["a missing quote", { chunkId: citation.chunkId, sectionPath: "x" }],
+  ])("E1: rejects %s", (_label, value) => {
+    expect(StoredCitation.safeParse(value).success).toBe(false);
   });
 });

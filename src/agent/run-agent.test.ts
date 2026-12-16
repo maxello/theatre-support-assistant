@@ -16,6 +16,7 @@ import {
   TURN_DEADLINE_MS,
 } from "./settings";
 import type { AssistantTurn, ConversationStore } from "./store";
+import { createFaqTools, type FaqHit } from "./tools/faq";
 import {
   defineTool,
   ToolResultError,
@@ -266,8 +267,8 @@ describe("runAgent: final answer", () => {
     ]);
 
     expect(r.events).toEqual([
-      { type: "text_delta", text: "Good evening. " },
-      { type: "text_delta", text: "Two shows." },
+      { type: "text_delta", text: "Good evening." },
+      { type: "text_delta", text: " Two shows." },
       { type: "done", messageId: MESSAGE_ID, unsourced: false },
     ]);
     for (const event of r.events) {
@@ -1631,5 +1632,520 @@ describe("runAgent: usage per model call (US-9a)", () => {
     expect(r.reports).toEqual([
       { ...ZERO, inputTokens: 100, outputTokens: 20 },
     ]);
+  });
+});
+
+// ---- citations (US-11b) ----------------------------------------------------
+
+// US-11b AC2-AC5 (SPEC §5.5, §7.4; Decision log "US-11 details" (1), "US-11b
+// details"; plan Q1-Q7, C1-C13): the real search_faq tool on an in-memory
+// FaqData. Markers are stripped from the stream; an id is accepted only if
+// a successful search_faq call of this turn returned it; citations come from
+// that call's full output, after the cards and before done; fallbacks carry
+// no citations and no flag.
+
+const RETURNS_HIT: FaqHit = {
+  id: "tickets/returning-a-ticket#0",
+  sectionPath: ["Tickets", "Returning a ticket"],
+  text: "You can return a ticket up to **48 hours before the performance starts**.",
+  source: "kb/tickets.md",
+  contentHash: "a".repeat(64),
+};
+const CLOAKROOM_HIT: FaqHit = {
+  id: "visiting/cloakroom#0",
+  sectionPath: ["Visiting the theatre", "Cloakroom"],
+  text: "The cloakroom is in the foyer.\n\n- Coats\n- Umbrellas",
+  source: "kb/visiting.md",
+  contentHash: "b".repeat(64),
+};
+const RETURNS_ID = RETURNS_HIT.id;
+const CLOAKROOM_ID = CLOAKROOM_HIT.id;
+
+const citationOf = (hit: FaqHit) => ({
+  chunkId: hit.id,
+  sectionPath: hit.sectionPath.join(" > "),
+  quote: hit.text,
+});
+
+let faqHits: FaqHit[] = [];
+let faqFails = false;
+const [faqTool] = createFaqTools({
+  search: async () => {
+    if (faqFails) {
+      throw Object.assign(new Error("connect ECONNREFUSED db.internal"), {
+        code: "ECONNREFUSED",
+      });
+    }
+    return faqHits;
+  },
+});
+
+const badCitationsTool = defineTool({
+  name: "bad_citations_tool",
+  description: "Returns invalid citations.",
+  input: z.object({}).strict(),
+  output: EchoOutput,
+  run: async () => ({ echo: "x" }),
+  citations: () => [{ chunkId: "", sectionPath: "", quote: "" }],
+});
+
+const CITE_TOOLS: AnyAgentTool[] = [faqTool, cardTool, badCitationsTool];
+
+const searchFaq = (id = "tu_faq") =>
+  toolUse(id, "search_faq", { query: "Can I return a ticket?" });
+
+const cite = (id: string) => `[[cite:${id}]]`;
+
+// Searches once (with `before` as the text of that call), then replies.
+const searchThen = (answer: unknown[], before: unknown[] = []): StubStep[] => [
+  reply([...before, searchFaq()], "tool_use"),
+  reply(answer),
+];
+
+const citationEvents = (events: AgentEvent[]) =>
+  events.filter((event) => event.type === "citation");
+const savedCitations = (fake: { saved: AssistantTurn[] }) =>
+  savedTurn(fake).citations ?? [];
+const savedUnsourced = (fake: { saved: AssistantTurn[] }) =>
+  savedTurn(fake).unsourced ?? false;
+const doneEvent = (events: AgentEvent[]) => {
+  const done = events.at(-1);
+  expect(done?.type).toBe("done");
+  return done as Extract<AgentEvent, { type: "done" }>;
+};
+
+// Every turn: no delta carries a marker or is empty, every event is valid,
+// and the stream is exactly what is saved.
+function expectCleanStream(r: {
+  events: AgentEvent[];
+  fake: { saved: AssistantTurn[] };
+}) {
+  for (const event of r.events) {
+    expect(AgentEventSchema.safeParse(event).success).toBe(true);
+    if (event.type !== "text_delta") continue;
+    expect(event.text).not.toContain("[[cite:");
+    expect(event.text.length).toBeGreaterThan(0);
+  }
+  expect(streamedText(r.events)).toBe(savedTurn(r.fake).text);
+}
+
+const citeRun = (script: StubStep[], options: RunOptions = {}) =>
+  run(script, { tools: CITE_TOOLS, ...options });
+
+beforeEach(() => {
+  faqHits = [RETURNS_HIT, CLOAKROOM_HIT];
+  faqFails = false;
+});
+
+describe("runAgent: citations (US-11b)", () => {
+  it("C1: an id from this turn's search_faq gives one citation from its full output", async () => {
+    const r = await citeRun(
+      searchThen(
+        [
+          text(
+            `You can return a ticket up to 48 hours before. ${cite(RETURNS_ID)}`,
+          ),
+        ],
+        [text("Let me check.")],
+      ),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(
+      "Let me check.\n\nYou can return a ticket up to 48 hours before.",
+    );
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+    ]);
+    expect(doneEvent(r.events)).toEqual({
+      type: "done",
+      messageId: MESSAGE_ID,
+      unsourced: false,
+    });
+    expect(savedCitations(r.fake)).toEqual([citationOf(RETURNS_HIT)]);
+    expect(savedUnsourced(r.fake)).toBe(false);
+    expect(r.result.outcome).toBe("reply");
+  });
+
+  it("C2: an unknown id is stripped, gives no citation and flags the reply", async () => {
+    const r = await citeRun(
+      searchThen([
+        text(`Returns close 48 hours before. ${cite("tickets/made-up#9")}`),
+      ]),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe("Returns close 48 hours before.");
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+    expect(savedCitations(r.fake)).toEqual([]);
+    expect(savedUnsourced(r.fake)).toBe(true);
+  });
+
+  it("C3: an id from an earlier turn is not accepted without a search in this turn", async () => {
+    const r = await citeRun(
+      [
+        reply([
+          text(`As I said, returns close 48 hours before. ${cite(RETURNS_ID)}`),
+        ]),
+      ],
+      {
+        history: [
+          { role: "user", text: "Can I return a ticket?" },
+          {
+            role: "assistant",
+            text: "You can return a ticket up to 48 hours before.",
+          },
+          { role: "user", text: "Remind me?" },
+        ],
+      },
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(
+      "As I said, returns close 48 hours before.",
+    );
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+    expect(savedUnsourced(r.fake)).toBe(true);
+  });
+
+  it("C3: an earlier-turn id is not accepted when this turn's search returned other chunks", async () => {
+    faqHits = [CLOAKROOM_HIT];
+    const r = await citeRun(
+      searchThen([
+        text(
+          `Coats go in the foyer ${cite(CLOAKROOM_ID)}; returns close 48 hours before ${cite(RETURNS_ID)}.`,
+        ),
+      ]),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(
+      "Coats go in the foyer; returns close 48 hours before.",
+    );
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(CLOAKROOM_HIT) },
+    ]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+    expect(savedCitations(r.fake)).toEqual([citationOf(CLOAKROOM_HIT)]);
+  });
+
+  it("C4: an id from a failed search_faq call is not accepted", async () => {
+    faqFails = true;
+    const r = await citeRun(
+      searchThen([text(`Returns close 48 hours before. ${cite(RETURNS_ID)}`)]),
+    );
+
+    expectCleanStream(r);
+    expect(r.events).toContainEqual({
+      type: "tool_finished",
+      tool: "search_faq",
+      status: "error",
+    });
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+    expect(savedCitations(r.fake)).toEqual([]);
+  });
+
+  it("C4: an id from a search_faq call with invalid output is not accepted", async () => {
+    faqHits = [{ ...RETURNS_HIT, contentHash: "not-a-hash" }];
+    const r = await citeRun(
+      searchThen([text(`Returns close 48 hours before. ${cite(RETURNS_ID)}`)]),
+    );
+
+    expectCleanStream(r);
+    expect(r.events).toContainEqual({
+      type: "tool_finished",
+      tool: "search_faq",
+      status: "error",
+    });
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+  });
+
+  it("C5: repeated ids give one citation each, in order of first citation", async () => {
+    const r = await citeRun(
+      searchThen([
+        text(
+          `Coats go in the foyer ${cite(CLOAKROOM_ID)}. Returns close 48 hours before ${cite(RETURNS_ID)}. Umbrellas too ${cite(CLOAKROOM_ID)}.`,
+        ),
+      ]),
+    );
+
+    expectCleanStream(r);
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(CLOAKROOM_HIT) },
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+    ]);
+    expect(savedCitations(r.fake)).toEqual([
+      citationOf(CLOAKROOM_HIT),
+      citationOf(RETURNS_HIT),
+    ]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+  });
+
+  it("C5: accepted and unknown ids together give the accepted citations and the flag", async () => {
+    const r = await citeRun(
+      searchThen([
+        text(
+          `Returns close 48 hours before ${cite(RETURNS_ID)}. Parking is free ${cite("visiting/parking#7")}.`,
+        ),
+      ]),
+    );
+
+    expectCleanStream(r);
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+    ]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+    expect(savedUnsourced(r.fake)).toBe(true);
+  });
+
+  it("C6: sends the text, then the cards, then the citations, then done", async () => {
+    const r = await citeRun([
+      reply(
+        [
+          text("Let me look."),
+          toolUse("tu_1", "card_tool", { ids: CARD_EVENT_IDS.slice(0, 2) }),
+          searchFaq(),
+        ],
+        "tool_use",
+      ),
+      reply([
+        text(`Here is what's on, and the return rule ${cite(RETURNS_ID)}.`),
+      ]),
+    ]);
+
+    expectCleanStream(r);
+    const tail = r.events.filter((event) =>
+      ["text_delta", "card", "citation", "done"].includes(event.type),
+    );
+    expect(tail.map((event) => event.type)).toEqual([
+      "text_delta",
+      "text_delta",
+      "text_delta",
+      "card",
+      "card",
+      "citation",
+      "done",
+    ]);
+    expect(savedCards(r.fake)).toEqual(CARD_EVENT_IDS.slice(0, 2).map(cardOf));
+    expect(savedCitations(r.fake)).toEqual([citationOf(RETURNS_HIT)]);
+  });
+
+  it("C7: a reply with no markers has no citations and no flag", async () => {
+    const r = await citeRun(
+      searchThen([text("Returns close 48 hours before.")]),
+    );
+
+    expectCleanStream(r);
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+    expect(savedCitations(r.fake)).toEqual([]);
+    expect(savedUnsourced(r.fake)).toBe(false);
+  });
+
+  it("C7: an unterminated marker at the end of the reply is dropped and flags it", async () => {
+    const r = await citeRun(
+      searchThen([text("Returns close 48 hours before. [[cite:tickets/retu")]),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe("Returns close 48 hours before.");
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+    expect(savedUnsourced(r.fake)).toBe(true);
+  });
+
+  it("C8: strips a marker streamed one character per delta", async () => {
+    const source = `Returns close 48 hours before. ${cite(RETURNS_ID)} Ask us anything.`;
+    const r = await citeRun(searchThen([...source].map((c) => text(c))));
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(
+      "Returns close 48 hours before. Ask us anything.",
+    );
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+    ]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+  });
+
+  it("C8: strips a marker split across two deltas", async () => {
+    const r = await citeRun(
+      searchThen([
+        text("Returns close 48 hours before. [[cite:tickets/ret"),
+        text("urning-a-ticket#0]] Ask us anything."),
+      ]),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(
+      "Returns close 48 hours before. Ask us anything.",
+    );
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+    ]);
+  });
+
+  it("C9: a marker never spans model calls: a dangling one is dropped at the end of its call", async () => {
+    const r = await citeRun(
+      searchThen(
+        [text("]] more")],
+        [text(`Returns close. [[cite:${RETURNS_ID}`)],
+      ),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe("Returns close.\n\n]] more");
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
+  });
+
+  it("C9: a near-miss at the end of a call is released before the join", async () => {
+    const r = await citeRun(searchThen([text("Answer.")], [text("see [[ci")]));
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe("see [[ci\n\nAnswer.");
+    expect(doneEvent(r.events).unsourced).toBe(false);
+  });
+
+  it("C10: no join before the first stripped text; an id cited before the search is accepted", async () => {
+    const r = await citeRun(
+      searchThen([text("Answer.")], [text(cite(RETURNS_ID))]),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe("Answer.");
+    expect(r.events.find((event) => event.type === "text_delta")).toEqual({
+      type: "text_delta",
+      text: "Answer.",
+    });
+    expect(citationEvents(r.events)).toEqual([
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+    ]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+  });
+
+  it("C11: a reply of markers only ends in the generic fallback, without citations", async () => {
+    const r = await citeRun(
+      searchThen([text(`${cite(RETURNS_ID)} ${cite(CLOAKROOM_ID)}`)]),
+    );
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+    expect(savedCitations(r.fake)).toEqual([]);
+    expect(savedUnsourced(r.fake)).toBe(false);
+    expect(r.result.outcome).toBe("fallback");
+  });
+
+  it("C12: the iteration limit gives no citations and no flag", async () => {
+    const script = Array.from({ length: MAX_ITERATIONS }, (_, index) =>
+      reply(
+        [
+          text(
+            `Rule ${index}. ${cite(index % 2 ? "x/unknown#1" : RETURNS_ID)}`,
+          ),
+          searchFaq(`tu_${index}`),
+        ],
+        "tool_use",
+      ),
+    );
+    const r = await citeRun(script);
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text.endsWith(FALLBACK.iterationLimit)).toBe(true);
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+    expect(savedCitations(r.fake)).toEqual([]);
+    expect(savedUnsourced(r.fake)).toBe(false);
+  });
+
+  it("C12: a model error keeps the partial text, drops a dangling marker and gives no citations", async () => {
+    const r = await citeRun([
+      reply([searchFaq()], "tool_use"),
+      {
+        error: new Error("connection reset"),
+        partialText: `Returns close ${cite(RETURNS_ID)} and [[cite:tick`,
+      },
+    ]);
+
+    expectCleanStream(r);
+    expect(savedTurn(r.fake).text).toBe(
+      `Returns close and\n\n${FALLBACK.generic}`,
+    );
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(false);
+    expect(savedUnsourced(r.fake)).toBe(false);
+  });
+
+  it.each([
+    ["refusal", FALLBACK.refusal],
+    ["max_tokens", FALLBACK.tooLong],
+  ])(
+    "C12: a %s stop gives no citations and no flag",
+    async (stopReason, fallback) => {
+      const r = await citeRun([
+        reply([searchFaq()], "tool_use"),
+        reply([text(`Returns close. ${cite(RETURNS_ID)}`)], stopReason),
+      ]);
+
+      expectCleanStream(r);
+      expect(savedTurn(r.fake).text).toBe(`Returns close.\n\n${fallback}`);
+      expect(citationEvents(r.events)).toEqual([]);
+      expect(doneEvent(r.events).unsourced).toBe(false);
+      expect(savedCitations(r.fake)).toEqual([]);
+      expect(savedUnsourced(r.fake)).toBe(false);
+    },
+  );
+
+  it("C12: the turn deadline gives no citations and no flag", async () => {
+    vi.useFakeTimers();
+    const { events, fake, promise } = start(
+      [
+        reply(
+          [text(`Returns close. ${cite(RETURNS_ID)}`), searchFaq()],
+          "tool_use",
+        ),
+        { hang: true },
+      ],
+      { tools: CITE_TOOLS },
+    );
+    await vi.advanceTimersByTimeAsync(TURN_DEADLINE_MS);
+    const result = await promise;
+
+    expect(result.outcome).toBe("fallback");
+    expectCleanStream({ events, fake });
+    expect(savedTurn(fake).text).toBe(`Returns close.\n\n${FALLBACK.generic}`);
+    expect(citationEvents(events)).toEqual([]);
+    expect(doneEvent(events).unsourced).toBe(false);
+    expect(savedUnsourced(fake)).toBe(false);
+  });
+
+  it("C13: a citations hook with invalid output is a generic tool error", async () => {
+    const r = await citeRun([
+      reply([toolUse("tu_bad", "bad_citations_tool", {})], "tool_use"),
+      reply([text(`Done. ${cite("x")}`)]),
+    ]);
+
+    expectCleanStream(r);
+    expect(r.events).toContainEqual({
+      type: "tool_finished",
+      tool: "bad_citations_tool",
+      status: "error",
+    });
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_bad",
+        content: TOOL_ERROR.failed,
+        is_error: true,
+      },
+    ]);
+    expect(citationEvents(r.events)).toEqual([]);
+    expect(doneEvent(r.events).unsourced).toBe(true);
   });
 });

@@ -6,7 +6,7 @@
 // in-memory store instead.
 
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import type { CardEvent } from "./events";
+import type { CardEvent, StoredCitation } from "./events";
 
 export interface StoredConversation {
   id: string;
@@ -30,6 +30,10 @@ export interface AssistantTurn {
   toolCalls: ToolCallRecord[];
   // Cards of the reply (US-6a); absent or empty = none (stored as null).
   cards?: CardEvent[];
+  // Accepted citations in event order (US-11b); absent or empty = none.
+  citations?: StoredCitation[];
+  // The reply cites something it may not (US-11b); absent = false.
+  unsourced?: boolean;
 }
 
 export interface ConversationStore {
@@ -68,6 +72,10 @@ export function createPrismaStore(db: PrismaClient): ConversationStore {
             text: turn.text,
             createdAt: turn.createdAt,
             cards: turn.cards?.length ? toJson(turn.cards) : Prisma.DbNull,
+            citations: turn.citations?.length
+              ? toJson(turn.citations)
+              : Prisma.DbNull,
+            unsourced: turn.unsourced ?? false,
             toolCalls: {
               create: turn.toolCalls.map((call) => ({
                 tool: call.tool,
