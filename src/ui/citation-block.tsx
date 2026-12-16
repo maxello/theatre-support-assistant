@@ -36,7 +36,7 @@ export function ReplyCitations({
 }) {
   if (citations.length === 0) return null;
   return (
-    <div className="mt-3.5 flex flex-col gap-4.5">
+    <div className="mt-6 flex flex-col gap-4.5">
       {citations.map((citation, index) => (
         <CitationBlock key={index} citation={citation} />
       ))}
