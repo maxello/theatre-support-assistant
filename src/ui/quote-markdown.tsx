@@ -70,7 +70,7 @@ function inline(text: string): ReactNode[] {
   for (const match of text.matchAll(pattern)) {
     if (match.index > last) nodes.push(text.slice(last, match.index));
     nodes.push(
-      <strong key={match.index} className="font-semibold">
+      <strong key={match.index} className="font-bold">
         {match[1]}
       </strong>,
     );

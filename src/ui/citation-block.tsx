@@ -12,7 +12,7 @@ import { displaySectionPath } from "./section-path";
 export function CitationBlock({ citation }: { citation: StoredCitation }) {
   return (
     <figure lang="en">
-      <figcaption>
+      <figcaption className="space-y-2">
         <p className="text-label text-paper-muted uppercase">
           From our house rules
         </p>
