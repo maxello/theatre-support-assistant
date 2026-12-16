@@ -345,7 +345,7 @@ Prototype: the "Citation block (US-11c)" section of the direction 2 artifact, va
 - **Quote:** rendered by the own renderer for the knowledge base subset (SPEC §7.4): paragraphs (0.6em apart), `-` lists as `ul` and `1.` lists as `ol` (1.3em indent, markers in `paper`), `**bold**` as `strong` (Inter 600). Every part is a React text node; no raw HTML. Always shown in full: no folding, no "show more".
 - **Spacing:** 14px between the reply text (or the last card) and the first block, 18px between blocks.
 - **Unsourced replies:** nothing is shown to the customer; the flag is for the operator panel (stage 5).
-- **Announcement:** the reply announcer (SPEC §9.1, Decision log "Chat live regions") reads the reply text and then, per citation, "From our house rules: <section path>." It never reads the quote; the quote is in the log.
+- **Announcement:** the reply announcer (SPEC §9.1, Decision log "Chat live regions") reads the reply text, then the card sentence (if any), then "From our house rules: <section path>." once per distinct section path, in order of first citation. Here the path parts are joined with ", " ("From our house rules: Tickets, Returning a ticket."), since a screen reader may read "·" aloud. It never reads the quote; the quote is in the log.
 - **Focus:** nothing in the block takes focus.
 - **Reflow:** no horizontal scroll at 320px; long words in a quote wrap (`wrap-anywhere`, as the message text).
 
