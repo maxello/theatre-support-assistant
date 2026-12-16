@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-11a in PR #39 (manual preview checks done), then US-11b (citation markers and events); US-11c needs the citation block design first
+**Next task:** US-11b (citation markers and events), then the citation block design session, then US-11c
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
