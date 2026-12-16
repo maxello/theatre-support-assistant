@@ -620,4 +620,15 @@ describe("STATIC_SYSTEM_PROMPT: other languages (US-12)", () => {
       /write the whole reply in one language, with no words from another language/,
     );
   });
+
+  // PR #43 preview: a German rule answer ended with the disclaimer in
+  // English, copied from the prompt's English wording.
+  it("L9: the disclaimer is written in the reply language, never copied in English", () => {
+    expect(prompt).toMatch(
+      /write the disclaimer in the reply language, like the rest of the reply[^.]*never write it in english in a non-english reply[^.]*never copy the english wording above/,
+    );
+    expect(prompt).toMatch(
+      /when a reply in a language other than english relies on search_faq results of this turn[^.]*end it with one short paragraph in the reply language/,
+    );
+  });
 });
