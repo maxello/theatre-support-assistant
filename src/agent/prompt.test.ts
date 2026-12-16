@@ -518,3 +518,117 @@ describe("STATIC_SYSTEM_PROMPT: citations (US-11b)", () => {
     }
   });
 });
+
+// US-12 AC1-AC6 (SPEC §6.4 items 2, 4, 5, 8; Decision log "US-12 details";
+// plan Q1-Q8): the other-language rules. Prompt rules only; the behaviour is
+// checked on the preview and by evals (US-19).
+describe("STATIC_SYSTEM_PROMPT: other languages (US-12)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("L1: one disclaimer per conversation, only on non-English replies that rely on search_faq results", () => {
+    expect(prompt).toMatch(
+      /when a reply in a language other than english relies on search_faq results of this turn[^.]*citation markers[^.]*end it with one short paragraph in the reply language/,
+    );
+    expect(prompt).toContain("english is the officially supported language.");
+    expect(prompt).toContain(
+      "answers about theatre rules in other languages may be imprecise, so please check the english source for important conditions.",
+    );
+    expect(prompt).toMatch(
+      /give the disclaimer only once per conversation[^.]*leave it out when one of your earlier replies[^.]*already has it, in any language/,
+    );
+    expect(prompt).toMatch(
+      /write no disclaimer in an english reply, in a reply that says the house rules do not cover a question, or in a reply about the playbill, tickets or seats that uses no search_faq result/,
+    );
+    expect(prompt).toMatch(
+      /put no citation marker on the disclaimer paragraph/,
+    );
+  });
+
+  it("L2: explains a rule in the reply language and never copies the English passage", () => {
+    expect(prompt).toMatch(
+      /in a reply in another language, explain a house rule in the reply language and never copy the english passage into your text[^.]*the visitor sees it as a quote below your reply/,
+    );
+    expect(prompt).toMatch(
+      /quoting a rule, time-limit rules included, then means stating it in the reply language/,
+    );
+    expect(prompt).toMatch(
+      /when a house rule has a time limit[^.]*quote the rule/,
+    );
+  });
+
+  it("L3: the no-source reply is in the reply language, still with no offers", () => {
+    expect(prompt).toMatch(
+      /say that the house rules do not cover a question in the reply language/,
+    );
+    expect(prompt).toContain(
+      "when the house rules do not cover a question, do not offer a support ticket",
+    );
+  });
+
+  it("L4: one language per reply; proper names are never translated", () => {
+    expect(prompt).toMatch(
+      /write the whole reply in one language, with no words from another language[^.]*a ukrainian reply never uses russian words/,
+    );
+    expect(prompt).toMatch(
+      /the candlewick theatre, show titles and hall names stay as they are and are never translated/,
+    );
+  });
+
+  it("L5: translated labels keep their values; the label and date rules stay", () => {
+    expect(prompt).toMatch(
+      /in a reply in another language, you may translate the words of a tool label[^.]*weekday and month names[^.]*today[^.]*tomorrow[^.]*zone names[^.]*copy its values unchanged: the day number, the time in the same 24-hour form, the currency symbol and the amount/,
+    );
+    expect(prompt).toMatch(
+      /"today" and "tomorrow" stay the same relative day[^.]*never another day or a date/,
+    );
+    expect(prompt).toMatch(
+      /never write a time in another form, convert a currency, or add or drop parts of a label/,
+    );
+    expect(prompt).toMatch(
+      /this does not change the rules on quoting only from labels and never naming a date yourself/,
+    );
+    expect(prompt).toMatch(/never name a date or a weekday/);
+  });
+
+  it("L6: an explicit language request holds until the visitor asks for another", () => {
+    expect(prompt).toMatch(
+      /an explicit request for a language[^.]*holds for all following replies until the visitor asks for another language/,
+    );
+    expect(prompt).toMatch(
+      /writing in a different language is not such a request/,
+    );
+  });
+
+  // PROGRESS "For US-12": a general-rule answer opened with a verdict ("Yes,
+  // in general you can return a ticket...") on the US-11a and US-11c previews.
+  it("L7: states a house rule as a rule, with no opening yes or no about the visitor's own case", () => {
+    expect(prompt).toMatch(
+      /when you answer with a house rule, state the general rule as a rule[^.]*do not open with a yes or no that reads like a decision about the visitor's own ticket, performance or situation[^.]*"yes, you can return your ticket"/,
+    );
+    expect(prompt).toContain(
+      "never work out whether a particular ticket, performance or moment falls inside it",
+    );
+  });
+
+  // PR #43 preview: the Ukrainian "Що йде цими вихідними?" got a reply in
+  // Russian (the earlier "Нет" case was the same confusion).
+  it("L8: Ukrainian is not Russian: a Ukrainian message gets a Ukrainian reply", () => {
+    expect(prompt).toMatch(
+      /ukrainian and russian are different languages[^.]*a message with ukrainian letters such as і, ї, є or ґ, or ukrainian words such as "що", is ukrainian[^.]*reply in ukrainian and never in russian/,
+    );
+    expect(prompt).toMatch(
+      /write the whole reply in one language, with no words from another language/,
+    );
+  });
+
+  // PR #43 preview: a German rule answer ended with the disclaimer in
+  // English, copied from the prompt's English wording.
+  it("L9: the disclaimer is written in the reply language, never copied in English", () => {
+    expect(prompt).toMatch(
+      /write the disclaimer in the reply language, like the rest of the reply[^.]*never write it in english in a non-english reply[^.]*never copy the english wording above/,
+    );
+    expect(prompt).toMatch(
+      /when a reply in a language other than english relies on search_faq results of this turn[^.]*end it with one short paragraph in the reply language/,
+    );
+  });
+});
