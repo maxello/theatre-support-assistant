@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentEvent, CardEvent, EventCardData } from "@/agent/events";
+import type {
+  AgentEvent,
+  CardEvent,
+  EventCardData,
+  StoredCitation,
+} from "@/agent/events";
 import { DEFAULT_LIMITS } from "@/server/limits/config";
 import { noticeText, type LimitKind } from "@/server/limits/notice";
 import {
@@ -397,7 +402,7 @@ describe("failures and Try again (U7-U11)", () => {
     expect(chat.getState().turn?.reply).toBe("");
   });
 
-  it("U11: ignores citation and tool events; keeps the ticket card", async () => {
+  it("U11: ignores tool events; keeps the ticket card and the citation", async () => {
     const { chat, fetch } = setup(WITH_CONVERSATION);
     fetch.mockResolvedValueOnce(
       eventsResponse([
@@ -427,6 +432,9 @@ describe("failures and Try again (U7-U11)", () => {
         key: expect.any(String),
         text: "Answer",
         cards: [{ kind: "ticket", data: TICKET_CARD }],
+        citations: [
+          { chunkId: "rules-1", sectionPath: "Rules", quote: "A quote" },
+        ],
       },
     ]);
   });
@@ -1264,5 +1272,235 @@ describe("limits (US-9b)", () => {
       },
     ]);
     expect(onRestoreText).toHaveBeenCalledWith("Hello");
+  });
+});
+
+// US-11c: citation blocks (plan CI1-CI7, A-cit1-3; DESIGN.md §5.13; Decision
+// log "Citation block look"). Citations are collected like cards: shown as
+// they arrive, kept on `done`, dropped with a failed attempt; the announcer
+// adds one "From our house rules: <path>." per distinct path, never the
+// quote.
+
+const RETURNS: StoredCitation = {
+  chunkId: "tickets/returning-a-ticket#0",
+  sectionPath: "Tickets > Returning a ticket",
+  quote: "You can return a ticket up to **48 hours** before.",
+};
+const RETURNS_2: StoredCitation = {
+  chunkId: "tickets/returning-a-ticket#1",
+  sectionPath: "Tickets > Returning a ticket",
+  quote: "Tickets cannot be exchanged.",
+};
+const CLOAKROOM: StoredCitation = {
+  chunkId: "visiting/cloakroom#0",
+  sectionPath: "Visiting the theatre > Cloakroom",
+  quote: "The cloakroom is free.",
+};
+const citation = (c: StoredCitation): AgentEvent => ({
+  type: "citation",
+  ...c,
+});
+
+describe("citations (US-11c)", () => {
+  it("CI1: citations show as they arrive and stay on the entry in event order", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const sending = chat.send("Hello");
+
+    stream.push(delta("Answer"));
+    stream.push(citation(CLOAKROOM));
+    await vi.waitFor(() =>
+      expect(chat.getState().turn?.citations).toEqual([CLOAKROOM]),
+    );
+    stream.push(citation(RETURNS));
+    await vi.waitFor(() =>
+      expect(chat.getState().turn?.citations).toEqual([CLOAKROOM, RETURNS]),
+    );
+    expect(chat.getState().announcement).toBe("");
+    stream.push(done());
+    stream.close();
+    await sending;
+
+    expect(chat.getState().turn).toBeNull();
+    expect(chat.getState().entries.slice(2)).toEqual([
+      { kind: "user", key: ID1, text: "Hello" },
+      {
+        kind: "assistant",
+        key: MESSAGE_ID,
+        text: "Answer",
+        citations: [CLOAKROOM, RETURNS],
+      },
+    ]);
+  });
+
+  it("CI2: a reply without citation events has no citations key", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(eventsResponse([delta("Answer"), done()]));
+    await chat.send("Hello");
+    const entry = chat.getState().entries.at(-1);
+    expect(entry).toEqual({
+      kind: "assistant",
+      key: MESSAGE_ID,
+      text: "Answer",
+    });
+    expect(entry && "citations" in entry).toBe(false);
+  });
+
+  it("CI3: an error drops the citations; a retry without citations has none", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("Answer"),
+        citation(RETURNS),
+        { type: "error", message: "x" },
+      ]),
+    );
+    await chat.send("Hello");
+    expect(isFailed(chat.getState())).toBe(true);
+    expect(chat.getState().turn?.citations).toEqual([]);
+
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const retrying = chat.retry();
+    await vi.waitFor(() => expect(isReplying(chat.getState())).toBe(true));
+    expect(chat.getState().turn?.citations).toEqual([]);
+    stream.push(delta("Second"));
+    stream.push(done());
+    stream.close();
+    await retrying;
+
+    const entry = chat.getState().entries.at(-1);
+    expect(entry).toEqual({
+      kind: "assistant",
+      key: MESSAGE_ID,
+      text: "Second",
+    });
+    expect(chat.getState().announcement).toBe("Second");
+  });
+
+  it.each<[string, (AgentEvent | string)[]]>([
+    ["the stream ends without done", [delta("Answer"), citation(RETURNS)]],
+    [
+      "an invalid line follows",
+      [delta("Answer"), citation(RETURNS), "{not json\n", done()],
+    ],
+  ])("CI4: citations are dropped when %s", async (_name, events) => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(eventsResponse(events));
+    await chat.send("Hello");
+    expect(isFailed(chat.getState())).toBe(true);
+    expect(chat.getState().turn?.citations).toEqual([]);
+    expect(chat.getState().entries.slice(2)).toEqual([
+      { kind: "user", key: ID1, text: "Hello" },
+    ]);
+  });
+
+  it("CI5: after done the announcer adds each distinct path, never the quote", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        eventCard(LANTERN),
+        eventCard(HOURS),
+        delta("Answer."),
+        citation(RETURNS),
+        citation(CLOAKROOM),
+        citation(RETURNS_2),
+        done(),
+      ]),
+    );
+    await chat.send("Hello");
+    const announced = chat.getState().announcement;
+    expect(announced).toBe(
+      "Answer. 2 performances shown. From our house rules: Tickets, Returning a ticket. From our house rules: Visiting the theatre, Cloakroom.",
+    );
+    expect(announced).not.toContain("48 hours");
+    expect(announced).not.toContain("cloakroom is free");
+  });
+
+  it("CI5: with no cards the path sentence follows the reply", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    fetch.mockResolvedValueOnce(
+      eventsResponse([delta("Answer."), citation(RETURNS), done()]),
+    );
+    await chat.send("Hello");
+    expect(chat.getState().announcement).toBe(
+      "Answer. From our house rules: Tickets, Returning a ticket.",
+    );
+  });
+
+  it("CI6: the announcer stays empty while citations stream", async () => {
+    const { chat, fetch } = setup(WITH_CONVERSATION);
+    const stream = openResponse();
+    fetch.mockResolvedValueOnce(stream.response);
+    const sending = chat.send("Hello");
+    stream.push(delta("Answer."));
+    stream.push(citation(RETURNS));
+    await vi.waitFor(() =>
+      expect(chat.getState().turn?.citations).toHaveLength(1),
+    );
+    expect(chat.getState().announcement).toBe("");
+    stream.push(done());
+    stream.close();
+    await sending;
+    expect(chat.getState().announcement).toContain("From our house rules");
+  });
+
+  it("CI7: a restored message keeps its citations in stored order, unannounced", () => {
+    const { chat } = setup({
+      conversationId: CONV,
+      messages: [
+        { id: "m1", role: "user", text: "Earlier question" },
+        {
+          id: "m2",
+          role: "assistant",
+          text: "Earlier answer",
+          citations: [RETURNS, CLOAKROOM],
+        },
+        { id: "m3", role: "assistant", text: "No sources" },
+      ],
+    });
+    const state = chat.getState();
+    expect(state.entries).toEqual([
+      { kind: "user", key: "m1", text: "Earlier question" },
+      {
+        kind: "assistant",
+        key: "m2",
+        text: "Earlier answer",
+        citations: [RETURNS, CLOAKROOM],
+      },
+      { kind: "assistant", key: "m3", text: "No sources" },
+    ]);
+    expect(state.announcement).toBe("");
+  });
+
+  it("A-cit1: announcementFor adds a path sentence with no cards", () => {
+    expect(
+      announcementFor("Reply.", 0, 0, 0, ["Tickets > Returning a ticket"]),
+    ).toBe("Reply. From our house rules: Tickets, Returning a ticket.");
+    expect(announcementFor("Reply.", 0, 0, 0, [])).toBe("Reply.");
+  });
+
+  it("A-cit2: announcementFor puts the card sentence before the paths", () => {
+    expect(
+      announcementFor("Reply.", 0, 1, 1, [
+        "Tickets > Returning a ticket",
+        "Visiting the theatre > Cloakroom",
+      ]),
+    ).toBe(
+      "Reply. 1 ticket and a seat map shown. From our house rules: Tickets, Returning a ticket. From our house rules: Visiting the theatre, Cloakroom.",
+    );
+  });
+
+  it("A-cit3: announcementFor says a repeated path once, in order of first citation", () => {
+    expect(
+      announcementFor("Reply.", 0, 0, 0, [
+        "Visiting the theatre > Cloakroom",
+        "Tickets > Returning a ticket",
+        "Visiting the theatre > Cloakroom",
+      ]),
+    ).toBe(
+      "Reply. From our house rules: Visiting the theatre, Cloakroom. From our house rules: Tickets, Returning a ticket.",
+    );
   });
 });

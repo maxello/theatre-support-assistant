@@ -17,15 +17,22 @@
 //   kinds add a notice entry and leave the chat open.
 
 import { z } from "zod";
-import type { CardEvent } from "@/agent/events";
+import type { CardEvent, StoredCitation } from "@/agent/events";
 import { readChatEvents } from "./chat-ndjson";
 import { readLimitNotice, type LimitNotice } from "./limit-notice";
+import { spokenSectionPath } from "./section-path";
 
 export const CHAT_ERROR = "Something went wrong on our side. Please try again.";
 
 export type ChatEntry =
   | { kind: "user"; key: string; text: string }
-  | { kind: "assistant"; key: string; text: string; cards?: CardEvent[] }
+  | {
+      kind: "assistant";
+      key: string;
+      text: string;
+      cards?: CardEvent[];
+      citations?: StoredCitation[];
+    }
   | { kind: "notice"; key: string; text: string };
 
 export interface ChatTurn {
@@ -36,6 +43,9 @@ export interface ChatTurn {
   reply: string;
   // Cards of the reply so far, in stream order (dropped on failure).
   cards: CardEvent[];
+  // Citations of the reply so far, in stream order (dropped on failure;
+  // US-11c).
+  citations: StoredCitation[];
 }
 
 export interface ChatState {
@@ -59,6 +69,7 @@ export interface ChatInitial {
     role: "user" | "assistant";
     text: string;
     cards?: CardEvent[];
+    citations?: StoredCitation[];
   }[];
   // The budget notice when the chat opens closed (US-9b).
   closedNotice?: string | null;
@@ -110,13 +121,19 @@ const counted = (n: number, one: string, many: string) =>
 // "US-7b details", "US-7c details"): the reply plus a count per kind,
 // performances, tickets, then seat maps ("a seat map", capitalised when it
 // starts the phrase), never the card contents. Two parts are joined by
-// " and ", three by ", " and " and ".
+// " and ", three by ", " and " and ". Then, per distinct section path in
+// order of first citation, "From our house rules: <path>." with the parts
+// joined by ", ", never the quote (US-11c; DESIGN.md §5.13).
 export function announcementFor(
   reply: string,
   performances: number,
   tickets = 0,
   maps = 0,
+  paths: readonly string[] = [],
 ): string {
+  const sources = [...new Set(paths)].map(
+    (path) => `From our house rules: ${spokenSectionPath(path)}.`,
+  );
   const parts = [
     ...(performances > 0
       ? [counted(performances, "performance", "performances")]
@@ -124,26 +141,34 @@ export function announcementFor(
     ...(tickets > 0 ? [counted(tickets, "ticket", "tickets")] : []),
     ...(maps > 0 ? [maps === 1 ? "a seat map" : `${maps} seat maps`] : []),
   ];
-  if (parts.length === 0) return reply;
-  const last = parts.pop()!;
-  const phrase = parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
-  const capitalised = phrase.startsWith("a ") ? `A${phrase.slice(1)}` : phrase;
-  return `${reply} ${capitalised} shown.`;
+  const sentences: string[] = [];
+  if (parts.length > 0) {
+    const last = parts.pop()!;
+    const phrase =
+      parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
+    const capitalised = phrase.startsWith("a ")
+      ? `A${phrase.slice(1)}`
+      : phrase;
+    sentences.push(`${capitalised} shown.`);
+  }
+  return [reply, ...sentences, ...sources].join(" ");
 }
 
 const countOf = (cards: readonly CardEvent[], kind: CardEvent["kind"]) =>
   cards.filter((card) => card.kind === kind).length;
 
 // An assistant entry; `cards` only when it has cards (every kind is kept,
-// in stored order).
+// in stored order), `citations` only when it has citations (US-11c).
 function assistantEntry(
   key: string,
   text: string,
   cards: CardEvent[],
+  citations: StoredCitation[],
 ): ChatEntry {
-  return cards.length > 0
-    ? { kind: "assistant", key, text, cards }
-    : { kind: "assistant", key, text };
+  const entry: ChatEntry = { kind: "assistant", key, text };
+  if (cards.length > 0) entry.cards = cards;
+  if (citations.length > 0) entry.citations = citations;
+  return entry;
 }
 
 const ConversationId = z.uuid();
@@ -157,7 +182,12 @@ export function createChatController(
     entries: initial.messages.map((m) =>
       m.role === "user"
         ? { kind: "user", key: m.id, text: m.text }
-        : assistantEntry(m.id, m.text, [...(m.cards ?? [])]),
+        : assistantEntry(
+            m.id,
+            m.text,
+            [...(m.cards ?? [])],
+            [...(m.citations ?? [])],
+          ),
     ),
     turn: null,
     announcement: "",
@@ -175,9 +205,10 @@ export function createChatController(
     if (state.turn) set({ turn: { ...state.turn, ...patch } });
   };
 
-  // Any failure: the partial reply and its cards are dropped, the user
-  // entry stays.
-  const fail = () => updateTurn({ status: "failed", reply: "", cards: [] });
+  // Any failure: the partial reply, its cards and its citations are
+  // dropped, the user entry stays.
+  const fail = () =>
+    updateTurn({ status: "failed", reply: "", cards: [], citations: [] });
 
   // A limit hit: the turn is dropped with its user entry, the notice is
   // announced and the text goes back to the composer. The budget closes the
@@ -273,6 +304,7 @@ export function createChatController(
       const added: ChatEntry[] = [];
       let reply = "";
       const cards: CardEvent[] = [];
+      const citations: StoredCitation[] = [];
       let finished = false;
       for await (const event of readChatEvents(response.body)) {
         if (event.type === "text_delta") {
@@ -280,7 +312,9 @@ export function createChatController(
           updateTurn({ reply });
         } else if (event.type === "done") {
           if (reply !== "") {
-            added.push(assistantEntry(event.messageId, reply, cards));
+            added.push(
+              assistantEntry(event.messageId, reply, cards, citations),
+            );
           }
           finished = true;
         } else if (event.type === "notice") {
@@ -303,8 +337,16 @@ export function createChatController(
                 : { kind: "seat_map", data: event.data },
           );
           updateTurn({ cards: [...cards] });
+        } else if (event.type === "citation") {
+          // Shown as they arrive, in the stored shape (US-11c).
+          citations.push({
+            chunkId: event.chunkId,
+            sectionPath: event.sectionPath,
+            quote: event.quote,
+          });
+          updateTurn({ citations: [...citations] });
         }
-        // citation and tool events: no UI yet (US-11).
+        // tool events: no UI.
       }
       if (!finished) {
         fail();
@@ -316,6 +358,7 @@ export function createChatController(
             countOf(cards, "event"),
             countOf(cards, "ticket"),
             countOf(cards, "seat_map"),
+            citations.map((c) => c.sectionPath),
           )
         : "";
       const notices = added.filter((e) => e.kind === "notice");
@@ -346,6 +389,7 @@ export function createChatController(
         status: "replying",
         reply: "",
         cards: [],
+        citations: [],
       };
       // A new message replaces a failed turn: its user entry goes too (the
       // server deleted it after an `error`; after a 409 or a network
@@ -369,6 +413,7 @@ export function createChatController(
         status: "replying",
         reply: "",
         cards: [],
+        citations: [],
       };
       set({ turn, announcement: "", noticeText: "" });
       await runTurn(turn);
