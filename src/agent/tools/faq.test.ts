@@ -243,3 +243,57 @@ describe("sanitizeFaqQuery", () => {
     expect(sanitizeFaqQuery(raw)).toBe(expected);
   });
 });
+
+// US-11b AC3 (plan Q4, F1): the citations hook gives what a reply may cite,
+// from the full output: the same " > " path the model sees and the verbatim
+// chunk text. The model view does not change.
+describe("search_faq citations (US-11b)", () => {
+  const tool = toolOf(fakeData());
+
+  it("F15: one citation per hit, with the joined path and the verbatim text", async () => {
+    const output = await call(tool, { query: "returns" });
+    expect(tool.citations).toBeDefined();
+    expect(tool.citations?.(output)).toEqual([
+      {
+        chunkId: RETURNS.id,
+        sectionPath: "Tickets > Returning a ticket",
+        quote: RETURNS.text,
+      },
+      {
+        chunkId: CLOAKROOM.id,
+        sectionPath: "Visiting the theatre > Cloakroom",
+        quote: CLOAKROOM.text,
+      },
+    ]);
+    const view = tool.forModel!.view(output) as {
+      results: Array<{ id: string; sectionPath: string; text: string }>;
+    };
+    expect(
+      tool.citations?.(output).map((c) => [c.chunkId, c.sectionPath, c.quote]),
+    ).toEqual(view.results.map((r) => [r.id, r.sectionPath, r.text]));
+  });
+
+  it("F15: no hits give no citations", async () => {
+    const empty = toolOf(fakeData([]));
+    const output = await call(empty, { query: "bar" });
+    expect(empty.citations?.(output)).toEqual([]);
+  });
+
+  it("F15: the model view is unchanged", async () => {
+    const output = await call(tool, { query: "returns" });
+    expect(tool.forModel!.view(output)).toEqual({
+      results: [
+        {
+          id: RETURNS.id,
+          sectionPath: "Tickets > Returning a ticket",
+          text: RETURNS.text,
+        },
+        {
+          id: CLOAKROOM.id,
+          sectionPath: "Visiting the theatre > Cloakroom",
+          text: CLOAKROOM.text,
+        },
+      ],
+    });
+  });
+});

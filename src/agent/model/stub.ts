@@ -132,6 +132,14 @@ export const STUB_LEAD_IN = "Here is what's on over the next few days.";
 export const STUB_TICKETS_TRIGGER = "What are my tickets?";
 export const STUB_TICKETS_LEAD_IN = "Here are your tickets.";
 
+// The e2e house-rules trigger, its fixed search_faq query and the reply
+// after the search (US-11b): the reply cites the first result with a marker
+// split across two deltas, so 11c's e2e reaches a citation over the real
+// loop, tool and database.
+export const STUB_FAQ_TRIGGER = "What are the house rules on returns?";
+export const STUB_FAQ_QUERY = "Can I return a ticket I cannot use?";
+export const STUB_FAQ_REPLY = "Here is what the house rules say about returns.";
+
 const STUB_REPLY_CHUNKS = [
   "This is a test reply ",
   "from the stub ",
@@ -178,7 +186,14 @@ function currentDay(request: ModelRequest): string {
   return `${match[3]}-${pad(month)}-${pad(Number(match[1]))}`;
 }
 
-type Step = "lead_in" | "tickets_lead_in" | "search" | "tickets" | "fixed";
+type Step =
+  | "lead_in"
+  | "tickets_lead_in"
+  | "faq_reply"
+  | "search"
+  | "tickets"
+  | "faq"
+  | "fixed";
 
 // The name of the last tool the assistant called in this message, if any.
 function lastToolName(message: ModelRequest["messages"][number] | undefined) {
@@ -198,9 +213,10 @@ function stepOf(request: ModelRequest): Step {
       ? [{ type: "text" as const, text: last.content }]
       : last.content;
   if (blocks.some((block) => block.type === "tool_result")) {
-    return lastToolName(request.messages.at(-2)) === "get_my_tickets"
-      ? "tickets_lead_in"
-      : "lead_in";
+    const tool = lastToolName(request.messages.at(-2));
+    if (tool === "get_my_tickets") return "tickets_lead_in";
+    if (tool === "search_faq") return "faq_reply";
+    return "lead_in";
   }
   const text = blocks
     .map((block) => (block.type === "text" ? block.text : ""))
@@ -209,7 +225,27 @@ function stepOf(request: ModelRequest): Step {
     .toLowerCase();
   if (text === STUB_TRIGGER.toLowerCase()) return "search";
   if (text === STUB_TICKETS_TRIGGER.toLowerCase()) return "tickets";
+  if (text === STUB_FAQ_TRIGGER.toLowerCase()) return "faq";
   return "fixed";
+}
+
+// The first result id of a successful search_faq call in the last message
+// (its model view, as JSON), if any.
+function firstFaqId(request: ModelRequest): string | undefined {
+  const last = request.messages.at(-1);
+  if (!last || typeof last.content === "string") return undefined;
+  const result = last.content.find((block) => block.type === "tool_result");
+  if (result?.type !== "tool_result") return undefined;
+  if (result.is_error || typeof result.content !== "string") return undefined;
+  try {
+    const view = JSON.parse(result.content) as {
+      results?: Array<{ id?: unknown }>;
+    };
+    const id = view.results?.[0]?.id;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function stubMessage(
@@ -236,8 +272,10 @@ function stubMessage(
 }
 
 // Unscripted stub for e2e (CHAT_MODEL=stub): no state. The playbill trigger
-// gets a search_events call, the tickets trigger a get_my_tickets call, a
-// tool result the lead-in for the tool called, and every other message the
+// gets a search_events call, the tickets trigger a get_my_tickets call, the
+// house-rules trigger a search_faq call (US-11b), a tool result the lead-in
+// or reply for the tool called (after search_faq, a citation marker on the
+// first result, split across two deltas), and every other message the
 // same fixed reply in three chunks, on any number of requests.
 export function createFixedStubModel(): ChatModel {
   return {
@@ -271,6 +309,32 @@ export function createFixedStubModel(): ChatModel {
             },
           ],
           "tool_use",
+        );
+      }
+      if (step === "faq") {
+        return stubMessage(
+          request,
+          [
+            {
+              type: "tool_use",
+              id: "toolu_stub_faq",
+              name: "search_faq",
+              input: { query: STUB_FAQ_QUERY },
+            },
+          ],
+          "tool_use",
+        );
+      }
+      if (step === "faq_reply") {
+        const id = firstFaqId(request);
+        const chunks = id
+          ? [`${STUB_FAQ_REPLY} [[cite:`, `${id}]]`]
+          : [STUB_FAQ_REPLY];
+        for (const chunk of chunks) onTextDelta(chunk);
+        return stubMessage(
+          request,
+          [{ type: "text", text: chunks.join(""), citations: null }],
+          "end_turn",
         );
       }
       const [text, chunks] =

@@ -7,7 +7,7 @@
 
 import type { Tool } from "@anthropic-ai/sdk/resources/messages";
 import { z } from "zod";
-import type { CardEvent } from "../events";
+import type { CardEvent, StoredCitation } from "../events";
 
 // An expected tool failure whose message is safe to show the model, e.g.
 // "not found" (SPEC §8.1). The core returns the message as the `is_error`
@@ -33,6 +33,9 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   // Cards built in code from the validated output (SPEC §5.5); emitted and
   // stored by the core with the reply.
   cards?(output: z.output<O>): CardEvent[];
+  // Chunks a reply may cite (US-11b), from the validated full output; the
+  // core accepts a citation marker only for these.
+  citations?(output: z.output<O>): StoredCitation[];
   // What the model gets and `tool_calls` stores instead of the full output
   // (US-7a), validated with `schema`; cards still use the full output.
   forModel?: { schema: z.ZodType; view(output: z.output<O>): unknown };

@@ -381,3 +381,66 @@ describe("seed over conversation data", () => {
     TIMEOUT,
   );
 });
+
+// US-11b AC5 (plan T1, T2): the reply's citations, in event order, and its
+// unsourced flag; no citations are stored as null.
+describe("createPrismaStore: citations (US-11b)", () => {
+  const CITATIONS = [
+    {
+      chunkId: "visiting/cloakroom#0",
+      sectionPath: "Visiting the theatre > Cloakroom",
+      quote: "The cloakroom is in the foyer.\n\n- Coats\n- Umbrellas",
+    },
+    {
+      chunkId: "tickets/returning-a-ticket#0",
+      sectionPath: "Tickets > Returning a ticket",
+      quote: "You can return a ticket up to **48 hours before**.",
+    },
+  ];
+
+  it(
+    "T1: saves the citations in order and the unsourced flag",
+    async () => {
+      const db = getDb();
+      const conversation = await createConversation();
+      const { messageId } = await createPrismaStore(db).saveAssistantTurn({
+        conversationId: conversation.id,
+        text: "Coats go in the foyer.",
+        createdAt: at(1_000),
+        toolCalls: [],
+        citations: CITATIONS,
+        unsourced: true,
+      });
+
+      const message = await db.message.findUniqueOrThrow({
+        where: { id: messageId },
+        select: { citations: true, unsourced: true },
+      });
+      expect(message).toEqual({ citations: CITATIONS, unsourced: true });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "T2: stores no citations as null and no flag as false",
+    async () => {
+      const db = getDb();
+      const conversation = await createConversation();
+      const { messageId } = await createPrismaStore(db).saveAssistantTurn({
+        conversationId: conversation.id,
+        text: "Nothing to cite.",
+        createdAt: at(1_000),
+        toolCalls: [],
+        citations: [],
+        unsourced: false,
+      });
+
+      const message = await db.message.findUniqueOrThrow({
+        where: { id: messageId },
+        select: { citations: true, unsourced: true },
+      });
+      expect(message).toEqual({ citations: null, unsourced: false });
+    },
+    TIMEOUT,
+  );
+});

@@ -4,7 +4,7 @@
 // client_message_id).
 
 import { z } from "zod";
-import { StoredCard, type CardEvent } from "@/agent/events";
+import { StoredCard, StoredCitation, type CardEvent } from "@/agent/events";
 import type { HistoryMessage } from "@/agent/history";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { liveConversationWhere } from "./cleanup";
@@ -31,12 +31,20 @@ export interface SavedReply {
   unsourced: boolean;
   // Stored cards (US-6a); absent = none.
   cards?: CardEvent[];
+  // Stored citations (US-11b); absent = none.
+  citations?: StoredCitation[];
 }
 
 const StoredCards = z.array(StoredCard);
 
 class InvalidStoredCardsError extends Error {
   name = "InvalidStoredCardsError";
+}
+
+const StoredCitations = z.array(StoredCitation);
+
+class InvalidStoredCitationsError extends Error {
+  name = "InvalidStoredCitationsError";
 }
 
 // messages.cards → cards to replay. Invalid data is logged (no content) and
@@ -46,6 +54,16 @@ function parseStoredCards(value: unknown): CardEvent[] {
   const parsed = StoredCards.safeParse(value);
   if (parsed.success) return parsed.data;
   logError("chat.cards", new InvalidStoredCardsError());
+  return [];
+}
+
+// messages.citations → citations to replay (US-11b), as cards: invalid data
+// is logged (no content) and dropped, so the text still replays.
+function parseStoredCitations(value: unknown): StoredCitation[] {
+  if (value === null || value === undefined) return [];
+  const parsed = StoredCitations.safeParse(value);
+  if (parsed.success) return parsed.data;
+  logError("chat.citations", new InvalidStoredCitationsError());
   return [];
 }
 
@@ -177,6 +195,7 @@ export function createChatData(db: PrismaClient): ChatData {
           text: true,
           unsourced: true,
           cards: true,
+          citations: true,
         },
       });
       if (next?.role !== "assistant") return null;
@@ -185,6 +204,7 @@ export function createChatData(db: PrismaClient): ChatData {
         text: next.text,
         unsourced: next.unsourced,
         cards: parseStoredCards(next.cards),
+        citations: parseStoredCitations(next.citations),
       };
     },
 

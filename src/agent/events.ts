@@ -139,6 +139,11 @@ const Citation = z
   })
   .strict();
 
+// A citation without its event `type` (US-11b): what a tool's citations hook
+// returns and what `messages.citations` stores (an array of these).
+export const StoredCitation = Citation.omit({ type: true });
+export type StoredCitation = z.infer<typeof StoredCitation>;
+
 const Notice = z
   .object({ type: z.literal("notice"), text: z.string().min(1) })
   .strict();

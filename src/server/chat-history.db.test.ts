@@ -604,3 +604,184 @@ describe("loadLatestConversation: expiry (US-10)", () => {
     TIMEOUT,
   );
 });
+
+// US-11b AC6 (plan Q9, A1, H10-H13): an assistant message's stored
+// citations and its unsourced flag come back with the conversation,
+// validated entry by entry like cards; `unsourced` is present only when set.
+describe("loadLatestConversation: citations (US-11b)", () => {
+  const CLOAKROOM = {
+    chunkId: "visiting/cloakroom#0",
+    sectionPath: "Visiting the theatre > Cloakroom",
+    quote: "The cloakroom is in the foyer.",
+  };
+  const RETURNS = {
+    chunkId: "tickets/returning-a-ticket#0",
+    sectionPath: "Tickets > Returning a ticket",
+    quote: "You can return a ticket up to **48 hours before**.",
+  };
+
+  async function addAssistant(
+    conversationId: string,
+    text: string,
+    minute: number,
+    data: { citations?: unknown; unsourced?: boolean },
+  ) {
+    const message = await getDb().message.create({
+      data: {
+        conversationId,
+        role: "assistant",
+        text,
+        createdAt: at(minute),
+        citations: data.citations as never,
+        unsourced: data.unsourced ?? false,
+      },
+      select: { id: true },
+    });
+    return message.id;
+  }
+
+  async function load(visitor: string) {
+    return loadLatestConversation(getDb(), {
+      userId: emma,
+      visitorId: visitor,
+      now: NOW,
+    });
+  }
+
+  it(
+    "H10: returns the citations in stored order and the flag",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addMessage(conversation, "user", "Coats and returns?", 1);
+      const reply = await addAssistant(conversation, "Coats and returns.", 2, {
+        citations: [CLOAKROOM, RETURNS],
+        unsourced: true,
+      });
+
+      const history = await load(visitor);
+      expect(history?.messages.at(-1)).toEqual({
+        id: reply,
+        role: "assistant",
+        text: "Coats and returns.",
+        citations: [CLOAKROOM, RETURNS],
+        unsourced: true,
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H11: messages without citations have no citations key",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addMessage(conversation, "user", "Hello", 1);
+      await addAssistant(conversation, "Good evening.", 2, {});
+      await addAssistant(conversation, "Coats go in the foyer.", 3, {
+        citations: [CLOAKROOM],
+      });
+
+      const history = await load(visitor);
+      const messages = history?.messages ?? [];
+      expect(messages).toHaveLength(3);
+      expect(messages[0]).not.toHaveProperty("citations");
+      expect(messages[1]).not.toHaveProperty("citations");
+      expect(messages[2]).toMatchObject({ citations: [CLOAKROOM] });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H12: drops an invalid entry, keeps the valid ones and logs no text",
+    async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const visitor = await newVisitor();
+        const conversation = await newConversation(emma, visitor, 10);
+        await addMessage(conversation, "user", "Secret question", 1);
+        await addAssistant(conversation, "Secret reply", 2, {
+          citations: [
+            CLOAKROOM,
+            { chunkId: "x#0", sectionPath: "Hidden path", quote: "" },
+            RETURNS,
+          ],
+        });
+
+        const history = await load(visitor);
+        expect(history?.messages.at(-1)).toMatchObject({
+          text: "Secret reply",
+          citations: [CLOAKROOM, RETURNS],
+        });
+        expect(history?.messages.at(-1)).not.toHaveProperty("unsourced");
+        expect(
+          errors.mock.calls.some((args) => args[0] === "chat-history failed"),
+        ).toBe(true);
+        const logged = JSON.stringify(errors.mock.calls);
+        for (const text of [
+          "Secret question",
+          "Secret reply",
+          "Hidden path",
+          CLOAKROOM.quote,
+        ]) {
+          expect(logged).not.toContain(text);
+        }
+      } finally {
+        errors.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H12: drops a non-array citations value as a whole and logs it",
+    async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const visitor = await newVisitor();
+        const conversation = await newConversation(emma, visitor, 10);
+        await addAssistant(conversation, "A reply", 1, {
+          citations: CLOAKROOM,
+        });
+
+        const history = await load(visitor);
+        expect(history?.messages).toHaveLength(1);
+        expect(history?.messages[0]).not.toHaveProperty("citations");
+        expect(
+          errors.mock.calls.some((args) => args[0] === "chat-history failed"),
+        ).toBe(true);
+        expect(JSON.stringify(errors.mock.calls)).not.toContain(
+          CLOAKROOM.quote,
+        );
+      } finally {
+        errors.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "H13: unsourced is present only on a flagged assistant message",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addMessage(conversation, "user", "One", 1);
+      await addAssistant(conversation, "Flagged.", 2, { unsourced: true });
+      await addMessage(conversation, "user", "Two", 3);
+      await addAssistant(conversation, "Not flagged.", 4, {});
+
+      const history = await load(visitor);
+      const messages = history?.messages ?? [];
+      expect(messages.map((m) => m.unsourced)).toEqual([
+        undefined,
+        true,
+        undefined,
+        undefined,
+      ]);
+      expect(messages[0]).not.toHaveProperty("unsourced");
+      expect(messages[2]).not.toHaveProperty("unsourced");
+      expect(messages[3]).not.toHaveProperty("unsourced");
+    },
+    TIMEOUT,
+  );
+});

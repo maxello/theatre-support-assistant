@@ -436,11 +436,6 @@ describe("STATIC_SYSTEM_PROMPT: house rules (US-11a)", () => {
       /when a house rule has a time limit[^.]*quote the rule[^.]*never work out whether a particular ticket, performance or moment falls inside it[^.]*never compute the resulting clock time or date/,
     );
   });
-
-  it("H8: no citation markers yet", () => {
-    expect(STATIC_SYSTEM_PROMPT).not.toContain("[[cite");
-    expect(prompt).not.toContain("cite:");
-  });
 });
 
 // US-11a review, finding 1: the seat rules cover a particular seat; general
@@ -459,5 +454,67 @@ describe("STATIC_SYSTEM_PROMPT: seats vs house rules (US-11a review)", () => {
     expect(prompt).toMatch(
       /general questions about wheelchair spaces, step-free access and other accessibility arrangements[^.]*call search_faq/,
     );
+  });
+});
+
+// US-11b AC1 (SPEC §7.4; Decision log "US-11 details" (1), "US-11b
+// details"; plan Q8, P1-P7): the model cites the search_faq results it used
+// with [[cite:<id>]] markers, only those of this turn, never in a reply that
+// uses none, and the same in every language. The markers are hidden.
+describe("STATIC_SYSTEM_PROMPT: citations (US-11b)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("P1: a marker right after each sentence or paragraph that relies on a result, with the exact id of this turn", () => {
+    expect(prompt).toMatch(
+      /when your reply uses search_faq results, put[^.]*\[\[cite:<id>\]\] right after each sentence or paragraph that relies on a result[^.]*the exact id of that result[^.]*search_faq in this turn/,
+    );
+  });
+
+  it("P2: cites nothing else and never makes up an id", () => {
+    expect(prompt).toMatch(
+      /cite only results that search_faq returned in this turn/,
+    );
+    expect(prompt).toMatch(
+      /never cite an id from an earlier answer, data from other tools or general knowledge, and never make up an id/,
+    );
+  });
+
+  it("P3: no markers in a reply that uses no search_faq result, the no-answer reply included", () => {
+    expect(prompt).toMatch(
+      /write no markers in a reply that uses no search_faq result, including when the house rules do not cover a question/,
+    );
+  });
+
+  it("P4: the same markers in every reply language", () => {
+    expect(prompt).toMatch(
+      /write the markers in exactly the same form in every reply language/,
+    );
+  });
+
+  it("P5: a house rule from an earlier answer is searched again and cited", () => {
+    expect(prompt).toMatch(
+      /to rely on a house rule from an earlier answer, call search_faq again and cite that result/,
+    );
+  });
+
+  it("P6: the markers are hidden and the visitor sees the quoted passage", () => {
+    expect(prompt).toMatch(
+      /the markers are hidden from the visitor, who sees the quoted passage instead/,
+    );
+    expect(prompt).toMatch(
+      /the chat shows your text exactly as written, apart from citation markers, which are hidden/,
+    );
+  });
+
+  it("P7: the house-rules, refund, time-limit and no-answer rules stay", () => {
+    for (const rule of [
+      "answer questions about the house rules only from search_faq results. never invent or guess a policy",
+      "general refund terms come only from search_faq results",
+      "never work out whether a particular ticket, performance or moment falls inside it",
+      "when search_faq returns nothing, or nothing that answers the question, say plainly that the house rules do not cover it",
+      "when the house rules do not cover a question, do not offer a support ticket",
+    ]) {
+      expect(prompt).toContain(rule);
+    }
   });
 });
