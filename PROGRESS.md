@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-11b in PR #40 (manual preview checks done), then the citation block design session, then US-11c
+**Next task:** US-11c (citation block designed 2026-12-16: DESIGN.md §5.13)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -22,7 +22,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-21 | Login screen design (21a: prototype variants and DESIGN.md section, done 2026-12-11; 21b: code) | 2 | done | 2026-12-12 |
 | US-9 | Fair demo limits (9a: server limits and accounting, done 2026-12-13; 9b: limit notices in the UI) | 3 | done | 2026-12-15 |
 | US-10 | Conversation data expiry | 3 | done | 2026-12-15 |
-| US-11 | FAQ answers with verbatim quotes (11a: KB, chunker, index load, `search_faq`; 11b: citation markers and events; 11c: citation block, designed first) | 4 | in progress (11a done, 11b in review) | |
+| US-11 | FAQ answers with verbatim quotes (11a: KB, chunker, index load, `search_faq`; 11b: citation markers and events; 11c: citation block, designed first) | 4 | in progress (11a, 11b done; 11c designed) | |
 | US-12 | Questions in other languages | 4 | todo | |
 | US-13 | Incremental knowledge-base reindex | 4 | todo | |
 | US-14 | Hybrid retrieval | 4 | todo | |

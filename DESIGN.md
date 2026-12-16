@@ -335,6 +335,20 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 
 **Reflow.** No horizontal scroll at 320px. Long names and actions ("Continue as James Whitaker") wrap inside their element.
 
+### 5.13 Citation block
+
+Prototype: the "Citation block (US-11c)" section of the direction 2 artifact, variant A (programme note). The source of a house-rules answer: the section path and the verbatim quote from the server's `citation` events (SPEC §7.4), never from model text. Variants B (a pinstripe excerpt card) and C (a folded source line) were rejected: B is heavy on a phone with quotes of up to 800 characters and the pinstripe belongs to cards from tool data; C hides the verbatim text the story is about (SPEC Decision log "Citation block look").
+
+- **Place:** inside the assistant message, on the dark log, after the reply text and its cards; one block per citation, in the order of the events (the stored order on a restored message). No pinstripe, no frame, no gold.
+- **Markup:** a `figure` with `lang="en"` (the knowledge base is English; a reply in another language keeps its own language, US-12). Its `figcaption` holds two lines: "From our house rules" in label style (`paper-muted`), then the section path in Prata `body`, `paper`, line-height 1.2. The quote is a `blockquote` below it, 8px under the caption, body text `paper`, with a 1px `paper-muted` rule on its left edge only and 14px left padding.
+- **Section path:** the event's `sectionPath` split on " > " and joined with " · " ("Tickets · Returning a ticket"). Code formats it; the parts are text.
+- **Quote:** rendered by the own renderer for the knowledge base subset (SPEC §7.4): paragraphs (0.6em apart), `-` lists as `ul` and `1.` lists as `ol` (1.3em indent, markers in `paper`), `**bold**` as `strong` (Inter 600). Every part is a React text node; no raw HTML. Always shown in full: no folding, no "show more".
+- **Spacing:** 14px between the reply text (or the last card) and the first block, 18px between blocks.
+- **Unsourced replies:** nothing is shown to the customer; the flag is for the operator panel (stage 5).
+- **Announcement:** the reply announcer (SPEC §9.1, Decision log "Chat live regions") reads the reply text and then, per citation, "From our house rules: <section path>." It never reads the quote; the quote is in the log.
+- **Focus:** nothing in the block takes focus.
+- **Reflow:** no horizontal scroll at 320px; long words in a quote wrap (`wrap-anywhere`, as the message text).
+
 ## 6. Base layer (in `globals.css` now)
 
 What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.
