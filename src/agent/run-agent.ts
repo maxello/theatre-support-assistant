@@ -246,11 +246,22 @@ export async function runAgent(
   deps.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
   // Streamed text, markers stripped; consecutive iterations (and a fallback)
-  // are separated by a blank line once some text was streamed. What is
-  // streamed is exactly what is saved.
+  // are separated by a blank line once some text was streamed. Leading
+  // whitespace of each iteration is dropped; trailing whitespace is held and
+  // sent only with real text that follows in the same iteration, so no part
+  // starts or ends with whitespace and a whitespace-only iteration adds no
+  // join. What is streamed is exactly what is saved.
   let text = "";
   let iterationHasText = false;
-  const emitText = (chunk: string) => {
+  let pendingWs = "";
+  const startPart = () => {
+    iterationHasText = false;
+    pendingWs = "";
+  };
+  const emitText = (raw: string) => {
+    const whole = pendingWs + (iterationHasText ? raw : raw.trimStart());
+    const chunk = whole.trimEnd();
+    pendingWs = whole.slice(chunk.length);
     if (!chunk) return;
     if (!iterationHasText && text) {
       text += "\n\n";
@@ -388,7 +399,7 @@ export async function runAgent(
   let fallback: string | null = null;
   try {
     for (let iteration = 1; ; iteration += 1) {
-      iterationHasText = false;
+      startPart();
       const request: ModelRequest = {
         model: MODEL_ID,
         max_tokens: MAX_TOKENS,
@@ -476,7 +487,7 @@ export async function runAgent(
   if (!fallback && text.trim() === "") fallback = FALLBACK.generic;
 
   if (fallback) {
-    iterationHasText = false;
+    startPart();
     emitText(fallback);
   }
 

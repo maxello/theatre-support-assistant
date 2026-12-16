@@ -746,6 +746,214 @@ describe("runAgent: empty replies", () => {
   });
 });
 
+// fix/reply-leading-whitespace: no reply starts with whitespace, and a
+// whitespace-only iteration never adds a "\n\n" join. Leading whitespace is
+// dropped at the start of every iteration; streamed text is saved text.
+describe("runAgent: whitespace", () => {
+  const textDeltas = (events: AgentEvent[]) =>
+    events.filter((event) => event.type === "text_delta");
+
+  it.each([["\n"], [" "], ["\n\n"]])(
+    "W1: drops whitespace-only text %j before a tool call",
+    async (whitespace) => {
+      const r = await run([
+        reply(
+          [text(whitespace), toolUse("tu_1", "echo_tool", { word: "a" })],
+          "tool_use",
+        ),
+        reply([text("The cloakroom is in the foyer.")]),
+      ]);
+
+      expect(textDeltas(r.events)).toEqual([
+        { type: "text_delta", text: "The cloakroom is in the foyer." },
+      ]);
+      expect(savedTurn(r.fake).text).toBe("The cloakroom is in the foyer.");
+      expect(r.result.outcome).toBe("reply");
+    },
+  );
+
+  it("W2: a whitespace-only middle iteration adds no join", async () => {
+    const r = await run([
+      reply(
+        [text("Let me check."), toolUse("tu_1", "echo_tool", { word: "a" })],
+        "tool_use",
+      ),
+      reply(
+        [text("\n"), toolUse("tu_2", "echo_tool", { word: "b" })],
+        "tool_use",
+      ),
+      reply([text("You have two tickets.")]),
+    ]);
+
+    expect(streamedText(r.events)).toBe(
+      "Let me check.\n\nYou have two tickets.",
+    );
+    expect(savedTurn(r.fake).text).toBe(
+      "Let me check.\n\nYou have two tickets.",
+    );
+  });
+
+  it.each([
+    ["  Hello", "Hello"],
+    ["  Hello  world ", "Hello  world"],
+  ])(
+    "W3: trims the reply's whitespace at both ends in %j",
+    async (chunk, expected) => {
+      const r = await run([reply([text(chunk)])]);
+
+      expect(streamedText(r.events)).toBe(expected);
+      expect(savedTurn(r.fake).text).toBe(expected);
+    },
+  );
+
+  it("W4: drops leading whitespace of a later iteration after the join", async () => {
+    const r = await run([
+      reply(
+        [text("Let me check."), toolUse("tu_1", "echo_tool", { word: "a" })],
+        "tool_use",
+      ),
+      reply([text("\nYou have two tickets.")]),
+    ]);
+
+    expect(textDeltas(r.events)).toEqual([
+      { type: "text_delta", text: "Let me check." },
+      { type: "text_delta", text: "\n\n" },
+      { type: "text_delta", text: "You have two tickets." },
+    ]);
+    expect(savedTurn(r.fake).text).toBe(
+      "Let me check.\n\nYou have two tickets.",
+    );
+  });
+
+  it("W5: drops leading whitespace split over several chunks", async () => {
+    const r = await run([reply([text(" "), text("\n"), text("Hi")])]);
+
+    expect(textDeltas(r.events)).toEqual([{ type: "text_delta", text: "Hi" }]);
+    expect(savedTurn(r.fake).text).toBe("Hi");
+  });
+
+  it.each([
+    ["an end_turn", [reply([text("\n\n")])]],
+    [
+      "a tool call and an end_turn",
+      [
+        reply(
+          [text(" \n"), toolUse("tu_1", "echo_tool", { word: "a" })],
+          "tool_use",
+        ),
+        reply([text("\n")]),
+      ],
+    ],
+  ])(
+    "W6: ends an all-whitespace reply (%s) in the generic fallback",
+    async (_, script) => {
+      const r = await run(script);
+
+      expect(textDeltas(r.events)).toEqual([
+        { type: "text_delta", text: FALLBACK.generic },
+      ]);
+      expect(savedTurn(r.fake).text).toBe(FALLBACK.generic);
+      expect(r.result.outcome).toBe("fallback");
+    },
+  );
+
+  it("W7: whitespace-only text before a max_tokens stop adds no join", async () => {
+    const r = await run([reply([text("\n ")], "max_tokens")]);
+
+    expect(textDeltas(r.events)).toEqual([
+      { type: "text_delta", text: FALLBACK.tooLong },
+    ]);
+    expect(savedTurn(r.fake).text).toBe(FALLBACK.tooLong);
+    expect(r.result.outcome).toBe("fallback");
+  });
+
+  // Follow-up (PR #42 preview): trailing whitespace of an iteration is held
+  // and sent only if real text follows in the same iteration.
+  it.each([
+    ["in one chunk", false],
+    ["split before the marker", true],
+  ])(
+    "W8: drops the blank lines before a closing citation marker (%s)",
+    async (_, split) => {
+      // The citation helpers are defined with the US-11b tests below.
+      const answer = "The cloakroom is in the foyer.\n\n";
+      const marker = cite(CLOAKROOM_ID);
+      const r = await citeRun(
+        searchThen(
+          split ? [text(answer), text(marker)] : [text(answer + marker)],
+        ),
+      );
+
+      expectCleanStream(r);
+      expect(savedTurn(r.fake).text).toBe("The cloakroom is in the foyer.");
+      expect(citationEvents(r.events)).toEqual([
+        { type: "citation", ...citationOf(CLOAKROOM_HIT) },
+      ]);
+      expect(doneEvent(r.events).unsourced).toBe(false);
+    },
+  );
+
+  it.each([["\n"], [" "]])(
+    "W9: drops trailing %j before a tool call; one join between the parts",
+    async (whitespace) => {
+      const r = await run([
+        reply(
+          [
+            text(`Let me check.${whitespace}`),
+            toolUse("tu_1", "echo_tool", { word: "a" }),
+          ],
+          "tool_use",
+        ),
+        reply([text("You have two tickets.")]),
+      ]);
+
+      expect(textDeltas(r.events)).toEqual([
+        { type: "text_delta", text: "Let me check." },
+        { type: "text_delta", text: "\n\n" },
+        { type: "text_delta", text: "You have two tickets." },
+      ]);
+      expect(savedTurn(r.fake).text).toBe(
+        "Let me check.\n\nYou have two tickets.",
+      );
+    },
+  );
+
+  it.each([[" "], ["\n"]])(
+    "W10: sends inner whitespace %j split over chunks with the text after it",
+    async (whitespace) => {
+      const r = await run([
+        reply([text("Hello"), text(whitespace), text("world")]),
+      ]);
+
+      expect(textDeltas(r.events)).toEqual([
+        { type: "text_delta", text: "Hello" },
+        { type: "text_delta", text: `${whitespace}world` },
+      ]);
+      expect(savedTurn(r.fake).text).toBe(`Hello${whitespace}world`);
+    },
+  );
+
+  it.each([
+    ["a space", [text("Hello"), text(" world ")]],
+    ["a newline", [text("Hello world\n")]],
+  ])("W11: drops %s at the end of the last chunk", async (_, content) => {
+    const r = await run([reply(content)]);
+
+    expect(streamedText(r.events)).toBe("Hello world");
+    expect(savedTurn(r.fake).text).toBe("Hello world");
+  });
+
+  it("W12: drops trailing whitespace before a fallback; one join", async () => {
+    const r = await run([
+      { error: new Error("connection reset"), partialText: "Let me check\n" },
+    ]);
+
+    expect(streamedText(r.events)).toBe(`Let me check\n\n${FALLBACK.generic}`);
+    expect(savedTurn(r.fake).text).toBe(`Let me check\n\n${FALLBACK.generic}`);
+    expect(r.result.outcome).toBe("fallback");
+  });
+});
+
 describe("runAgent: a failing event sink", () => {
   it("logs once, drops later events and still saves the whole turn", async () => {
     const r = await run(
