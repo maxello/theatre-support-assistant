@@ -6,7 +6,11 @@ import type { HistoryMessage } from "./history";
 import type { ModelRequest } from "./model/types";
 import { createStubModel, type StubModel, type StubStep } from "./model/stub";
 import { buildSystem } from "./prompt";
-import { runAgent, type RunAgentDeps } from "./run-agent";
+import {
+  REPLY_LANGUAGE_REMINDER,
+  runAgent,
+  type RunAgentDeps,
+} from "./run-agent";
 import {
   EFFORT,
   MAX_ITERATIONS,
@@ -234,6 +238,10 @@ const streamedText = (events: AgentEvent[]) =>
 const lastUserContent = (request: ModelRequest) =>
   (request.messages.at(-1) as { role: string; content: unknown }).content;
 
+// US-12 follow-up 3 (Decision log "Reply language reminder"): the fixed text
+// block after the tool_result blocks of every tool-results message.
+const REMINDER_BLOCK = { type: "text", text: REPLY_LANGUAGE_REMINDER };
+
 const allOutput = (r: {
   events: AgentEvent[];
   fake: { saved: AssistantTurn[] };
@@ -407,6 +415,7 @@ describe("runAgent: request shape", () => {
             tool_use_id: "tu_1",
             content: JSON.stringify({ echo: "hi" }),
           },
+          REMINDER_BLOCK,
         ],
       },
     ]);
@@ -489,6 +498,7 @@ describe("runAgent: tools", () => {
         content: TOOL_ERROR.invalidInput,
         is_error: true,
       },
+      REMINDER_BLOCK,
     ]);
   });
 
@@ -529,6 +539,7 @@ describe("runAgent: tools", () => {
           content: message,
           is_error: true,
         },
+        REMINDER_BLOCK,
       ]);
       expect(r.events).toContainEqual({
         type: "tool_finished",
@@ -587,6 +598,7 @@ describe("runAgent: tools", () => {
         content: TOOL_ERROR.failed,
         is_error: true,
       },
+      REMINDER_BLOCK,
     ]);
     expect(events).toContainEqual({
       type: "tool_finished",
@@ -635,6 +647,7 @@ describe("runAgent: tools", () => {
         tool_use_id: "tu_3",
         content: JSON.stringify({ echo: "b" }),
       },
+      REMINDER_BLOCK,
     ]);
     const started = r.events.filter((event) => event.type === "tool_started");
     const finished = r.events.filter((event) => event.type === "tool_finished");
@@ -686,6 +699,7 @@ describe("runAgent: unknown tool names", () => {
           content: TOOL_ERROR.invalidInput,
           is_error: true,
         },
+        REMINDER_BLOCK,
       ]);
       expect(
         r.events.filter(
@@ -1509,6 +1523,7 @@ describe("runAgent: tool result errors", () => {
         content: NOT_FOUND_TEXT,
         is_error: true,
       },
+      REMINDER_BLOCK,
     ]);
     expect(r.events).toContainEqual({
       type: "tool_finished",
@@ -1541,6 +1556,7 @@ describe("runAgent: tool result errors", () => {
         content: TOOL_ERROR.failed,
         is_error: true,
       },
+      REMINDER_BLOCK,
     ]);
   });
 });
@@ -1612,6 +1628,7 @@ describe("runAgent: model view (US-7a)", () => {
         tool_use_id: "tu_1",
         content: JSON.stringify({ count: 2 }),
       },
+      REMINDER_BLOCK,
     ]);
     expect(JSON.stringify(r.model.requests)).not.toContain("Hidden Title");
   });
@@ -1651,6 +1668,7 @@ describe("runAgent: model view (US-7a)", () => {
         content: TOOL_ERROR.failed,
         is_error: true,
       },
+      REMINDER_BLOCK,
     ]);
     expect(cardEvents(r.events)).toEqual([]);
     expect(savedCards(r.fake)).toEqual([]);
@@ -1677,6 +1695,7 @@ describe("runAgent: model view (US-7a)", () => {
         tool_use_id: "tu_1",
         content: JSON.stringify(full),
       },
+      REMINDER_BLOCK,
     ]);
     expect(savedTurn(r.fake).toolCalls).toEqual([
       expect.objectContaining({ tool: "card_tool", result: full }),
@@ -2352,8 +2371,124 @@ describe("runAgent: citations (US-11b)", () => {
         content: TOOL_ERROR.failed,
         is_error: true,
       },
+      REMINDER_BLOCK,
     ]);
     expect(citationEvents(r.events)).toEqual([]);
     expect(doneEvent(r.events).unsourced).toBe(true);
+  });
+});
+
+// ---- US-12 follow-up 3: reply language reminder ---------------------------
+
+// Decision log "Reply language reminder": every user message that returns
+// tool results ends with one fixed text block after the tool_result blocks
+// (the API requires tool_result blocks first). It is never stored, so the
+// saved turn and later turns' history do not contain it.
+describe("runAgent: reply language reminder (US-12)", () => {
+  it("R1: a tool-results message has its tool_result blocks first, then the reminder", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply([text("Done.")]),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: JSON.stringify({ echo: "hi" }),
+      },
+      { type: "text", text: REPLY_LANGUAGE_REMINDER },
+    ]);
+    expect(REPLY_LANGUAGE_REMINDER).toBe(
+      "Reminder: write your reply in the language that the Language rules set (the visitor's latest message, or the language they asked for), not in the language of these tool results.",
+    );
+  });
+
+  it("R2: an is_error result gets the reminder too", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "" })], "tool_use"),
+      reply([text("Sorry.")]),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: TOOL_ERROR.invalidInput,
+        is_error: true,
+      },
+      { type: "text", text: REPLY_LANGUAGE_REMINDER },
+    ]);
+  });
+
+  it("R3: one reminder per tool-results message, never edited in later requests", async () => {
+    const r = await run([
+      reply(
+        [
+          toolUse("tu_1", "echo_tool", { word: "a" }),
+          toolUse("tu_2", "echo_tool", { word: "b" }),
+        ],
+        "tool_use",
+      ),
+      reply([toolUse("tu_3", "echo_tool", { word: "c" })], "tool_use"),
+      reply([text("Done.")]),
+    ]);
+
+    const second = requestAt(r.model, 1);
+    const third = requestAt(r.model, 2);
+    expect(lastUserContent(second)).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: JSON.stringify({ echo: "a" }),
+      },
+      {
+        type: "tool_result",
+        tool_use_id: "tu_2",
+        content: JSON.stringify({ echo: "b" }),
+      },
+      { type: "text", text: REPLY_LANGUAGE_REMINDER },
+    ]);
+    expect(third.messages.slice(0, second.messages.length)).toEqual(
+      second.messages,
+    );
+    expect(lastUserContent(third)).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_3",
+        content: JSON.stringify({ echo: "c" }),
+      },
+      { type: "text", text: REPLY_LANGUAGE_REMINDER },
+    ]);
+    expect(
+      JSON.stringify(third.messages).split(REPLY_LANGUAGE_REMINDER),
+    ).toHaveLength(3);
+  });
+
+  it("R4: the reminder is not stored and not sent in a later turn's history", async () => {
+    const r = await run([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply([text("Готово.")]),
+    ]);
+    // The reminder reached the model in this turn.
+    expect(JSON.stringify(requestAt(r.model, 1).messages)).toContain(
+      REPLY_LANGUAGE_REMINDER,
+    );
+
+    const saved = savedTurn(r.fake);
+    expect(saved.text).toBe("Готово.");
+    expect(JSON.stringify(saved.toolCalls)).not.toContain("Reminder:");
+    expect(JSON.stringify(saved)).not.toContain(REPLY_LANGUAGE_REMINDER);
+
+    const later = await run([reply([text("Будь ласка.")])], {
+      history: [
+        { role: "user", text: USER_TEXT },
+        { role: "assistant", text: saved.text },
+        { role: "user", text: "Дякую" },
+      ],
+    });
+    expect(JSON.stringify(requestAt(later.model, 0).messages)).not.toContain(
+      "Reminder:",
+    );
   });
 });
