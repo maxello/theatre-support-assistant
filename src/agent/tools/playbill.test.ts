@@ -6,6 +6,7 @@ import { GENRES, showsOnDay } from "@/db/seed/repertoire";
 import {
   createPlaybillTools,
   EVENT_NOT_FOUND,
+  SEARCH_EVENTS_NOTE,
   SearchEventsOutput,
   toEventCards,
   type EventAvailabilityRow,
@@ -488,5 +489,47 @@ describe("enums in sync with the seed", () => {
 
   it("lists every seeded hall key", () => {
     expect(buildHalls().map((hall) => hall.key)).toEqual([...HALL_KEYS]);
+  });
+});
+
+// fix/playbill-lead-in (Decision log "Playbill lead-in reminder"; SPEC
+// §6.5; plan P-N1, P-N2): search_events declares the fixed note the core
+// appends after its results when it produced cards; get_availability has
+// none. Key phrases only.
+describe("search_events result note", () => {
+  const { search, availability } = toolsOf(fakeData());
+  const note = SEARCH_EVENTS_NOTE.toLowerCase();
+
+  it("P-N1: search_events declares the note; get_availability has none", () => {
+    expect(search.resultNote).toBe(SEARCH_EVENTS_NOTE);
+    expect(SEARCH_EVENTS_NOTE).not.toBe("");
+    expect(availability.resultNote).toBeUndefined();
+  });
+
+  it("P-N2: cards already shown; a short listing lead-in without card fields or dates", () => {
+    expect(note).toMatch(/already shown[^.]*cards/);
+    expect(note).toMatch(/listing[^.]*lead-in of one or two sentences/);
+    expect(note).toMatch(
+      /no titles, halls, genres, days, dates, times, prices or descriptions/,
+    );
+    expect(note).toMatch(/range only in the visitor's own relative words/);
+    expect(note).toMatch(/never as dates/);
+    expect(note).toMatch(/one performance[^.]*name it once by its title/);
+    expect(note).not.toMatch(/[0-9]/);
+  });
+
+  // PR #44 preview (Decision log "Playbill note after the preview").
+  it("P-N3: the cards are shown under the reply", () => {
+    expect(note).toMatch(/already shown[^.]*cards under your reply/);
+  });
+
+  it("P-N4: with moreCount above zero, says more matched and asks to narrow down", () => {
+    expect(note).toMatch(
+      /morecount is above zero[^.]*more performances matched[^.]*narrow down[^.]*day, genre or hall/,
+    );
+  });
+
+  it("P-N5: never gives a total of its own", () => {
+    expect(note).toMatch(/never say how many performances there are in all/);
   });
 });
