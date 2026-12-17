@@ -14,30 +14,52 @@
 
 import { z } from "zod";
 import { FaqHit, type FaqData } from "@/agent/tools/faq";
-import type { PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 
 const FaqHits = z.array(FaqHit);
 
+export type FaqDb = PrismaClient | Prisma.TransactionClient;
+
+// The search behind createFaqData. Without `version` it ranks the active
+// version (pointer and chunks read in one statement); with `version` it
+// ranks that index version instead, so the reindex check (US-13) can rank
+// a version its own transaction has not switched to yet. Only the row
+// source differs: the query, ranking and tie-break are shared.
+export async function searchFaqChunks(
+  db: FaqDb,
+  query: string,
+  limit: number,
+  version?: number,
+): Promise<FaqHit[]> {
+  const source =
+    version === undefined
+      ? Prisma.sql`faq_chunks c
+          JOIN kb_index_state s
+            ON s.id = 1 AND c.index_version = s.active_version`
+      : Prisma.sql`faq_chunks c`;
+  const versionFilter =
+    version === undefined
+      ? Prisma.empty
+      : Prisma.sql`AND c.index_version = ${version}`;
+  const rows = await db.$queryRaw<unknown[]>`
+    WITH q AS (
+      SELECT replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery AS q
+    )
+    SELECT c.id,
+           c.section_path AS "sectionPath",
+           c.text,
+           c.source,
+           c.content_hash AS "contentHash"
+      FROM ${source}
+     CROSS JOIN q
+     WHERE c.tsv @@ q.q ${versionFilter}
+     ORDER BY ts_rank(c.tsv, q.q) DESC, c.id
+     LIMIT ${limit}`;
+  return FaqHits.parse(rows);
+}
+
 export function createFaqData(db: PrismaClient): FaqData {
   return {
-    async search(query, limit) {
-      const rows = await db.$queryRaw<unknown[]>`
-        WITH q AS (
-          SELECT replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery AS q
-        )
-        SELECT c.id,
-               c.section_path AS "sectionPath",
-               c.text,
-               c.source,
-               c.content_hash AS "contentHash"
-          FROM faq_chunks c
-          JOIN kb_index_state s
-            ON s.id = 1 AND c.index_version = s.active_version
-         CROSS JOIN q
-         WHERE c.tsv @@ q.q
-         ORDER BY ts_rank(c.tsv, q.q) DESC, c.id
-         LIMIT ${limit}`;
-      return FaqHits.parse(rows);
-    },
+    search: (query, limit) => searchFaqChunks(db, query, limit),
   };
 }

@@ -1,0 +1,52 @@
+{
+  "checks": [
+    {
+      "question": "Can I return my ticket if I can no longer come?",
+      "expectedIds": ["tickets/returning-a-ticket#0"]
+    },
+    {
+      "question": "Are children allowed at performances?",
+      "expectedIds": ["tickets/age-limits#0"]
+    },
+    {
+      "question": "Can I bring my baby?",
+      "expectedIds": ["tickets/age-limits#0"]
+    },
+    {
+      "question": "What happens if I arrive late for the performance?",
+      "expectedIds": ["visiting/late-arrival#0"]
+    },
+    {
+      "question": "Where can I leave my coat?",
+      "expectedIds": ["visiting/cloakroom#0"]
+    },
+    {
+      "question": "Can I leave my suitcase in the cloakroom?",
+      "expectedIds": ["visiting/cloakroom#0"]
+    },
+    {
+      "question": "Where can I park my car near the theatre?",
+      "expectedIds": ["visiting/parking#0"]
+    },
+    {
+      "question": "Do I need to dress up for the evening?",
+      "expectedIds": ["visiting/dress-code#0"]
+    },
+    {
+      "question": "Is there step-free access to the balcony?",
+      "expectedIds": ["accessibility/step-free-access#0"]
+    },
+    {
+      "question": "Do you have spaces for wheelchair users?",
+      "expectedIds": ["accessibility/wheelchair-spaces#0"]
+    },
+    {
+      "question": "Can I bring my guide dog?",
+      "expectedIds": ["accessibility/assistance-dogs#0"]
+    },
+    {
+      "question": "Is there a hearing loop for hearing aid users?",
+      "expectedIds": ["accessibility/hearing-support#0"]
+    }
+  ]
+}

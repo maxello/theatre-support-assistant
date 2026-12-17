@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FAQ_TOP_K } from "@/agent/tools/faq";
 import { getDb } from "@/db/client";
 import type { KbChunk } from "@/db/kb/chunk";
+import { readRetrievalChecks } from "@/db/kb/checks";
 import { chunkKb, readKbFiles } from "@/db/kb/files";
-import { loadKbIndex } from "@/db/kb/load";
-import { createFaqData } from "./faq";
+import { createFaqData, searchFaqChunks } from "./faq";
+import { reindexKb } from "./kb-reindex";
 
 // US-11a AC5 (SPEC §7.3; plan Q6 and its approved addition): search_faq's
 // data layer on theatre_test with the real knowledge base loaded. The rule:
@@ -23,7 +24,7 @@ let chunks: KbChunk[] = [];
 
 beforeAll(async () => {
   chunks = chunkKb(readKbFiles());
-  await loadKbIndex(db, chunks, NOW);
+  await reindexKb(db, chunks, readRetrievalChecks(), NOW);
 }, TIMEOUT);
 
 // One natural question per §7.1 topic (accessibility has three sections).
@@ -186,6 +187,32 @@ describe("createFaqData().search: only the active version", () => {
       const hits = await data.search("cloakroom zebra", FAQ_TOP_K);
       expect(hits.map((h) => h.id)).not.toContain(INACTIVE_ID);
       expect(hits.map((h) => h.id)).toContain("visiting/cloakroom#0");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "N9: searchFaqChunks ranks a given version only; without one it is the agent's search",
+    async () => {
+      const zebra = await searchFaqChunks(
+        db,
+        "zebra crossing",
+        FAQ_TOP_K,
+        inactiveVersion,
+      );
+      expect(zebra.map((h) => h.id)).toEqual([INACTIVE_ID]);
+      const mixed = await searchFaqChunks(
+        db,
+        "cloakroom zebra",
+        FAQ_TOP_K,
+        inactiveVersion,
+      );
+      expect(mixed.map((h) => h.id)).toEqual([INACTIVE_ID]);
+
+      const question = "Can I leave my suitcase in the cloakroom?";
+      const active = await searchFaqChunks(db, question, FAQ_TOP_K);
+      expect(active.map((h) => h.id)).toContain("visiting/cloakroom#0");
+      expect(active).toEqual(await data.search(question, FAQ_TOP_K));
     },
     TIMEOUT,
   );
