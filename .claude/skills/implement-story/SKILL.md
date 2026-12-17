@@ -65,6 +65,7 @@ Plans and review reports live in `plans/` at the repo root (git-ignored). Create
 
 - Show the output of `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm test`; `npm run test:db` if there are DB tests; `npm run e2e -- <changed specs>` if the story has UI flows. Never run `test:db` and `e2e` at the same time.
 - Commit (Conventional Commits). Running this skill is my request to commit here and in step 7. Don't push or open a PR.
+- Add a `## Checks` section to the plan file: the commit hash, and the summary line of each check above (e.g. `Tests 303 passed (303)`, `102 passed`), copied from the output, run on exactly the tree of that commit. The tech lead trusts `test:db` and e2e from it instead of rerunning them.
 - Go on to step 6 without stopping.
 
 ## 6. Review
@@ -77,7 +78,7 @@ Plans and review reports live in `plans/` at the repo root (git-ignored). Create
 
 ## 7. Fix
 
-- Fix only the findings I approve, one commit each. After each fix, run the tests it changes or that cover the changed code, then the step 5 checks once at the end.
+- Fix only the findings I approve, one commit each. After each fix, run the tests it changes or that cover the changed code, then the step 5 checks once at the end, and replace the `## Checks` section with the new commit hash and summary lines.
 - Run a second review round (step 6) only when I ask for it.
 - List every acceptance criterion and plan item that no test covers, as a manual checklist for me.
 - **STOP.** When I reply with the checks I did, write them into the plan file under `## Manual checks done`.
