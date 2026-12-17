@@ -517,4 +517,19 @@ describe("search_events result note", () => {
     expect(note).toMatch(/one performance[^.]*name it once by its title/);
     expect(note).not.toMatch(/[0-9]/);
   });
+
+  // PR #44 preview (Decision log "Playbill note after the preview").
+  it("P-N3: the cards are shown under the reply", () => {
+    expect(note).toMatch(/already shown[^.]*cards under your reply/);
+  });
+
+  it("P-N4: with moreCount above zero, says more matched and asks to narrow down", () => {
+    expect(note).toMatch(
+      /morecount is above zero[^.]*more performances matched[^.]*narrow down[^.]*day, genre or hall/,
+    );
+  });
+
+  it("P-N5: never gives a total of its own", () => {
+    expect(note).toMatch(/never say how many performances there are in all/);
+  });
 });

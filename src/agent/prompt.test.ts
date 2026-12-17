@@ -641,4 +641,11 @@ describe("STATIC_SYSTEM_PROMPT: playbill lead-in reminder", () => {
   it("PR-N1: for a listing, the range is never given as dates", () => {
     expect(prompt).toMatch(/for a listing[^.]*never as dates/);
   });
+
+  // PR #44 preview (Decision log "Playbill note after the preview").
+  it("PR-N2: the playbill cards are shown under the reply", () => {
+    expect(prompt).toMatch(
+      /search_events returns are shown to the visitor automatically as cards under your reply/,
+    );
+  });
 });
