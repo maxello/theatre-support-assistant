@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-13 (merge PR #44 first)
+**Next task:** US-13 (branch `feat/us-13-incremental-reindex`)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -24,7 +24,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-10 | Conversation data expiry | 3 | done | 2026-12-15 |
 | US-11 | FAQ answers with verbatim quotes (11a: KB, chunker, index load, `search_faq`; 11b: citation markers and events; 11c: citation block, designed first) | 4 | done | 2026-12-16 |
 | US-12 | Questions in other languages | 4 | done | 2026-12-17 |
-| US-13 | Incremental knowledge-base reindex | 4 | todo | |
+| US-13 | Incremental knowledge-base reindex | 4 | in progress | |
 | US-14 | Hybrid retrieval | 4 | todo | |
 | US-15 | Create a support ticket | 5 | todo | |
 | US-16 | Handoff to a human | 5 | todo | |

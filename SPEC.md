@@ -283,7 +283,7 @@ Cards and citations are produced by the server from tool and database data, neve
 - The reseed and the cleanup run independently: a failure in one does not skip the other. Any failure returns 500 with a generic body and a server log without connection details; success returns counts only. Responses send `Cache-Control: no-store`.
 - A GitHub Actions `workflow_dispatch` job calling the same endpoint on production is the manual fallback (repository secret `CRON_SECRET`, the production URL as a repository variable).
 - Vercel Hobby limits (checked 2026-12-03): cron at most once a day, invoked within the scheduled hour (±59 min), production deployments only, no retries, redirects not followed, a run may occasionally be delivered twice (the seed's advisory lock and idempotency cover it); function duration up to 300 s.
-- Freshness on deploy: every Vercel build (production and preview) runs `prisma migrate deploy`, then the seed with the real time, then the FAQ index load (from US-11a, §7.5), then `next build` (the `vercel-build` script, set as `buildCommand` in `vercel.json`; §5.9), so a new deployment never starts with stale or missing data. Preview deployments get no cron; their data is as fresh as their last build.
+- Freshness on deploy: every Vercel build (production and preview) runs `prisma migrate deploy`, then the seed with the real time, then the FAQ reindex (`npm run reindex`, §7.5; a full load until US-13), then `next build` (the `vercel-build` script, set as `buildCommand` in `vercel.json`; §5.9), so a new deployment never starts with stale or missing data. Preview deployments get no cron; their data is as fresh as their last build.
 
 ### 5.8 Proposed repository layout
 ```
@@ -407,7 +407,7 @@ Handoff flow:
 - If the knowledge base has no answer, the assistant says so and offers a support ticket or a handoff. Before stage 5 there is no ticket or handoff tool, so it says so and offers no action (Decision log "US-11 details").
 
 ### 7.5 Reindex (`npm run reindex`)
-- Trigger: manual run, or optionally GitHub Actions on push touching `kb/**`. No schedule.
+- Trigger: every Vercel build and the test global setups, or a manual run. No schedule.
 - Steps:
   1. Parse and chunk.
   2. Copy the active version to a new `index_version`.
@@ -416,7 +416,10 @@ Handoff flow:
   5. Switch `kb_index_state.active_version` only if the check passes.
   6. Prune old versions.
 - Idempotent, with clear error messages. Full evals are never triggered automatically.
-- Until US-13 (Decision log "FAQ index load"): a full load script builds a new `index_version` from `kb/*.md` and switches the pointer, with no diff and no retrieval check. Every Vercel build runs it after the seed (FTS only, no paid call), and the test global setups load `theatre_test`. US-13 replaces it with the incremental reindex and decides whether builds keep running it once stage 4b adds embeddings.
+- Check rule (Decision log "Incremental reindex"): every question in `kb/retrieval-checks.json` must have every expected chunk id in its top `FAQ_TOP_K` (4), ranked by the agent's own search code against the new version. An expected id missing from the new chunks fails the check by name.
+- When no chunk changed (same ids and hashes as the active version), no version is written; the check still runs against the active version.
+- A failed check or any error leaves the active version and its rows unchanged. Pruning keeps only the new active version.
+- Builds: `npm run reindex` replaces the full load of US-11a (Decision log "FAQ index load"). Every Vercel build runs it after the seed, and the test global setups run it on `theatre_test`; a failed check fails the build. The optional GitHub Actions trigger is not built. US-14 revisits running it in builds once embeddings are paid.
 
 ---
 
@@ -688,6 +691,7 @@ As a customer writing in another language, I want an answer in my language with 
 As the author, I want to update the FAQ files and reindex only what changed, so that the bot never runs on a broken index.
 - `npm run reindex` diffs by `content_hash`, builds a new `index_version`, runs the retrieval check and switches the active version only if it passes.
 - Test: changing one paragraph changes exactly one chunk.
+- It replaces `kb:load` in builds and test setups; a failed check fails the build (Decision log "Incremental reindex").
 - Refs: §7.2, §7.5.
 
 **US-14. Hybrid retrieval**
@@ -774,7 +778,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 4 | Cloud embedding provider and model (e.g. Voyage AI, OpenAI) | Stage 4b; compare on evals |
 | 5 | Local embedding model for the eval comparison | Stage 6 |
 | 6 | Final limit values and daily budget | Defaults in §8.3; recalibrate after stage 2 with real `usage` |
-| 7 | Retrieval check pass threshold for reindex (e.g. all must-pass questions in top-5) | Stage 4 |
+| 7 | ~~Retrieval check pass threshold for reindex~~ | Resolved: every question has every expected id in the top `FAQ_TOP_K` (4) (§7.5, Decision log "Incremental reindex") |
 | 8 | Effort level and `max_tokens` for Haiku 5.5 | Starting values set (§5.4, Decision log "Model settings"); tune with evals |
 | 9 | Answer-correctness judge: code-only vs model judge, and which model | Stage 6 |
 | 10 | ~~Hall sizes and seat layout~~ | Resolved: §4 "Halls and seat layout" (Decision log) |
@@ -962,3 +966,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-17 | Reply language reminder | Chosen by the user after the PR #43 preview: a repeated Ukrainian "Що йде цими вихідними?" got an English reply (after "Ukrainian is not Russian"); both language slips so far were playbill replies right after a `search_events` result in English (hypothesis, not proven: the model drifts to the language of the last English content). `run-agent` appends one fixed text block, after the `tool_result` blocks, to every user message that returns tool results: a reminder to write the reply in the language the Language rules set, not the language of the tool results. It is the same constant every time (no language detection, "US-12 details" stands), is never stored or replayed (history keeps text only), and does not touch the cached prefix. No prompt change. Its effect is checked on the preview and by the US-19 evals; if slips continue, the rest is a known Haiku limit. |
 | 2026-12-17 | Playbill lead-in reminder | Chosen by the user after the PR #43 preview, where playbill lead-ins again repeated the cards (titles, halls, days, even "19 і 20 грудня") in Russian, English and Ukrainian replies. Partly reverses "Playbill text next to cards", which rejected more prompt rounds: prompt rules alone did not hold, but a fixed text block next to the tool results helped in "Reply language reminder". A tool may declare one fixed note in the tool registry; when a tool-results message contains a successful call of that tool that produced at least one card, `run-agent` appends the note once, as a text block after the `tool_result` blocks and before the reply language reminder, which stays last. Only `search_events` gets a note: the performances are already shown as cards; for a listing, write a lead-in of one or two sentences with no titles, halls, genres, days, dates, times, prices or descriptions, and refer to the range only in the visitor's own relative words ("this weekend"), never as dates; an answer about one performance still names it once. The same constant every time, never stored or replayed, the cached prefix unchanged. The §6.5 prompt rule also says the range is never given as dates. Checked on the preview; the cases stay in the US-19 evals; if retelling continues, it is a known Haiku limit. `get_my_tickets` gets no note until ticket lead-ins show the same problem. |
 | 2026-12-17 | Playbill note after the preview | Chosen by the user after the PR #44 preview, where lead-ins no longer retold the cards, but: (1) they said the cards are "above" ("вище", "выше"), while they sit under the reply text (US-6b details); (2) for "How many seats are left for Small Hours?" the model searched 17-31 December (6 events, `moreCount` 4) and said "There are two upcoming performances of Small Hours", although more matches existed, without the `moreCount` rule's "more matched, narrow down". The `search_events` note and the §6.5 prompt rule say the cards are shown under the reply; the note also says that when moreCount is above zero, the reply still says more performances matched and asks the visitor to narrow down, and never says how many performances there are in all. Whether the note caused (2) is not proven (no earlier run of that question); the case goes into the US-19 evals with the others. |
+| 2026-12-17 | Incremental reindex | Chosen by the user before US-13; resolves §13 #7. (1) **Check rule:** `kb/retrieval-checks.json` lists English questions with the chunk ids expected in their results; the check passes only if every question has every expected id in its top `FAQ_TOP_K` (4, what `search_faq` gives the model), ranked by the same search code the agent uses, run against the new version before the switch. An expected id that is not in the new chunk set fails the check by name. Rejected: top-1 (FTS ties make it flaky on small edits); a pass rate (a weaker "never a broken index"). (2) **Builds:** `npm run reindex` replaces `kb:load` everywhere (`vercel-build` after the seed, the `db` and e2e global setups); a failed check fails the build and the previous version stays active. The cost of running it in builds once embeddings are paid is revisited in US-14. Rejected: manual runs per Neon branch (easy to forget; production lags the code). (3) **No changes:** when the chunks match the active version (same ids and hashes), no version is written; the check still runs against the active version and a failure exits 1. Rejected: a new version on every run (a write on every build). (4) **Prune:** after a switch only the new active version stays, as with the full load. Rejected: keeping the previous one (no rollback procedure; git holds the KB history). (5) **Not built:** the optional GitHub Actions trigger on `kb/**` (builds already reindex) (§7.5, §5.7, §13 #7) |
