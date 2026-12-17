@@ -40,7 +40,7 @@
 - Demo limits layer: per visitor, per IP, message length, daily budget (§8.3).
 - Daily scheduled job: relative-date reseed plus cleanup of expired demo data.
 - Eval set and a manual eval runner that produces a report.
-- Incremental knowledge-base reindex script (hash-based) with a cheap retrieval check. It runs manually, or on push when FAQ files change. It has no schedule.
+- Incremental knowledge-base reindex script (hash-based) with a cheap retrieval check. It runs in every Vercel build and test setup, or manually. It has no schedule (Decision log "Incremental reindex").
 
 ### Out of scope (deliberately)
 - Buying or booking tickets, payments, seat holds, concurrent access.
