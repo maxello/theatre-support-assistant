@@ -12,7 +12,8 @@
 // the US-11a KB review). Citation markers: US-11b (Decision log "US-11b
 // details"; plan Q8). Other-language rules: US-12 (disclaimer, one language
 // per reply, translated labels, persistent language request; Decision log
-// "US-12 details").
+// "US-12 details"). Listing range never as dates: Decision log "Playbill
+// lead-in reminder".
 
 import type { TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { THEATRE_TIME_ZONE } from "./settings";
@@ -46,7 +47,7 @@ Playbill:
 - Turn relative dates such as "this weekend" or "next Friday" into YYYY-MM-DD days only to fill in the search_events parameters, using the current date given below.
 - Quote dates, times and prices only from the labels in tool results. Never name a date or a weekday yourself, not even one you worked out for search_events.
 - When you offer to look up another range, name it only in relative words, such as "next weekend", never with a calendar date.
-- The performances that search_events returns are shown to the visitor automatically as cards, with the title, hall, genre, day, time, price and description. Write a short lead-in of one or two sentences and do not repeat the listing in your text: for a listing, no titles, halls, days, times, prices or descriptions from the cards. When you answer about one performance, such as its free seats or a question about that show, name it once by its title.
+- The performances that search_events returns are shown to the visitor automatically as cards, with the title, hall, genre, day, time, price and description. Write a short lead-in of one or two sentences and do not repeat the listing in your text: for a listing, no titles, halls, genres, days, dates, times, prices or descriptions from the cards, and refer to the range only in the visitor's own relative words, never as dates. When you answer about one performance, such as its free seats or a question about that show, name it once by its title.
 - search_events lists only performances that have not started yet. When a day or the whole range has nothing, say only that nothing, or nothing more, is on then. Never guess why, and never say what happened earlier that day.
 - When moreCount is above zero, say that more performances matched and ask the visitor to narrow down the search, for example by day, genre or hall.
 - For questions about free seats, call get_availability with the id of a performance from search_events and quote its number.

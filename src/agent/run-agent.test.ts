@@ -2492,3 +2492,229 @@ describe("runAgent: reply language reminder (US-12)", () => {
     );
   });
 });
+
+// ---- fix/playbill-lead-in: tool result notes --------------------------------
+
+// Decision log "Playbill lead-in reminder" (SPEC §6.5; plan N1-N8): a tool
+// may declare one fixed note. When a tool-results message has a successful
+// call of that tool that produced at least one card, the core appends the
+// note once, after the tool_result blocks and before the reply language
+// reminder. Never stored; system and tool definitions unchanged.
+describe("runAgent: tool result notes (fix/playbill-lead-in)", () => {
+  const TEST_NOTE = "Note: the shows above are already shown as cards.";
+  const NOTE_BLOCK = { type: "text", text: TEST_NOTE };
+
+  const NotedInput = z.object({ ids: z.array(z.uuid()) }).strict();
+
+  const notedCardTool = defineTool({
+    name: "noted_card_tool",
+    description: "Finds shows, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async (input) => ({ ids: input.ids }),
+    cards: (output) => output.ids.map(cardOf),
+    resultNote: TEST_NOTE,
+  });
+
+  const notedNotFoundTool = defineTool({
+    name: "noted_not_found_tool",
+    description: "Finds nothing, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async () => {
+      throw new ToolResultError(NOT_FOUND_TEXT);
+    },
+    cards: (output) => output.ids.map(cardOf),
+    resultNote: TEST_NOTE,
+  });
+
+  const notedBadOutputTool = defineTool({
+    name: "noted_bad_output_tool",
+    description: "Returns the wrong shape, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async () => ({ ids: "not-an-array" }) as never,
+    cards: (output) => output.ids.map(cardOf),
+    resultNote: TEST_NOTE,
+  });
+
+  const NOTE_TOOLS: AnyAgentTool[] = [
+    echoTool,
+    cardTool,
+    notedCardTool,
+    notedNotFoundTool,
+    notedBadOutputTool,
+  ];
+
+  const okResult = (id: string, ids: string[]) => ({
+    type: "tool_result",
+    tool_use_id: id,
+    content: JSON.stringify({ ids }),
+  });
+  const errorResult = (id: string, content: string) => ({
+    type: "tool_result",
+    tool_use_id: id,
+    content,
+    is_error: true,
+  });
+
+  // One tool-use step with the given blocks, then a short final answer.
+  const afterCalls = (blocks: unknown[]) =>
+    run([reply(blocks, "tool_use"), reply([text("Here you are.")])], {
+      tools: NOTE_TOOLS,
+    });
+
+  it("N1: a noted call with cards gets the note after its result, before the reminder", async () => {
+    const ids = CARD_EVENT_IDS.slice(0, 2);
+    const r = await afterCalls([toolUse("tu_1", "noted_card_tool", { ids })]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", ids),
+      NOTE_BLOCK,
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N2: two noted calls in one iteration give the note once, after all results", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_card_tool", { ids: [CARD_EVENT_IDS[0]] }),
+      toolUse("tu_2", "card_tool", { ids: [CARD_EVENT_IDS[1]] }),
+      toolUse("tu_3", "noted_card_tool", { ids: [CARD_EVENT_IDS[2]] }),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", [CARD_EVENT_IDS[0]]),
+      okResult("tu_2", [CARD_EVENT_IDS[1]]),
+      okResult("tu_3", [CARD_EVENT_IDS[2]]),
+      NOTE_BLOCK,
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it.each([
+    [
+      "invalid input",
+      toolUse("tu_1", "noted_card_tool", {
+        ids: [CARD_EVENT_IDS[0]],
+        extra: true,
+      }),
+      TOOL_ERROR.invalidInput,
+    ],
+    [
+      "a tool result error",
+      toolUse("tu_1", "noted_not_found_tool", { ids: [CARD_EVENT_IDS[0]] }),
+      NOT_FOUND_TEXT,
+    ],
+    [
+      "invalid output",
+      toolUse("tu_1", "noted_bad_output_tool", { ids: [CARD_EVENT_IDS[0]] }),
+      TOOL_ERROR.failed,
+    ],
+  ])("N3: no note for a failed noted call (%s)", async (_, block, error) => {
+    const r = await afterCalls([block]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      errorResult("tu_1", error),
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N4: no note for a noted call with zero cards", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_card_tool", { ids: [] }),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", []),
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N5: no note for a tool with cards but without a note", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "card_tool", { ids: [CARD_EVENT_IDS[0]] }),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", [CARD_EVENT_IDS[0]]),
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N6: one failed and one successful noted call give the note once", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_not_found_tool", { ids: [CARD_EVENT_IDS[0]] }),
+      toolUse("tu_2", "noted_card_tool", { ids: [CARD_EVENT_IDS[1]] }),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      errorResult("tu_1", NOT_FOUND_TEXT),
+      okResult("tu_2", [CARD_EVENT_IDS[1]]),
+      NOTE_BLOCK,
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N7: the note is not stored and not sent in a later turn's history", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_card_tool", { ids: [CARD_EVENT_IDS[0]] }),
+    ]);
+    // The note reached the model in this turn.
+    expect(JSON.stringify(requestAt(r.model, 1).messages)).toContain(TEST_NOTE);
+
+    const saved = savedTurn(r.fake);
+    expect(saved.text).toBe("Here you are.");
+    expect(JSON.stringify(saved)).not.toContain(TEST_NOTE);
+
+    const later = await run([reply([text("You're welcome.")])], {
+      tools: NOTE_TOOLS,
+      history: [
+        { role: "user", text: USER_TEXT },
+        { role: "assistant", text: saved.text },
+        { role: "user", text: "Thanks" },
+      ],
+    });
+    expect(JSON.stringify(requestAt(later.model, 0).messages)).not.toContain(
+      TEST_NOTE,
+    );
+  });
+
+  it("N8: the note does not touch the system prompt or the tool definitions", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_card_tool", { ids: [CARD_EVENT_IDS[0]] }),
+    ]);
+
+    for (const index of [0, 1]) {
+      const request = requestAt(r.model, index);
+      expect(request.system).toEqual(buildSystem(NOW));
+      expect(request.tools).toEqual(toToolDefinitions(NOTE_TOOLS));
+      expect(JSON.stringify(request.system)).not.toContain(TEST_NOTE);
+      expect(JSON.stringify(request.tools)).not.toContain(TEST_NOTE);
+    }
+    // The note did reach the model, so the checks above are not vacuous.
+    expect(JSON.stringify(requestAt(r.model, 1).messages)).toContain(TEST_NOTE);
+  });
+
+  it("N9: once per message, not per turn: a repeat call with cards already shown gets the note again", async () => {
+    const ids = [CARD_EVENT_IDS[0]];
+    const r = await run(
+      [
+        reply([toolUse("tu_1", "noted_card_tool", { ids })], "tool_use"),
+        reply([toolUse("tu_2", "noted_card_tool", { ids })], "tool_use"),
+        reply([text("Here you are.")]),
+      ],
+      { tools: NOTE_TOOLS },
+    );
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", ids),
+      NOTE_BLOCK,
+      REMINDER_BLOCK,
+    ]);
+    expect(lastUserContent(requestAt(r.model, 2))).toEqual([
+      okResult("tu_2", ids),
+      NOTE_BLOCK,
+      REMINDER_BLOCK,
+    ]);
+  });
+});

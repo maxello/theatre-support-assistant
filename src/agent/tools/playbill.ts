@@ -161,6 +161,11 @@ export function toEventCards(output: SearchEventsOutput): CardEvent[] {
 // the cached prefix.
 const SEARCH_EVENTS_DESCRIPTION = `Searches the theatre playbill: the performances on a range of London calendar days, from date_from to date_to inclusive (at most ${MAX_RANGE_DAYS} days). Use it for any question about what is on, when a show plays or what a show is about, and again whenever the visitor refers to a performance from an earlier answer. Turn relative dates such as "this weekend" or "tomorrow" into days using the current date in the system prompt, and give both days as YYYY-MM-DD. Optional filters: genre, and hall (small is the Studio, large is the Main Hall). Returns at most ${SEARCH_LIMIT} upcoming performances in start order, each with an id, a when label and a price label, plus a range label and moreCount, the number of further matches. Quote dates, times and prices only from these labels. The visitor sees every returned performance as a card. Do not use it for seat counts (use get_availability) or for the visitor's own tickets.`;
 
+// Appended by the core after the tool results when a search produced cards
+// (Decision log "Playbill lead-in reminder"; SPEC §6.5). The same text every
+// time, no dates: it must agree with the playbill rules of the prompt.
+export const SEARCH_EVENTS_NOTE = `Note: the performances in these results are already shown to the visitor as cards. For a listing, write a lead-in of one or two sentences with no titles, halls, genres, days, dates, times, prices or descriptions, and refer to the range only in the visitor's own relative words, such as "this weekend", never as dates. When you answer about one performance, name it once by its title.`;
+
 const GET_AVAILABILITY_DESCRIPTION = `Gives the number of free seats for one upcoming performance, counted by the box office system, with its title and a when label. Use it when the visitor asks how many seats are left or whether a performance still has seats. event_id is the id of a performance from a search_events result in this turn; call search_events first if you do not have one. Do not use it for prices, seat positions or the visitor's own tickets, and do not use ids from earlier answers. A performance that is unknown, cancelled or already started gives a not-found error.`;
 
 export function createPlaybillTools(data: PlaybillData): AnyAgentTool[] {
@@ -197,6 +202,7 @@ export function createPlaybillTools(data: PlaybillData): AnyAgentTool[] {
         };
       },
       cards: toEventCards,
+      resultNote: SEARCH_EVENTS_NOTE,
     }),
     defineTool({
       name: "get_availability",

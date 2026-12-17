@@ -28,6 +28,12 @@
 // emitted after its cards, right before `done`; any other id, or a broken
 // marker, flags the reply `unsourced`. A fallback has neither.
 //
+// Result notes (Decision log "Playbill lead-in reminder"): a tool may declare
+// one fixed note. A tool-results message with a successful call of that tool
+// that produced at least one card gets the note once, after the tool_result
+// blocks and before the reply language reminder, which stays last. Never
+// stored; the system prompt and tool definitions are unchanged.
+//
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
 
@@ -295,6 +301,8 @@ export async function runAgent(
     record: ToolCallRecord;
     cards: CardEvent[];
     sources: StoredCitation[];
+    // The tool's result note, when this call succeeded with cards.
+    note: string | null;
   }> {
     const startedAt = elapsedNow();
     const started = clock();
@@ -337,6 +345,11 @@ export async function runAgent(
         },
         cards: error ? [] : cards,
         sources: error ? [] : sources,
+        // This call's own cards, before the turn-level dedup.
+        note:
+          !error && cards.length > 0
+            ? (toolsByName.get(block.name)?.resultNote ?? null)
+            : null,
       };
     };
 
@@ -479,12 +492,22 @@ export async function runAgent(
         fallback = FALLBACK.generic;
         break;
       }
+      // One note per tool per message, in first-call order.
+      const notes = new Map<string, string>();
+      for (const [index, outcome] of outcomes.entries()) {
+        const name = blocks[index].name;
+        if (outcome.note && !notes.has(name)) notes.set(name, outcome.note);
+      }
       messages.push(
         { role: "assistant", content: message.content },
         {
           role: "user",
           content: [
             ...outcomes.map((outcome) => outcome.result),
+            ...[...notes.values()].map((note) => ({
+              type: "text" as const,
+              text: note,
+            })),
             { type: "text", text: REPLY_LANGUAGE_REMINDER },
           ],
         },

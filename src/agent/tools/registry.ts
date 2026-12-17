@@ -39,6 +39,10 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   // What the model gets and `tool_calls` stores instead of the full output
   // (US-7a), validated with `schema`; cards still use the full output.
   forModel?: { schema: z.ZodType; view(output: z.output<O>): unknown };
+  // A fixed text the core appends after the tool results when a successful
+  // call of this tool produced at least one card (Decision log "Playbill
+  // lead-in reminder"). Never stored; not part of the tool definition.
+  resultNote?: string;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
