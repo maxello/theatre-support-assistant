@@ -39,7 +39,8 @@ Arguments:
   | `frontend-design` skill (applies `DESIGN.md`) | stage 1.5, together with `DESIGN.md`; before any story that changes markup after it |
 
 ## Review
-- Review the implementer's plan when the user pastes it. Review code from the repository itself: `git diff`, `git log`, the files, and the checks (lint, typecheck, format check, tests). Do not rely on the implementer's summary.
+- Review the implementer's plan when the user pastes it. Review code from the repository itself: `git diff`, `git log`, the files. Do not rely on the implementer's summary.
+- Checks: read the `## Checks` section of the implementer's plan file (commit hash and each check's summary line). If `HEAD` is that commit and the tree is clean, trust its `test:db` and e2e results and run only the fast checks (lint, typecheck, format check, `npm test`). Otherwise ask the implementer to rerun the checks; don't rerun the full `test:db` or e2e yourself (`/open-pr` runs everything again before the PR). Run a single DB test file only to settle a specific doubt.
 - Check against the story's acceptance criteria, the SPEC sections it references, and the hard rules in `CLAUDE.md`.
 - The implementer's plan and review reports are in `plans/` (`<branch>_plan.md`, `review-<branch>-code*.md`, `review-<branch>-security*.md`). Read them there. Before the plan is approved it is still the plan-mode file under a generated name: read the newest `*.md` in `plans/`.
 - Review agents: the implementer reports `code-reviewer` and `security-reviewer` findings without fixing them. Triage each against the code: confirmed (with a follow-up prompt), false positive (with the reason), or needs a check. The user makes the final call. Use the agents' "What I checked" to decide where to look deeper; "No findings" never replaces your own review.
