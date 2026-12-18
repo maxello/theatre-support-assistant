@@ -14,9 +14,22 @@
 // and its rows stay as they were. The check ranks with the agent's own
 // search (sanitizeFaqQuery, searchFaqChunks, FAQ_TOP_K).
 //
+// Vectors (US-14a; Decision log "Hybrid retrieval plan"): a new version
+// copies the vectors of its unchanged chunks for every model, with or
+// without an embedder (with no vectors in the database this is exactly
+// US-13). With an embedder, changed and added chunks, and unchanged ones
+// with no vector for its model, are embedded with it; such a missing vector
+// alone makes the index out of date. Embedding runs before the lock
+// transaction (a slow embedder must not hold the lock, a connection and the
+// 30 s transaction); the diff inside the lock decides, and anything it
+// needs that was not embedded before (another run switched the version
+// meanwhile) is embedded inside the lock. With an embedder the check ranks
+// with strict hybrid search: an embedder failure rolls back.
+//
 // Takes the client, the chunks, the checks and the clock as arguments: no
 // next/*, no env.
 
+import { z } from "zod";
 import { FAQ_TOP_K, sanitizeFaqQuery } from "@/agent/tools/faq";
 import {
   evaluateCheck,
@@ -25,7 +38,12 @@ import {
 } from "@/db/kb/checks";
 import type { KbChunk } from "@/db/kb/chunk";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { searchFaqChunks, type FaqDb } from "./faq";
+import {
+  embedTexts,
+  toVectorLiteral,
+  type Embedder,
+} from "./embeddings/embedder";
+import { searchFaqChunks, searchFaqHybrid, type FaqDb } from "./faq";
 
 export type ReindexResult =
   | { upToDate: true; version: number; checks: number }
@@ -81,13 +99,19 @@ async function runChecks(
   checks: RetrievalChecks,
   version: number,
   knownIds: ReadonlySet<string>,
+  embedder: Embedder | undefined,
 ): Promise<void> {
   const failures: CheckFailure[] = [];
   for (const check of checks.checks) {
     const query = sanitizeFaqQuery(check.question);
-    const hits = query
-      ? await searchFaqChunks(db, query, FAQ_TOP_K, version)
-      : [];
+    const hits = !query
+      ? []
+      : embedder
+        ? await searchFaqHybrid(db, embedder, query, FAQ_TOP_K, {
+            version,
+            strict: true,
+          })
+        : await searchFaqChunks(db, query, FAQ_TOP_K, version);
     const failure = evaluateCheck(
       check,
       hits.map((hit) => hit.id),
@@ -100,14 +124,79 @@ async function runChecks(
   }
 }
 
+const vectorKey = (chunk: Pick<KbChunk, "id" | "contentHash">) =>
+  `${chunk.id}\u0000${chunk.contentHash}`;
+
+// Ids of the version's chunks that have a vector for the model.
+async function coveredIds(
+  db: FaqDb,
+  version: number,
+  model: string,
+): Promise<Set<string>> {
+  const rows = await db.$queryRaw<unknown[]>`
+    SELECT chunk_id AS "chunkId" FROM faq_embeddings
+     WHERE index_version = ${version} AND model = ${model}`;
+  return new Set(ChunkIdRows.parse(rows).map((r) => r.chunkId));
+}
+
+const ChunkIdRows = z.array(z.strictObject({ chunkId: z.string().min(1) }));
+
+// Before the lock: embed every chunk that the active version, as read now,
+// has no vector for under the embedder's model.
+async function embedBeforeLock(
+  db: PrismaClient,
+  chunks: readonly KbChunk[],
+  embedder: Embedder,
+): Promise<Map<string, number[]>> {
+  const state = await db.kbIndexState.findUnique({ where: { id: 1 } });
+  const active = state?.activeVersion ?? null;
+  const hashes = new Map<string, string>();
+  let covered = new Set<string>();
+  if (active !== null) {
+    const rows = await db.faqChunk.findMany({
+      where: { indexVersion: active },
+      select: { id: true, contentHash: true },
+    });
+    for (const row of rows) hashes.set(row.id, row.contentHash);
+    covered = await coveredIds(db, active, embedder.model);
+  }
+  const needed = chunks.filter(
+    (chunk) =>
+      hashes.get(chunk.id) !== chunk.contentHash || !covered.has(chunk.id),
+  );
+  return embedChunks(embedder, needed);
+}
+
+async function embedChunks(
+  embedder: Embedder,
+  chunks: readonly KbChunk[],
+): Promise<Map<string, number[]>> {
+  const vectors = await embedTexts(
+    embedder,
+    chunks.map((chunk) => chunk.indexText),
+    "document",
+  );
+  return new Map(chunks.map((chunk, i) => [vectorKey(chunk), vectors[i]]));
+}
+
+export interface ReindexOptions {
+  // Embeds changed, added and uncovered chunks; ranks the check with hybrid.
+  embedder?: Embedder;
+}
+
 export async function reindexKb(
   db: PrismaClient,
   chunks: readonly KbChunk[],
   checks: RetrievalChecks,
   now: Date,
+  options: ReindexOptions = {},
 ): Promise<ReindexResult> {
   assertChunks(chunks);
   const knownIds = new Set(chunks.map((chunk) => chunk.id));
+  const { embedder } = options;
+  const embedded = embedder
+    ? await embedBeforeLock(db, chunks, embedder)
+    : new Map<string, number[]>();
 
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${KB_LOCK_KEY}::bigint)`;
@@ -138,8 +227,24 @@ export async function reindexKb(
     const added = toWrite.length - changed;
     const removed = activeRows.filter((r) => !knownIds.has(r.id)).length;
 
-    if (active !== null && toWrite.length === 0 && removed === 0) {
-      await runChecks(tx, checks, active, knownIds);
+    // Unchanged chunks with no vector for the embedder's model.
+    const covered =
+      embedder && active !== null
+        ? await coveredIds(tx, active, embedder.model)
+        : new Set<string>();
+    const uncovered = embedder
+      ? chunks.filter(
+          (chunk) => unchangedIds.includes(chunk.id) && !covered.has(chunk.id),
+        )
+      : [];
+
+    if (
+      active !== null &&
+      toWrite.length === 0 &&
+      removed === 0 &&
+      uncovered.length === 0
+    ) {
+      await runChecks(tx, checks, active, knownIds, embedder);
       return { upToDate: true, version: active, checks: checks.checks.length };
     }
 
@@ -182,7 +287,37 @@ export async function reindexKb(
            AND id IN (${Prisma.join(toWrite.map((chunk) => chunk.id))})`;
     }
 
-    await runChecks(tx, checks, version, knownIds);
+    // Unchanged chunks keep their vectors, for every model.
+    if (active !== null && unchangedIds.length > 0) {
+      await tx.$executeRaw`
+        INSERT INTO faq_embeddings (index_version, chunk_id, model, embedding)
+        SELECT ${version}, chunk_id, model, embedding
+          FROM faq_embeddings
+         WHERE index_version = ${active}
+           AND chunk_id IN (${Prisma.join(unchangedIds)})`;
+    }
+
+    if (embedder) {
+      const toEmbed = [...toWrite, ...uncovered];
+      const leftovers = toEmbed.filter((c) => !embedded.has(vectorKey(c)));
+      if (leftovers.length > 0) {
+        for (const [key, vector] of await embedChunks(embedder, leftovers)) {
+          embedded.set(key, vector);
+        }
+      }
+      if (toEmbed.length > 0) {
+        await tx.$executeRaw`
+          INSERT INTO faq_embeddings (index_version, chunk_id, model, embedding)
+          VALUES ${Prisma.join(
+            toEmbed.map(
+              (chunk) =>
+                Prisma.sql`(${version}, ${chunk.id}, ${embedder.model}, ${toVectorLiteral(embedded.get(vectorKey(chunk))!)}::vector)`,
+            ),
+          )}`;
+      }
+    }
+
+    await runChecks(tx, checks, version, knownIds, embedder);
 
     await tx.kbIndexState.upsert({
       where: { id: 1 },

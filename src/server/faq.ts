@@ -15,6 +15,13 @@
 import { z } from "zod";
 import { FaqHit, type FaqData } from "@/agent/tools/faq";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import {
+  embedTexts,
+  toVectorLiteral,
+  type Embedder,
+} from "./embeddings/embedder";
+import { FAQ_CANDIDATE_DEPTH, fuseRanks } from "./faq-fusion";
+import { logError } from "./log";
 
 const FaqHits = z.array(FaqHit);
 
@@ -58,7 +65,186 @@ export async function searchFaqChunks(
   return FaqHits.parse(rows);
 }
 
-export function createFaqData(db: PrismaClient): FaqData {
+// --- Vector and hybrid search (SPEC §7.3; Decision log "Hybrid retrieval
+// plan"; US-14a) ---
+//
+// One statement ranks both legs over one version (the active one, read in
+// the same statement, or an explicit one): the FTS leg with the query and
+// order of searchFaqChunks, the vector leg by cosine similarity for the
+// embedder's model at or above its threshold, each cut to
+// FAQ_CANDIDATE_DEPTH, ties by id. The distance is computed only inside
+// CASE WHEN e.model = <model>: PostgreSQL does not guarantee the order of
+// WHERE conditions, and CASE is its documented way to force it, so another
+// model's vectors of another dimension are never compared
+// (https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-EXPRESS-EVAL).
+// The fusion is fuseRanks (faq-fusion.ts), in TS.
+
+const Candidate = FaqHit.extend({
+  ftsRank: z.number().int().positive().nullable(),
+  vecRank: z.number().int().positive().nullable(),
+});
+type Candidate = z.infer<typeof Candidate>;
+const Candidates = z.array(Candidate);
+
+async function rankFaqCandidates(
+  db: FaqDb,
+  query: string,
+  vector: readonly number[],
+  embedder: Embedder,
+  version?: number,
+): Promise<Candidate[]> {
+  const ver =
+    version === undefined
+      ? Prisma.sql`SELECT active_version AS v FROM kb_index_state WHERE id = 1`
+      : Prisma.sql`SELECT ${version}::int AS v`;
+  const rows = await db.$queryRaw<unknown[]>`
+    WITH ver AS (${ver}),
+    chunks AS (
+      SELECT c.* FROM faq_chunks c JOIN ver ON c.index_version = ver.v
+    ),
+    q AS (
+      SELECT replace(plainto_tsquery('english', ${query})::text, '&', '|')::tsquery AS q
+    ),
+    fts AS (
+      SELECT c.id,
+             (row_number() OVER (ORDER BY ts_rank(c.tsv, q.q) DESC, c.id))::int AS r
+        FROM chunks c CROSS JOIN q
+       WHERE c.tsv @@ q.q
+       ORDER BY r
+       LIMIT ${FAQ_CANDIDATE_DEPTH}
+    ),
+    dist AS (
+      SELECT e.chunk_id AS id,
+             CASE WHEN e.model = ${embedder.model}
+                  THEN e.embedding <=> ${toVectorLiteral(vector)}::vector
+             END AS d
+        FROM faq_embeddings e JOIN ver ON e.index_version = ver.v
+       WHERE e.model = ${embedder.model}
+    ),
+    vec AS (
+      SELECT id, (row_number() OVER (ORDER BY d, id))::int AS r
+        FROM dist
+       -- NaN (a zero-norm vector) sorts above every number: never a hit.
+       WHERE d IS NOT NULL AND d <> 'NaN'::float8
+         AND 1 - d >= ${embedder.threshold}::float8
+       ORDER BY r
+       LIMIT ${FAQ_CANDIDATE_DEPTH}
+    )
+    SELECT c.id,
+           c.section_path AS "sectionPath",
+           c.text,
+           c.source,
+           c.content_hash AS "contentHash",
+           fts.r AS "ftsRank",
+           vec.r AS "vecRank"
+      FROM chunks c
+      LEFT JOIN fts ON fts.id = c.id
+      LEFT JOIN vec ON vec.id = c.id
+     WHERE fts.r IS NOT NULL OR vec.r IS NOT NULL`;
+  return Candidates.parse(rows);
+}
+
+const toHit = ({ id, sectionPath, text, source, contentHash }: Candidate) =>
+  FaqHit.parse({ id, sectionPath, text, source, contentHash });
+
+function legIds(
+  candidates: Candidate[],
+  rank: (c: Candidate) => number | null,
+): string[] {
+  return candidates
+    .filter((c) => rank(c) !== null)
+    .sort((a, b) => rank(a)! - rank(b)!)
+    .map((c) => c.id);
+}
+
+function fused(candidates: Candidate[], ids: string[]): FaqHit[] {
+  const byId = new Map(candidates.map((c) => [c.id, c]));
+  return ids.map((id) => toHit(byId.get(id)!));
+}
+
+async function embedQuery(
+  embedder: Embedder,
+  query: string,
+): Promise<number[]> {
+  const [vector] = await embedTexts(embedder, [query], "query");
+  return vector;
+}
+
+// Vector-only ranking, for the 14b comparison; never an agent backend.
+// Strict: errors are rethrown.
+export async function searchFaqByVector(
+  db: FaqDb,
+  embedder: Embedder,
+  query: string,
+  limit: number,
+  version?: number,
+): Promise<FaqHit[]> {
+  const vector = await embedQuery(embedder, query);
+  const candidates = await rankFaqCandidates(
+    db,
+    query,
+    vector,
+    embedder,
+    version,
+  );
+  const ids = legIds(candidates, (c) => c.vecRank).slice(0, limit);
+  return fused(candidates, ids);
+}
+
+export interface HybridSearchOptions {
+  version?: number;
+  // No FTS fallback: errors are rethrown (the reindex check).
+  strict?: boolean;
+}
+
+// Hybrid ranking. Not strict (the agent): any failure of the vector leg
+// (embedding or SQL) is logged by name only and the FTS search runs as its
+// own statement instead. The query is embedded as given: search_faq has
+// already passed it through sanitizeFaqQuery.
+export async function searchFaqHybrid(
+  db: FaqDb,
+  embedder: Embedder,
+  query: string,
+  limit: number,
+  options: HybridSearchOptions = {},
+): Promise<FaqHit[]> {
+  try {
+    const vector = await embedQuery(embedder, query);
+    const candidates = await rankFaqCandidates(
+      db,
+      query,
+      vector,
+      embedder,
+      options.version,
+    );
+    const ids = fuseRanks(
+      legIds(candidates, (c) => c.ftsRank),
+      legIds(candidates, (c) => c.vecRank),
+      limit,
+    );
+    return fused(candidates, ids);
+  } catch (error) {
+    if (options.strict) throw error;
+    logError("faq.hybrid", error);
+    return searchFaqChunks(db, query, limit, options.version);
+  }
+}
+
+export type FaqDataOptions =
+  { backend: "fts" } | { backend: "hybrid"; embedder: Embedder };
+
+// FTS by default (what the app uses). The hybrid backend is not wired into
+// the app in US-14a.
+export function createFaqData(
+  db: PrismaClient,
+  options: FaqDataOptions = { backend: "fts" },
+): FaqData {
+  if (options.backend === "hybrid") {
+    const { embedder } = options;
+    return {
+      search: (query, limit) => searchFaqHybrid(db, embedder, query, limit),
+    };
+  }
   return {
     search: (query, limit) => searchFaqChunks(db, query, limit),
   };

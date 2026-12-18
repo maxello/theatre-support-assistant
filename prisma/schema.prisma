@@ -1,17 +1,20 @@
 // Prisma schema (SPEC §4). The connection URL is set in prisma.config.ts
 // (Prisma 7). Seeded tables, demo visitors and sessions (US-1), and
 // conversations with their messages and tool calls (US-5a); message cards
-// (US-6a); the FAQ index (US-11a).
+// (US-6a); the FAQ index (US-11a); FAQ embeddings with pgvector (US-14a).
 
 generator client {
   provider        = "prisma-client"
   output          = "../src/generated/prisma"
-  // Partial unique index on event_tickets (one valid ticket per event and seat).
-  previewFeatures = ["partialIndexes"]
+  // Partial unique index on event_tickets (one valid ticket per event and seat);
+  // the pgvector extension in the datasource (US-14a).
+  previewFeatures = ["partialIndexes", "postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
+  // pgvector for faq_embeddings (US-14a).
+  extensions = [vector]
 }
 
 enum Role {
@@ -265,7 +268,7 @@ model UsageCounter {
 // `id` is the stable chunk id (section path + paragraph index); a load
 // writes a whole new `index_version`. `text` is the verbatim markdown body;
 // `tsv` is filled by the load (section path weighted A, text D) for FTS.
-// No embedding column until US-14.
+// Vectors live in faq_embeddings, one row per model (US-14a).
 model FaqChunk {
   indexVersion Int                      @map("index_version")
   id           String
@@ -276,9 +279,28 @@ model FaqChunk {
   updatedAt    DateTime                 @map("updated_at") @db.Timestamptz(3)
   tsv          Unsupported("tsvector")?
 
+  embeddings FaqEmbedding[]
+
   @@id([indexVersion, id])
   @@index([tsv], type: Gin)
   @@map("faq_chunks")
+}
+
+// One chunk's vector for one embedding model (SPEC §4, §7.3; Decision log
+// "Hybrid retrieval plan"; US-14a). The vector has no fixed dimension, so
+// several models sit side by side; it is read and written with raw SQL only
+// (an Unsupported field is not in the client). Deleted with its chunk, so
+// pruning a version removes its vectors. No ANN index (exact scan).
+model FaqEmbedding {
+  indexVersion Int                   @map("index_version")
+  chunkId      String                @map("chunk_id")
+  model        String
+  embedding    Unsupported("vector")
+
+  chunk FaqChunk @relation(fields: [indexVersion, chunkId], references: [indexVersion, id], onDelete: Cascade)
+
+  @@id([indexVersion, chunkId, model])
+  @@map("faq_embeddings")
 }
 
 // The active FAQ index version (SPEC §4, §7.5; US-11a): a single row with
