@@ -191,10 +191,49 @@ export async function searchFaqByVector(
   return fused(candidates, ids);
 }
 
+// Every chunk of the version with a vector for `model`, with its cosine
+// similarity to `vector` (1 - distance, computed in SQL as the vector leg
+// does), in vector-leg order (distance, then id), with no threshold and no
+// limit; NaN distances are left out as in the vector leg. For the 14b
+// comparison's calibration only, never the agent or search_faq.
+const SimilarityRows = z.array(
+  z.strictObject({ id: z.string().min(1), similarity: z.number() }),
+);
+
+export async function faqVectorSimilarities(
+  db: FaqDb,
+  model: string,
+  vector: readonly number[],
+  version?: number,
+): Promise<{ id: string; similarity: number }[]> {
+  const ver =
+    version === undefined
+      ? Prisma.sql`SELECT active_version AS v FROM kb_index_state WHERE id = 1`
+      : Prisma.sql`SELECT ${version}::int AS v`;
+  const rows = await db.$queryRaw<unknown[]>`
+    WITH ver AS (${ver}),
+    dist AS (
+      SELECT e.chunk_id AS id,
+             CASE WHEN e.model = ${model}
+                  THEN e.embedding <=> ${toVectorLiteral(vector)}::vector
+             END AS d
+        FROM faq_embeddings e JOIN ver ON e.index_version = ver.v
+       WHERE e.model = ${model}
+    )
+    SELECT id, (1 - d)::float8 AS similarity
+      FROM dist
+     WHERE d IS NOT NULL AND d <> 'NaN'::float8
+     ORDER BY d, id`;
+  return SimilarityRows.parse(rows);
+}
+
 export interface HybridSearchOptions {
   version?: number;
   // No FTS fallback: errors are rethrown (the reindex check).
   strict?: boolean;
+  // The query's vector, embedded by the caller with embedTexts (the reindex
+  // check embeds before its lock). The agent path never sets it.
+  queryVector?: readonly number[];
 }
 
 // Hybrid ranking. Not strict (the agent): any failure of the vector leg
@@ -209,7 +248,7 @@ export async function searchFaqHybrid(
   options: HybridSearchOptions = {},
 ): Promise<FaqHit[]> {
   try {
-    const vector = await embedQuery(embedder, query);
+    const vector = options.queryVector ?? (await embedQuery(embedder, query));
     const candidates = await rankFaqCandidates(
       db,
       query,

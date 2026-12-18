@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { readRetrievalChecks, type RetrievalChecks } from "@/db/kb/checks";
 import { chunkMarkdown, type KbChunk } from "@/db/kb/chunk";
 import { chunkKb, readKbFiles } from "@/db/kb/files";
+import type { PrismaClient } from "@/generated/prisma/client";
 import {
   createStubEmbedder,
   StubEmbedderError,
@@ -398,6 +399,92 @@ describe("reindexKb with an embedder", () => {
     },
     TIMEOUT,
   );
+
+  // US-14b AC4 (plan R12): the check's queries are embedded before the
+  // advisory-lock transaction, one call per question. Two probes: at every
+  // query call, pg_locks (read through another pool connection) shows no
+  // holder of the reindex lock; and a db wrapper logs when $transaction is
+  // called, so every query call must come before it in the log. A row count
+  // from another connection would not tell: the transaction's writes are
+  // uncommitted until it ends.
+  describe("R12: the check's queries are embedded before the transaction", () => {
+    // pg_locks shows a bigint advisory key as classid (high half), objid
+    // (low half), objsubid 1. KB_LOCK_KEY 7_302_552 is below 2^32.
+    async function reindexLockHolders(): Promise<number> {
+      const [{ n }] = await db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_locks
+         WHERE locktype = 'advisory' AND classid = 0 AND objid = 7302552
+           AND objsubid = 1 AND granted
+           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+      return n;
+    }
+
+    function probed() {
+      const log: ("query" | "transaction")[] = [];
+      const lockHolders: number[] = [];
+      const embedder = stub({
+        beforeEmbed: async (call) => {
+          if (call.purpose !== "query") return;
+          log.push("query");
+          lockHolders.push(await reindexLockHolders());
+        },
+      });
+      const client = new Proxy(db, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target);
+          if (prop === "$transaction") {
+            return (...args: unknown[]) => {
+              log.push("transaction");
+              return (value as (...a: unknown[]) => unknown).apply(
+                target,
+                args,
+              );
+            };
+          }
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }) as PrismaClient;
+      return { log, lockHolders, embedder, client };
+    }
+
+    function expectQueriesFirst(
+      log: readonly string[],
+      lockHolders: readonly number[],
+      embedder: StubEmbedder,
+    ): void {
+      expect(queryCalls(embedder)).toHaveLength(CHECKS.checks.length);
+      expect(lockHolders).toEqual(CHECKS.checks.map(() => 0));
+      expect(log.filter((e) => e === "transaction")).toHaveLength(1);
+      expect(log.lastIndexOf("query")).toBeLessThan(log.indexOf("transaction"));
+    }
+
+    it(
+      "R12a: a new version",
+      async () => {
+        const { log, lockHolders, embedder, client } = probed();
+        const result = await reindexKb(client, BASE, CHECKS, NOW, { embedder });
+
+        expect(result.upToDate).toBe(false);
+        expectQueriesFirst(log, lockHolders, embedder);
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "R12b: an index that is up to date",
+      async () => {
+        await reindexKb(db, BASE, CHECKS, NOW, { embedder: stub() });
+        const { log, lockHolders, embedder, client } = probed();
+        const result = await reindexKb(client, BASE, CHECKS, LATER, {
+          embedder,
+        });
+
+        expect(result.upToDate).toBe(true);
+        expectQueriesFirst(log, lockHolders, embedder);
+      },
+      TIMEOUT,
+    );
+  });
 });
 
 describe("reindexKb without an embedder", () => {
