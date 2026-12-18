@@ -194,13 +194,13 @@ async function main(): Promise<void> {
     const calibration = calibrateThreshold(rows, FAQ_TOP_K, ftsRefused);
     if (!calibration) {
       console.log(
-        "No valid threshold: no candidate above every FTS-refused off-domain best keeps a pair, or the rounded midpoint fails.",
+        "No valid threshold: FTS finds every off-domain question (H is undefined), no candidate above every FTS-refused off-domain best keeps a pair, or the rounded midpoint fails.",
       );
       process.exitCode = 1;
       return;
     }
     console.log(
-      `Calibrated threshold: ${calibration.threshold} (H = highest best of the off-domain questions FTS refuses ${calibration.offBest.toFixed(4)} (${calibration.offBestId ?? "none"}), L = weakest counted pair ${calibration.weakestPair.toFixed(4)}, margin L - H ${(calibration.weakestPair - calibration.offBest).toFixed(4)}); pairs hit ${calibration.pairsHit}/${calibration.pairsTotal}, off-domain refused ${calibration.offRefused}/${calibration.offTotal}, of those FTS refuses ${calibration.noFtsRefused}/${calibration.noFtsTotal}.`,
+      `Calibrated threshold: ${calibration.threshold} (H = highest best of the off-domain questions FTS refuses ${calibration.offBest.toFixed(4)} (${calibration.offBestId}), L = weakest counted pair ${calibration.weakestPair.toFixed(4)}, margin L - H ${(calibration.weakestPair - calibration.offBest).toFixed(4)}); pairs hit ${calibration.pairsHit}/${calibration.pairsTotal}, off-domain refused ${calibration.offRefused}/${calibration.offTotal}, of those FTS refuses ${calibration.noFtsRefused}/${calibration.noFtsTotal}.`,
     );
   } finally {
     await db.$disconnect();

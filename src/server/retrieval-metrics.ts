@@ -157,13 +157,13 @@ export function sweep(
 // them, L the lowest similarity among the pairs counted at the highest
 // valid candidate with the most pairs; the threshold is (H + L) / 2 rounded
 // to 3 decimals, if that value still refuses them all and keeps the same
-// pair count. null when no candidate above H keeps a pair or the rounded
-// midpoint fails.
+// pair count. null when no candidate above H keeps a pair, the rounded
+// midpoint fails, or H is undefined (no off-domain question FTS refuses has
+// a vector ranking).
 export interface Calibration extends SweepRow {
   offBest: number;
-  // The question that sets H; null when FTS refuses no off-domain question
-  // with a vector ranking (H is then 0).
-  offBestId: string | null;
+  // The question that sets H.
+  offBestId: string;
   weakestPair: number;
 }
 
@@ -175,21 +175,23 @@ export function calibrateThreshold(
   const valid = sweep(rows, k, ftsRefused).filter(
     (r) => r.noFtsRefused === r.noFtsTotal && r.pairsHit > 0,
   );
-  if (valid.length === 0) return null;
-  const most = Math.max(...valid.map((r) => r.pairsHit));
-  // Candidates are sorted highest first: the first at `most` is the highest.
-  const level = valid.find((r) => r.pairsHit === most)!;
-  const weakestPair = Math.min(...countedPairs(rows, k, level.threshold));
   let offBest = 0;
   let offBestId: string | null = null;
   for (const r of rows) {
     if (r.kind !== "off-domain" || !ftsRefused.has(r.id)) continue;
     const best = bestOf(r.similarities);
-    if (best !== null && best > offBest) {
+    if (best !== null && (offBestId === null || best > offBest)) {
       offBest = best;
       offBestId = r.id;
     }
   }
+  // H is undefined: nothing to refuse, so no threshold follows from the rule.
+  if (offBestId === null) return null;
+  if (valid.length === 0) return null;
+  const most = Math.max(...valid.map((r) => r.pairsHit));
+  // Candidates are sorted highest first: the first at `most` is the highest.
+  const level = valid.find((r) => r.pairsHit === most)!;
+  const weakestPair = Math.min(...countedPairs(rows, k, level.threshold));
 
   const threshold = Math.round(((offBest + weakestPair) / 2) * 1000) / 1000;
   if (!(threshold > 0 && threshold <= 1)) return null;

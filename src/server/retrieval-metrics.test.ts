@@ -234,6 +234,10 @@ describe("calibrateThreshold", () => {
     expect(calibrateThreshold(pairAndOff(0.5, 0.9), K, O1)).toBeNull();
   });
 
+  it("M5: null when FTS finds every off-domain question (H is undefined)", () => {
+    expect(calibrateThreshold(ROWS, K, new Set())).toBeNull();
+  });
+
   it("M6: the midpoint is rounded to 3 decimals", () => {
     // (0.7 + 0.71234) / 2 = 0.70617.
     expect(calibrateThreshold(pairAndOff(0.71234, 0.7), K, O1)).toEqual({
