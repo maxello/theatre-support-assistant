@@ -124,7 +124,9 @@ async function rankFaqCandidates(
     vec AS (
       SELECT id, (row_number() OVER (ORDER BY d, id))::int AS r
         FROM dist
-       WHERE d IS NOT NULL AND 1 - d >= ${embedder.threshold}::float8
+       -- NaN (a zero-norm vector) sorts above every number: never a hit.
+       WHERE d IS NOT NULL AND d <> 'NaN'::float8
+         AND 1 - d >= ${embedder.threshold}::float8
        ORDER BY r
        LIMIT ${FAQ_CANDIDATE_DEPTH}
     )

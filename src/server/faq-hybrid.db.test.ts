@@ -258,6 +258,44 @@ describe("searchFaqByVector", () => {
   );
 
   it(
+    "V7: an all-zero stored vector (float4 underflow) never counts as a hit",
+    async () => {
+      const [{ saved }] = await db.$queryRaw<{ saved: string }[]>`
+        SELECT embedding::text AS saved FROM faq_embeddings
+         WHERE index_version = ${active} AND chunk_id = ${ID.late}
+           AND model = ${MODEL}`;
+      await db.$executeRaw`
+        UPDATE faq_embeddings SET embedding = '[0,0,0,0]'::vector
+         WHERE index_version = ${active} AND chunk_id = ${ID.late}
+           AND model = ${MODEL}`;
+      try {
+        expect(
+          await searchFaqByVector(db, stub(), OFF_DOMAIN, FAQ_TOP_K),
+        ).toEqual([]);
+        expect(
+          await searchFaqHybrid(db, stub(), OFF_DOMAIN, FAQ_TOP_K),
+        ).toEqual([]);
+        expect(
+          ids(
+            await searchFaqByVector(
+              db,
+              stub(),
+              PARAPHRASE,
+              FAQ_CANDIDATE_DEPTH,
+            ),
+          ),
+        ).not.toContain(ID.late);
+      } finally {
+        await db.$executeRaw`
+          UPDATE faq_embeddings SET embedding = ${saved}::vector
+           WHERE index_version = ${active} AND chunk_id = ${ID.late}
+             AND model = ${MODEL}`;
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     "V6: another model's vectors of another dimension in the same version raise no error",
     async () => {
       const wide = "stub-hybrid-wide";
