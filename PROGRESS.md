@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-13 (branch `feat/us-13-incremental-reindex`)
+**Next task:** US-14a (branch `feat/us-14a-hybrid-search`)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -24,8 +24,8 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-10 | Conversation data expiry | 3 | done | 2026-12-15 |
 | US-11 | FAQ answers with verbatim quotes (11a: KB, chunker, index load, `search_faq`; 11b: citation markers and events; 11c: citation block, designed first) | 4 | done | 2026-12-16 |
 | US-12 | Questions in other languages | 4 | done | 2026-12-17 |
-| US-13 | Incremental knowledge-base reindex | 4 | review | |
-| US-14 | Hybrid retrieval | 4 | todo | |
+| US-13 | Incremental knowledge-base reindex | 4 | done | 2026-12-17 |
+| US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection; 14b: Ollama embedder and comparison; 14c: cloud provider, production on hybrid) | 4 | in progress | |
 | US-15 | Create a support ticket | 5 | todo | |
 | US-16 | Handoff to a human | 5 | todo | |
 | US-17 | Operator panel | 5 | todo | |
@@ -239,7 +239,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [ ] The moreCount case (a reply after a search with `moreCount` above zero) did not come up in the recheck: the model searched the weekend only. Covered by the note text and P-N4 only; for the US-19 evals.
   - If retelling continues after this fix, it is a known Haiku limit (Decision log "Playbill lead-in reminder"); the cases stay in the US-19 evals.
 - US-13 (reviewed 2026-12-17, branch `feat/us-13-incremental-reindex`, `a3bd2e3`): `npm run reindex` (`scripts/reindex.ts`) replaces `kb:load` in `vercel-build` (migrate → seed → reindex → next build) and both global setups; `scripts/load-kb.ts`, `src/db/kb/load.ts` and `load.db.test.ts` removed (L1-L6 re-covered by D1-D14). Core `reindexKb` in `src/server/kb-reindex.ts` (plan Q2: `src/db` never imports `src/server`): input checks (empty, duplicate id) before the DB; one transaction with the advisory lock; diff by id and `content_hash`; unchanged rows copied with `updated_at` and `tsv`; the check ranks the new version inside the transaction with the agent's own search (`sanitizeFaqQuery`, `searchFaqChunks(db, query, FAQ_TOP_K, version)`, the no-version path still one statement); switch and prune only after it passes; no changes → no write, check against the active version. `kb/retrieval-checks.json`: 12 questions over the 10 `##` sections (schema and pure `evaluateCheck` in `src/db/kb/checks.ts`; an unreadable file names itself). Decision log "Incremental reindex"; §13 #7 resolved. Checks (tech lead, on `a3bd2e3`): lint, typecheck, format check, `npm test` 1291/1291, `test:db` 303/303, e2e 102/102. Review agents: no code or security findings; one SPEC finding (§2 "In scope" still named a push trigger), fixed by the tech lead. Notes:
-  - For US-14: the diff is by `content_hash` only, so a change of the `tsv` formula or of the embedding model never recomputes copied rows; decide there (e.g. a model id per row).
+  - For US-14: the diff is by `content_hash` only, so a change of the `tsv` formula or of the embedding model never recomputes copied rows. Resolved for vectors by Decision log "Hybrid retrieval plan" (vectors per model); a `tsv` formula change still needs a manual full reindex.
   - Post-merge checks:
     - [x] The PR's Vercel preview build log shows the reindex line (a new version on the first build against Neon `preview`, or "up to date"), and FAQ answers with quotes still work on the preview. Done (user, 2026-12-17, PR #45): "FAQ index is up to date (version 19); 12 checks passed." (the earlier `kb:load` builds left the same chunks, so no write); "Can I return my ticket?" got the returns rule with the "From our house rules" citation block.
     - [ ] After the merge, the production build log shows the reindex line.

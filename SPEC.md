@@ -161,7 +161,8 @@ Postgres on Neon with the `pgvector` extension. Field names are indicative.
 | `messages` | id, conversation_id, client_message_id (unique per conversation), role (`user`/`assistant`/`operator`/`notice`), text, citations (jsonb), cards (jsonb, nullable), unsourced (bool), created_at | `notice` covers system lines like "Transferring you to the duty manager" |
 | `tool_calls` | id, message_id, tool, input (jsonb), result (jsonb), is_error, started_at, duration_ms | Shown in the operator log |
 | `support_tickets` | id, conversation_id (nullable for seed), visitor_id (nullable), type (`ticket`/`handoff`), category, subject, reason, summary_en, original_text, status (`open`/`in_progress`/`resolved`), operator_id, idempotency_key (unique), is_seed, seed_source_id (nullable; set on a visitor's copy of a seed ticket, unique with visitor_id), created_at | Partial unique index: one open `handoff` per conversation |
-| `faq_chunks` | id (stable), index_version, source, section_path, text, content_hash, updated_at, tsv (tsvector), embedding (vector, nullable until hybrid) | |
+| `faq_chunks` | id (stable), index_version, source, section_path, text, content_hash, updated_at, tsv (tsvector) | |
+| `faq_embeddings` | index_version, chunk_id, model, embedding (pgvector `vector`, no fixed dimension) | One row per chunk and embedding model, so several models sit side by side; deleted with its chunk (Decision log "Hybrid retrieval plan") |
 | `kb_index_state` | active_version, updated_at | Pointer swap after a successful retrieval check |
 | `usage_counters` | scope (`visitor`/`ip`/`global`), key, window_date, messages, logins, input_tokens, cached_input_tokens, cache_creation_input_tokens, output_tokens, cost_usd_micros | Shared storage for limits (serverless); one row per (scope, key, UTC day). `messages` counts chat messages, `logins` demo logins (IP rows); tokens and cost only on the global row (Decision log "US-9a plan review") |
 
@@ -201,7 +202,7 @@ Next.js App Router on Vercel (TypeScript)
    │     loop, tools, iteration limit, tool timeouts, authorization by userId
    │            │
    ▼            ▼                    ▼
-Neon Postgres   Claude API          Embeddings provider (cloud; stage 4b)
+Neon Postgres   Claude API          Embeddings provider (local Ollama in dev; cloud in 14c)
 (data+pgvector) (Haiku 5.5)
 ```
 
@@ -393,9 +394,10 @@ Handoff flow:
 
 ### 7.3 Retrieval (accepted plan)
 1. **Stage 4a:** Postgres full-text search (`tsvector`, English config) only. It works for questions in any language because queries are in English.
-2. **Stage 4b:** a cloud embedding model for both indexing and queries (same model; changing it requires a full reindex), plus hybrid ranking (vector + keyword).
-3. **A local embedding model is not deployed.** It is used only in evals, which run locally: index a copy with the local model and compare.
-4. Numbers for "FTS vs hybrid" and "cloud vs local" go in the README.
+2. **Stage 4b** (US-14a/b/c, Decision log "Hybrid retrieval plan"): an embedding model for both indexing and queries (the same model; vectors are stored per model, so a model change embeds every chunk again), plus hybrid ranking (vector + keyword, reciprocal rank fusion). A vector hit counts only above a per-model similarity threshold, so an off-domain question can still find nothing and the assistant refuses honestly. Embedders sit behind one interface: a deterministic stub (tests), a local model through Ollama (14b; dev and comparisons only), a cloud model (14c; production).
+3. **A local embedding model is not deployed.** It runs only on the dev machine (Ollama), for development and the retrieval comparison.
+4. Backends: the agent's `search_faq` uses FTS or hybrid, chosen by server configuration; production stays on FTS until 14c. Vector-only ranking exists only in the comparison, never as an agent backend.
+5. Numbers for "FTS vs vector vs hybrid" and "cloud vs local" go in the README.
 
 *Why not a local model in production:* the same model must embed both documents and every incoming question. On Vercel serverless, loading local model weights on each cold start is slow and close to the function size limits. A cloud model is one HTTP call.
 
@@ -411,7 +413,7 @@ Handoff flow:
 - Steps:
   1. Parse and chunk.
   2. Copy the active version to a new `index_version`.
-  3. Diff by `content_hash`: re-embed only changed chunks, delete removed ones.
+  3. Diff by `content_hash`: unchanged chunks keep their vectors for each model; changed and added chunks are embedded with the configured embedder; removed ones are deleted. A model with no vectors yet gets all of them.
   4. Run the **cheap retrieval check** (no chat model): `kb/retrieval-checks.json` lists questions and the chunk ids expected in the top-k.
   5. Switch `kb_index_state.active_version` only if the check passes.
   6. Prune old versions.
@@ -419,7 +421,7 @@ Handoff flow:
 - Check rule (Decision log "Incremental reindex"): every question in `kb/retrieval-checks.json` must have every expected chunk id in its top `FAQ_TOP_K` (4), ranked by the agent's own search code against the new version. An expected id missing from the new chunks fails the check by name.
 - When no chunk changed (same ids and hashes as the active version), no version is written; the check still runs against the active version.
 - A failed check or any error leaves the active version and its rows unchanged. Pruning keeps only the new active version.
-- Builds: `npm run reindex` replaces the full load of US-11a (Decision log "FAQ index load"). Every Vercel build runs it after the seed, and the test global setups run it on `theatre_test`; a failed check fails the build. The optional GitHub Actions trigger is not built. US-14 revisits running it in builds once embeddings are paid.
+- Builds: `npm run reindex` replaces the full load of US-11a (Decision log "FAQ index load"). Every Vercel build runs it after the seed, and the test global setups run it on `theatre_test`; a failed check fails the build. The optional GitHub Actions trigger is not built. US-14c revisits running it in builds once embeddings are paid; until then builds configure no embedder and write no vectors.
 
 ---
 
@@ -531,7 +533,7 @@ Categories:
 - Runs against a dedicated **Neon branch `evals`**. The runner reseeds it from a fixed `now` (mocked clock) before every run, so results are reproducible on any day.
 - Calls `runAgent` directly. The HTTP layer and demo limits are not involved.
 - Before starting, it prints the request count and estimated cost and asks for confirmation.
-- Options: `--category`, `--ids`, `--model` (Haiku 5.5 by default, Sonnet 5.5 for comparison), `--retrieval` (cheap mode, no chat model; checks retrieval only), and retrieval backend selection (FTS, hybrid, local embeddings).
+- Options: `--category`, `--ids`, `--model` (Haiku 5.5 by default, Sonnet 5.5 for comparison), `--retrieval` (cheap mode, no chat model; checks retrieval only), and retrieval backend selection (FTS, vector-only, hybrid; local or cloud embedding model).
 - Recommended after changes to chunking, prompt, model or knowledge base. A human starts it.
 
 ### 10.3 Non-English category
@@ -546,7 +548,7 @@ Categories:
 
 ### 10.4 Metrics and report
 - Metrics: retrieval hit rate (correct chunk in top-k), overall and **per question language**; tool selection and parameter accuracy; answer correctness (compared with a reference, with a model judge where needed, see §13); correct refusal rate; security pass rate.
-- Report: Markdown and JSON in `evals/reports/`, a table of cases with ✅/❌, and before/after comparisons (chunking variants, FTS vs hybrid, cloud vs local embeddings, Haiku vs Sonnet).
+- Report: Markdown and JSON in `evals/reports/`, a table of cases with ✅/❌, and before/after comparisons (chunking variants, FTS vs vector vs hybrid, cloud vs local embeddings, Haiku vs Sonnet).
 - The README shows the numbers and the decisions made from them.
 
 ---
@@ -563,7 +565,7 @@ Each stage ends with something working that can be shown. Stages are the project
 | 1.5 | **Design prototype** | Artifact prototype of the event card, ticket card and seat map; choose the theme; write `DESIGN.md` with tokens | Prototype link and `DESIGN.md`; chosen theme |
 | 2 | **Chat with tools** | `runAgent` core (no Next imports), loop with iteration limit and timeouts, `search_events`, `get_my_tickets`, `get_availability`, `get_seat_info`, streaming protocol, cards from tool data, seat map. Protection until stage 3: Console spend limit on the demo workspace plus `max_tokens`; the URL is not shared | Persona A asks "what are my tickets?" and gets a streamed answer with ticket card and seat map; "what's on this weekend?" shows event cards |
 | 3 | **Demo limits** | Limits layer (visitor, IP, logins, length, daily budget), token accounting, three-layer session expiry, limit tests with a stubbed model. **Done before the link goes public** | Limit hits show clear messages; tests green; the URL can be shared |
-| 4 | **RAG** | 4a: KB content, structural chunking, FTS, `search_faq`, server-inserted citations, refusal without a source, language behaviour (§6.4), `reindex` with retrieval check. 4b: cloud embeddings and hybrid search | FAQ answer with a verbatim quote; Ukrainian question → Ukrainian answer, one disclaimer, English quote; unknown question → honest refusal; reindex test "one paragraph changed = one chunk" |
+| 4 | **RAG** | 4a: KB content, structural chunking, FTS, `search_faq`, server-inserted citations, refusal without a source, language behaviour (§6.4), `reindex` with retrieval check. 4b: embeddings (local first, then cloud) and hybrid search | FAQ answer with a verbatim quote; Ukrainian question → Ukrainian answer, one disclaimer, English quote; unknown question → honest refusal; reindex test "one paragraph changed = one chunk" |
 | 5 | **Support tickets and operator** | `create_support_ticket`, `handoff_to_human` (idempotent), handed-off blocking, polling, operator panel with tool-call log, scoped demo queue and banner, seed support tickets, reply as operator, visitor guidance ("Open operator panel ↗" button, return hint, "Try the full flow" block, handoff suggestion) | Full loop in two tabs: complaint → handoff → operator in the second tab → reply → customer tab shows it |
 | 6 | **Evals** | Case set, runner with cost confirmation, Neon `evals` branch, report, retrieval variant comparisons, Haiku vs Sonnet | Report with ✅/❌ table and comparison numbers |
 | 7 | **Finalization and README** | Polish (responsiveness, accessibility, contrast), README (architecture, decisions, limitations, eval numbers, "Demo login is simplified; authorization checks are real"), 30-60 s GIF or video including the operator flow, screenshots | Final README and public demo |
@@ -696,9 +698,10 @@ As the author, I want to update the FAQ files and reindex only what changed, so 
 
 **US-14. Hybrid retrieval**
 As the author, I want vector plus keyword search, so that retrieval holds up on paraphrased questions.
-- A cloud embedding model embeds both chunks and queries; hybrid ranking combines it with FTS.
-- The retrieval backend can be selected, so evals can compare FTS, hybrid and local embeddings.
-- Refs: §7.3, §13 #4.
+- An embedding model embeds both chunks and queries; hybrid ranking combines it with FTS.
+- The retrieval backend can be selected, so comparisons can show FTS, vector-only and hybrid, with a local or a cloud model.
+- Delivered in three parts under one story id (Decision log "Hybrid retrieval plan"): **14a** pgvector, `faq_embeddings`, the embedder interface with a deterministic stub, vector and hybrid search, reindex rules for vectors, backend selection (production stays FTS); **14b** the Ollama embedder, a paraphrase question set and a retrieval comparison script (FTS / vector / hybrid); **14c** the cloud provider (§13 #4), the build cost, switching production to hybrid.
+- Refs: §7.3, §7.5, §13 #4, #5.
 
 #### Stage 5: Support tickets and operator
 
@@ -775,8 +778,8 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 1 | ~~Theatre name and copy tone~~ | Resolved: The Candlewick Theatre; warm box-office tone (§1, §9.1, Decision log) |
 | 2 | ~~Single theme: light or dark~~ | Resolved: dark (§9.1, Decision log) |
 | 3 | ~~Persona display names; persona D~~ | Resolved: three personas, no D (§3.3, Decision log) |
-| 4 | Cloud embedding provider and model (e.g. Voyage AI, OpenAI) | Stage 4b; compare on evals |
-| 5 | Local embedding model for the eval comparison | Stage 6 |
+| 4 | Cloud embedding provider and model (e.g. Voyage AI, OpenAI) | US-14c; compare with the local model |
+| 5 | Local embedding model for the comparison | Runtime resolved: Ollama (Decision log "Hybrid retrieval plan"); the model is chosen in US-14b |
 | 6 | Final limit values and daily budget | Defaults in §8.3; recalibrate after stage 2 with real `usage` |
 | 7 | ~~Retrieval check pass threshold for reindex~~ | Resolved: every question has every expected id in the top `FAQ_TOP_K` (4) (§7.5, Decision log "Incremental reindex") |
 | 8 | Effort level and `max_tokens` for Haiku 5.5 | Starting values set (§5.4, Decision log "Model settings"); tune with evals |
@@ -967,3 +970,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-17 | Playbill lead-in reminder | Chosen by the user after the PR #43 preview, where playbill lead-ins again repeated the cards (titles, halls, days, even "19 і 20 грудня") in Russian, English and Ukrainian replies. Partly reverses "Playbill text next to cards", which rejected more prompt rounds: prompt rules alone did not hold, but a fixed text block next to the tool results helped in "Reply language reminder". A tool may declare one fixed note in the tool registry; when a tool-results message contains a successful call of that tool that produced at least one card, `run-agent` appends the note once, as a text block after the `tool_result` blocks and before the reply language reminder, which stays last. Only `search_events` gets a note: the performances are already shown as cards; for a listing, write a lead-in of one or two sentences with no titles, halls, genres, days, dates, times, prices or descriptions, and refer to the range only in the visitor's own relative words ("this weekend"), never as dates; an answer about one performance still names it once. The same constant every time, never stored or replayed, the cached prefix unchanged. The §6.5 prompt rule also says the range is never given as dates. Checked on the preview; the cases stay in the US-19 evals; if retelling continues, it is a known Haiku limit. `get_my_tickets` gets no note until ticket lead-ins show the same problem. |
 | 2026-12-17 | Playbill note after the preview | Chosen by the user after the PR #44 preview, where lead-ins no longer retold the cards, but: (1) they said the cards are "above" ("вище", "выше"), while they sit under the reply text (US-6b details); (2) for "How many seats are left for Small Hours?" the model searched 17-31 December (6 events, `moreCount` 4) and said "There are two upcoming performances of Small Hours", although more matches existed, without the `moreCount` rule's "more matched, narrow down". The `search_events` note and the §6.5 prompt rule say the cards are shown under the reply; the note also says that when moreCount is above zero, the reply still says more performances matched and asks the visitor to narrow down, and never says how many performances there are in all. Whether the note caused (2) is not proven (no earlier run of that question); the case goes into the US-19 evals with the others. |
 | 2026-12-17 | Incremental reindex | Chosen by the user before US-13; resolves §13 #7. (1) **Check rule:** `kb/retrieval-checks.json` lists English questions with the chunk ids expected in their results; the check passes only if every question has every expected id in its top `FAQ_TOP_K` (4, what `search_faq` gives the model), ranked by the same search code the agent uses, run against the new version before the switch. An expected id that is not in the new chunk set fails the check by name. Rejected: top-1 (FTS ties make it flaky on small edits); a pass rate (a weaker "never a broken index"). (2) **Builds:** `npm run reindex` replaces `kb:load` everywhere (`vercel-build` after the seed, the `db` and e2e global setups); a failed check fails the build and the previous version stays active. The cost of running it in builds once embeddings are paid is revisited in US-14. Rejected: manual runs per Neon branch (easy to forget; production lags the code). (3) **No changes:** when the chunks match the active version (same ids and hashes), no version is written; the check still runs against the active version and a failure exits 1. Rejected: a new version on every run (a write on every build). (4) **Prune:** after a switch only the new active version stays, as with the full load. Rejected: keeping the previous one (no rollback procedure; git holds the KB history). (5) **Not built:** the optional GitHub Actions trigger on `kb/**` (builds already reindex) (§7.5, §5.7, §13 #7) |
+| 2026-12-18 | Hybrid retrieval plan | Chosen by the user before US-14; refines "Embeddings on serverless" (local first, cloud later). (1) **Split:** 14a storage, embedder interface with a deterministic stub, vector and hybrid search, reindex rules, backend selection; 14b Ollama embedder, paraphrase set, comparison script; 14c cloud provider, build cost, production on hybrid. (2) **Local runtime:** Ollama, called with `fetch` on localhost; no npm package. Rejected: transformers.js (a new dependency with a native onnxruntime binary, a Smart App Control risk on the dev machine). (3) **Storage:** a separate `faq_embeddings` table (index_version, chunk_id, model, dimension-free `vector`), so local and cloud vectors sit side by side; reindex copies a vector only for the same model and an unchanged `content_hash`, so a model change never reuses old vectors (the US-13 open point). No ANN index (about 30 chunks, an exact scan). Rejected: an `embedding` column on `faq_chunks` (one model at a time). (4) **Modes:** the comparison reports FTS, vector-only and hybrid; vector-only exists only in the comparison, the agent uses FTS or hybrid. Rejected: FTS and hybrid only (would not show what each part adds). (5) **Refusals:** a vector hit counts only above a per-model similarity threshold, calibrated in 14b, so an off-domain question still finds nothing (§4, §7.3, §7.5, §10.2, §11.2 US-14, §13 #4, #5) |
