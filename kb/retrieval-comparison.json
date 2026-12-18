@@ -1,0 +1,236 @@
+{
+  "questions": [
+    {
+      "id": "para-returns-1",
+      "kind": "paraphrase",
+      "question": "I can't make it to the show anymore, can I get my money back?",
+      "expectedIds": ["tickets/returning-a-ticket#0"]
+    },
+    {
+      "id": "para-returns-2",
+      "kind": "paraphrase",
+      "question": "How late can I cancel my booking and still be refunded?",
+      "expectedIds": ["tickets/returning-a-ticket#0"]
+    },
+    {
+      "id": "para-returns-3",
+      "kind": "paraphrase",
+      "question": "Is it possible to swap my seats for a different night?",
+      "expectedIds": ["tickets/returning-a-ticket#0"]
+    },
+    {
+      "id": "para-age-1",
+      "kind": "paraphrase",
+      "question": "Is there a minimum age for kids to come to a show?",
+      "expectedIds": ["tickets/age-limits#0"]
+    },
+    {
+      "id": "para-age-2",
+      "kind": "paraphrase",
+      "question": "Can my toddler sit on my lap without a ticket?",
+      "expectedIds": ["tickets/age-limits#0"]
+    },
+    {
+      "id": "para-age-3",
+      "kind": "paraphrase",
+      "question": "Can my twelve-year-old attend on their own?",
+      "expectedIds": ["tickets/age-limits#0"]
+    },
+    {
+      "id": "para-late-1",
+      "kind": "paraphrase",
+      "question": "My train is delayed and I'll miss the start. Will I still be let in?",
+      "expectedIds": ["visiting/late-arrival#0"]
+    },
+    {
+      "id": "para-late-2",
+      "kind": "paraphrase",
+      "question": "How early should I get there before the curtain goes up?",
+      "expectedIds": ["visiting/late-arrival#0"]
+    },
+    {
+      "id": "para-late-3",
+      "kind": "paraphrase",
+      "question": "If I step out to the toilet mid-show, can I go back to my seat?",
+      "expectedIds": ["visiting/late-arrival#0"]
+    },
+    {
+      "id": "para-cloakroom-1",
+      "kind": "paraphrase",
+      "question": "Is there somewhere to hang my jacket during the show?",
+      "expectedIds": ["visiting/cloakroom#0"]
+    },
+    {
+      "id": "para-cloakroom-2",
+      "kind": "paraphrase",
+      "question": "Can I check in a big rucksack before going in?",
+      "expectedIds": ["visiting/cloakroom#0"]
+    },
+    {
+      "id": "para-cloakroom-3",
+      "kind": "paraphrase",
+      "question": "Until when can I pick up my things after the show?",
+      "expectedIds": ["visiting/cloakroom#0"]
+    },
+    {
+      "id": "para-parking-1",
+      "kind": "paraphrase",
+      "question": "Is there anywhere to leave my vehicle nearby?",
+      "expectedIds": ["visiting/parking#0"]
+    },
+    {
+      "id": "para-parking-2",
+      "kind": "paraphrase",
+      "question": "Can a cab drop me right at the door?",
+      "expectedIds": ["visiting/parking#0"]
+    },
+    {
+      "id": "para-parking-3",
+      "kind": "paraphrase",
+      "question": "Where can I lock up my bike?",
+      "expectedIds": ["visiting/parking#0"]
+    },
+    {
+      "id": "para-dress-1",
+      "kind": "paraphrase",
+      "question": "Is formal wear required, or can I come in jeans?",
+      "expectedIds": ["visiting/dress-code#0"]
+    },
+    {
+      "id": "para-dress-2",
+      "kind": "paraphrase",
+      "question": "Will I get cold sitting through the show?",
+      "expectedIds": ["visiting/dress-code#0"]
+    },
+    {
+      "id": "para-dress-3",
+      "kind": "paraphrase",
+      "question": "Am I allowed to keep my cap on while watching?",
+      "expectedIds": ["visiting/dress-code#0"]
+    },
+    {
+      "id": "para-steps-1",
+      "kind": "paraphrase",
+      "question": "Can I get to my seat without climbing any stairs?",
+      "expectedIds": ["accessibility/step-free-access#0"]
+    },
+    {
+      "id": "para-steps-2",
+      "kind": "paraphrase",
+      "question": "Is there an elevator up to the upper level?",
+      "expectedIds": ["accessibility/step-free-access#0"]
+    },
+    {
+      "id": "para-steps-3",
+      "kind": "paraphrase",
+      "question": "Where is the disabled restroom?",
+      "expectedIds": ["accessibility/step-free-access#0"]
+    },
+    {
+      "id": "para-wheelchair-1",
+      "kind": "paraphrase",
+      "question": "I use a wheelchair; can a friend sit next to me?",
+      "expectedIds": ["accessibility/wheelchair-spaces#0"]
+    },
+    {
+      "id": "para-wheelchair-2",
+      "kind": "paraphrase",
+      "question": "Is the smaller hall suitable if I can't move out of my chair?",
+      "expectedIds": ["accessibility/wheelchair-spaces#0"]
+    },
+    {
+      "id": "para-dogs-1",
+      "kind": "paraphrase",
+      "question": "Can my service animal come into the hall with me?",
+      "expectedIds": ["accessibility/assistance-dogs#0"]
+    },
+    {
+      "id": "para-dogs-2",
+      "kind": "paraphrase",
+      "question": "Will someone give my dog something to drink?",
+      "expectedIds": ["accessibility/assistance-dogs#0"]
+    },
+    {
+      "id": "para-hearing-1",
+      "kind": "paraphrase",
+      "question": "I'm hard of hearing. Is there any listening support?",
+      "expectedIds": ["accessibility/hearing-support#0"]
+    },
+    {
+      "id": "para-hearing-2",
+      "kind": "paraphrase",
+      "question": "Do you have anything for people who find the noise too much?",
+      "expectedIds": ["accessibility/hearing-support#0"]
+    },
+    {
+      "id": "off-weather-1",
+      "kind": "off-domain",
+      "question": "Will it rain this evening?"
+    },
+    {
+      "id": "off-recipe-1",
+      "kind": "off-domain",
+      "question": "How do I make a sourdough starter?"
+    },
+    {
+      "id": "off-airport-1",
+      "kind": "off-domain",
+      "question": "Which bus goes to the airport?"
+    },
+    {
+      "id": "off-capital-1",
+      "kind": "off-domain",
+      "question": "What is the capital of Australia?"
+    },
+    {
+      "id": "off-maths-1",
+      "kind": "off-domain",
+      "question": "What is the square root of two hundred?"
+    },
+    {
+      "id": "off-bar-1",
+      "kind": "off-domain",
+      "question": "Can I buy a drink at a bar before the show?"
+    },
+    {
+      "id": "off-food-1",
+      "kind": "off-domain",
+      "question": "Do you serve food or snacks?"
+    },
+    {
+      "id": "off-wifi-1",
+      "kind": "off-domain",
+      "question": "Do you have free Wi-Fi?"
+    },
+    {
+      "id": "off-playbill-1",
+      "kind": "off-domain",
+      "question": "What's on tonight?"
+    },
+    {
+      "id": "off-photos-1",
+      "kind": "off-domain",
+      "question": "Am I allowed to take photos during the performance?"
+    },
+    {
+      "id": "off-vouchers-1",
+      "kind": "off-domain",
+      "question": "Do you sell gift vouchers?"
+    },
+    {
+      "id": "off-smoking-1",
+      "kind": "off-domain",
+      "question": "Can I smoke or vape inside the building?"
+    },
+    {
+      "id": "off-hotel-1",
+      "kind": "off-domain",
+      "question": "Is there a hotel near the theatre?"
+    },
+    {
+      "id": "off-tours-1",
+      "kind": "off-domain",
+      "question": "Do you offer backstage tours?"
+    }
+  ]
+}

@@ -24,7 +24,9 @@
 // 30 s transaction); the diff inside the lock decides, and anything it
 // needs that was not embedded before (another run switched the version
 // meanwhile) is embedded inside the lock. With an embedder the check ranks
-// with strict hybrid search: an embedder failure rolls back.
+// with strict hybrid search: an embedder failure rolls back. The check's
+// queries do not depend on the version, so they are embedded before the
+// lock as well, one call per question (US-14b; US-14a review finding 1).
 //
 // Takes the client, the chunks, the checks and the clock as arguments: no
 // next/*, no env.
@@ -94,22 +96,48 @@ function assertChunks(chunks: readonly KbChunk[]): void {
   }
 }
 
+// One sanitized query per check, with its vector when there is an
+// embedder; an empty query is not searched.
+interface CheckQuery {
+  query: string;
+  vector?: number[];
+}
+
+async function prepareChecks(
+  checks: RetrievalChecks,
+  embedder: Embedder | undefined,
+): Promise<CheckQuery[]> {
+  const prepared: CheckQuery[] = [];
+  for (const check of checks.checks) {
+    const query = sanitizeFaqQuery(check.question);
+    if (!embedder || !query) {
+      prepared.push({ query });
+      continue;
+    }
+    const [vector] = await embedTexts(embedder, [query], "query");
+    prepared.push({ query, vector });
+  }
+  return prepared;
+}
+
 async function runChecks(
   db: FaqDb,
   checks: RetrievalChecks,
+  queries: readonly CheckQuery[],
   version: number,
   knownIds: ReadonlySet<string>,
   embedder: Embedder | undefined,
 ): Promise<void> {
   const failures: CheckFailure[] = [];
-  for (const check of checks.checks) {
-    const query = sanitizeFaqQuery(check.question);
+  for (const [i, check] of checks.checks.entries()) {
+    const { query, vector } = queries[i];
     const hits = !query
       ? []
       : embedder
         ? await searchFaqHybrid(db, embedder, query, FAQ_TOP_K, {
             version,
             strict: true,
+            queryVector: vector,
           })
         : await searchFaqChunks(db, query, FAQ_TOP_K, version);
     const failure = evaluateCheck(
@@ -197,6 +225,7 @@ export async function reindexKb(
   const embedded = embedder
     ? await embedBeforeLock(db, chunks, embedder)
     : new Map<string, number[]>();
+  const queries = await prepareChecks(checks, embedder);
 
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${KB_LOCK_KEY}::bigint)`;
@@ -244,7 +273,7 @@ export async function reindexKb(
       removed === 0 &&
       uncovered.length === 0
     ) {
-      await runChecks(tx, checks, active, knownIds, embedder);
+      await runChecks(tx, checks, queries, active, knownIds, embedder);
       return { upToDate: true, version: active, checks: checks.checks.length };
     }
 
@@ -317,7 +346,7 @@ export async function reindexKb(
       }
     }
 
-    await runChecks(tx, checks, version, knownIds, embedder);
+    await runChecks(tx, checks, queries, version, knownIds, embedder);
 
     await tx.kbIndexState.upsert({
       where: { id: 1 },

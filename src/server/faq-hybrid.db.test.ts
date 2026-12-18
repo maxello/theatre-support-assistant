@@ -11,6 +11,7 @@ import {
 } from "./embeddings/stub";
 import {
   createFaqData,
+  faqVectorSimilarities,
   searchFaqByVector,
   searchFaqChunks,
   searchFaqHybrid,
@@ -596,6 +597,78 @@ describe("searchFaqHybrid", () => {
       expect(
         ids(await searchFaqHybrid(db, embedder, query, FAQ_TOP_K)),
       ).toEqual(expected);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("faqVectorSimilarities (US-14b)", () => {
+  // US-14b plan V-S1-V-S3: the calibration's unthresholded vector ranking.
+  let version = 0;
+  const SIM_A = "hybrid-test/sim-a#0";
+  const SIM_B = "hybrid-test/sim-b#0";
+  const SIM_C = "hybrid-test/sim-c#0";
+  const SIM_Z = "hybrid-test/sim-z#0";
+  const QUERY = [0.1, 1, 0, 0];
+
+  beforeAll(async () => {
+    version = active + 3000;
+    // Inserted in reverse id order; A and C equal the query's direction.
+    await insertChunk(version, SIM_C, "Third note.");
+    await insertVector(version, SIM_C, MODEL, [0.1, 1, 0, 0]);
+    await insertChunk(version, SIM_B, "Second note.");
+    await insertVector(version, SIM_B, MODEL, [0.1, 0, 1, 0]);
+    await insertVector(version, SIM_B, "stub-hybrid-other", [1, 2]);
+    await insertChunk(version, SIM_A, "First note.");
+    await insertVector(version, SIM_A, MODEL, [0.1, 1, 0, 0]);
+    // A zero vector: its cosine distance is NaN.
+    await insertChunk(version, SIM_Z, "Zero note.");
+    await insertVector(version, SIM_Z, MODEL, [0, 0, 0, 0]);
+  }, TIMEOUT);
+
+  afterAll(async () => {
+    await db.faqChunk.deleteMany({ where: { indexVersion: version } });
+  }, TIMEOUT);
+
+  it(
+    "V-S1: every chunk with a vector, 1 - distance, by distance then id, below the threshold too",
+    async () => {
+      const rows = await faqVectorSimilarities(db, MODEL, QUERY, version);
+      expect(rows.map((r) => r.id)).toEqual([SIM_A, SIM_C, SIM_B]);
+      expect(rows[0].similarity).toBeCloseTo(1, 6);
+      expect(rows[1].similarity).toBeCloseTo(1, 6);
+      // (0.1 * 0.1) / (|q| |b|) = 0.01 / 1.01, below the stub's 0.5.
+      // pgvector stores single-precision floats: 6 decimals.
+      expect(rows[2].similarity).toBeCloseTo(0.01 / 1.01, 6);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "V-S2: another model's vectors and other versions are left out",
+    async () => {
+      const other = await faqVectorSimilarities(
+        db,
+        "stub-hybrid-other",
+        [1, 2],
+        version,
+      );
+      expect(other.map((r) => r.id)).toEqual([SIM_B]);
+
+      const activeRows = await faqVectorSimilarities(db, MODEL, QUERY);
+      expect(activeRows.map((r) => r.id).sort()).toEqual(
+        FIXTURE.map((c) => c.id).sort(),
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "V-S3: a NaN distance (a zero vector) is left out",
+    async () => {
+      const rows = await faqVectorSimilarities(db, MODEL, QUERY, version);
+      expect(rows.map((r) => r.id)).not.toContain(SIM_Z);
+      expect(rows.every((r) => Number.isFinite(r.similarity))).toBe(true);
     },
     TIMEOUT,
   );

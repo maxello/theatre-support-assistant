@@ -5,6 +5,11 @@
 // global setups run it on theatre_test. A failed check exits 1 and leaves
 // the active index as it was.
 //
+// `npm run reindex -- --embedder=ollama` (US-14b; dev only, needs a local
+// Ollama with mxbai-embed-large) also writes that model's vectors and ranks
+// the check with strict hybrid search. Without the flag nothing is embedded,
+// as before; builds and test setups pass no flag.
+//
 // Errors never print a URL or a secret: a markdown or checks file error
 // names the file; any other error prints only its name and Prisma code.
 
@@ -13,10 +18,16 @@ import { KbChecksError, readRetrievalChecks } from "@/db/kb/checks";
 import { KbFormatError } from "@/db/kb/chunk";
 import { chunkKb, readKbFiles } from "@/db/kb/files";
 import {
+  createOllamaEmbedder,
+  OllamaEmbedderError,
+} from "@/server/embeddings/ollama";
+import { EmbedderOutputError } from "@/server/embeddings/embedder";
+import {
   KbReindexError,
   ReindexCheckError,
   reindexKb,
 } from "@/server/kb-reindex";
+import { CliArgsError, parseReindexArgs } from "./cli-args";
 
 // A missing file is fine when the variables are already set (e.g. Vercel).
 try {
@@ -26,6 +37,9 @@ try {
 }
 
 async function main(): Promise<void> {
+  const args = parseReindexArgs(process.argv.slice(2));
+  const embedder =
+    args.embedder === "ollama" ? createOllamaEmbedder() : undefined;
   const files = readKbFiles("kb");
   if (files.length === 0) throw new KbReindexError("no kb/*.md files found");
   const chunks = chunkKb(files);
@@ -33,7 +47,9 @@ async function main(): Promise<void> {
 
   const db = getDb();
   try {
-    const result = await reindexKb(db, chunks, checks, new Date());
+    const result = await reindexKb(db, chunks, checks, new Date(), {
+      embedder,
+    });
     if (result.upToDate) {
       console.log(
         `FAQ index is up to date (version ${result.version}); ${result.checks} checks passed.`,
@@ -66,7 +82,10 @@ function describeError(error: unknown): string {
   if (
     error instanceof KbFormatError ||
     error instanceof KbChecksError ||
-    error instanceof KbReindexError
+    error instanceof KbReindexError ||
+    error instanceof CliArgsError ||
+    error instanceof OllamaEmbedderError ||
+    error instanceof EmbedderOutputError
   ) {
     return error.message;
   }
