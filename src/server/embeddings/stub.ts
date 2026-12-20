@@ -1,6 +1,6 @@
 // Deterministic stub embedder: test-only; no factory, env var or script may
-// select it (Decision log "Hybrid retrieval plan"; US-14a). 14b's
-// configuration must not offer it either.
+// select it (Decision log "Hybrid retrieval plan"; US-14a), and ESLint
+// forbids importing it outside test files (US-14c).
 //
 // A text's vector is [BIAS, n1, n2, …]: one axis per topic, in the order of
 // `topics`, holding how many of the text's words (lowercase letter runs)

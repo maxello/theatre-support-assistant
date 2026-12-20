@@ -111,6 +111,13 @@ describe("embedTexts: output validation", () => {
     expect(embed).toHaveBeenCalledWith(TEXTS, "query");
   });
 
+  it("E10: the caller's signal is forwarded (US-14c)", async () => {
+    const { embedder, embed } = fake([[1, 0]]);
+    const { signal } = new AbortController();
+    await embedTexts(embedder, ["one"], "query", { signal });
+    expect(embed).toHaveBeenCalledWith(["one"], "query", { signal });
+  });
+
   it("E9: no error message contains the input texts", async () => {
     const outputs: number[][][] = [
       [[1, 0]],

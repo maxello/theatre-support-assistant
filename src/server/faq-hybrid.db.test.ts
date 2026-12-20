@@ -4,6 +4,7 @@ import { getDb } from "@/db/client";
 import { readRetrievalChecks, type RetrievalChecks } from "@/db/kb/checks";
 import { chunkMarkdown } from "@/db/kb/chunk";
 import { chunkKb, readKbFiles } from "@/db/kb/files";
+import type { Embedder } from "./embeddings/embedder";
 import {
   createStubEmbedder,
   StubEmbedderError,
@@ -600,6 +601,212 @@ describe("searchFaqHybrid", () => {
     },
     TIMEOUT,
   );
+});
+
+describe("createFaqData hybrid: timeout and abort (US-14c)", () => {
+  // Plan Y11-Y15 (AC4, AC7).
+
+  // The client, counting its $queryRaw calls.
+  function countingDb() {
+    const count = { queries: 0 };
+    const counted = new Proxy(db, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (property !== "$queryRaw") return value;
+        return (...args: unknown[]) => {
+          count.queries += 1;
+          return Reflect.apply(value as () => unknown, target, args as []);
+        };
+      },
+    });
+    return { counted, count };
+  }
+
+  // Never answers and ignores its signal; records it and when it aborted.
+  function silentEmbedder() {
+    const calls: { signal?: AbortSignal; abortedAfter?: number }[] = [];
+    const embedder: Embedder = {
+      model: MODEL,
+      threshold: 0.5,
+      embed: (_texts, _purpose, options) => {
+        const started = performance.now();
+        const call: (typeof calls)[number] = { signal: options?.signal };
+        calls.push(call);
+        options?.signal?.addEventListener("abort", () => {
+          call.abortedAfter = performance.now() - started;
+        });
+        return new Promise(() => {});
+      },
+    };
+    return { embedder, calls };
+  }
+
+  // A missing deadline gives null here instead of the test's own timeout.
+  const settled = <T>(promise: Promise<T>) =>
+    Promise.race([
+      promise,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
+    ]);
+
+  it(
+    "Y11: an embedder that never answers gives the FTS result after 2 s",
+    async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { embedder, calls } = silentEmbedder();
+        const query = "secret cloakroom question";
+        const hits = await settled(
+          createFaqData(db, { backend: "hybrid", embedder }).search(
+            query,
+            FAQ_TOP_K,
+            new AbortController().signal,
+          ),
+        );
+
+        expect(hits).toEqual(await searchFaqChunks(db, query, FAQ_TOP_K));
+        expect(ids(hits ?? [])).toContain(ID.cloakroom);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].abortedAfter).toBeGreaterThan(1_900);
+        expect(calls[0].abortedAfter).toBeLessThan(3_000);
+        expect(spy.mock.calls).toEqual([
+          ["faq.hybrid failed", { name: "EmbedTimeoutError", code: undefined }],
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "Y12: an abort cancels the embedding, with no FTS query and no log line",
+    async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { counted, count } = countingDb();
+        const { embedder, calls } = silentEmbedder();
+        const caller = new AbortController();
+        const reason = new Error("tool timed out");
+
+        const outcome = settled(
+          createFaqData(counted, { backend: "hybrid", embedder })
+            .search("cloakroom desk", FAQ_TOP_K, caller.signal)
+            .catch((error: unknown) => error),
+        );
+        await vi.waitFor(() => expect(calls).toHaveLength(1));
+        caller.abort(reason);
+
+        expect(await outcome).toBe(reason);
+        expect(calls[0].signal?.aborted).toBe(true);
+        expect(count.queries).toBe(0);
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "Y13: an already aborted call embeds, queries and logs nothing",
+    async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { counted, count } = countingDb();
+        const embedder = stub();
+        const reason = new Error("turn deadline");
+
+        const outcome = await createFaqData(counted, {
+          backend: "hybrid",
+          embedder,
+        })
+          .search("cloakroom desk", FAQ_TOP_K, AbortSignal.abort(reason))
+          .catch((error: unknown) => error);
+
+        expect(outcome).toBe(reason);
+        expect(embedder.calls).toEqual([]);
+        expect(count.queries).toBe(0);
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "Y14: a normal hybrid result with the signal passed on",
+    async () => {
+      const { counted, count } = countingDb();
+      const base = stub();
+      const signals: (AbortSignal | undefined)[] = [];
+      const embedder: Embedder = {
+        model: base.model,
+        threshold: base.threshold,
+        embed: (texts, purpose, options) => {
+          signals.push(options?.signal);
+          return base.embed(texts, purpose);
+        },
+      };
+
+      const hits = await createFaqData(counted, {
+        backend: "hybrid",
+        embedder,
+      }).search(PARAPHRASE, FAQ_TOP_K, new AbortController().signal);
+
+      expect(ids(hits)).toContain(ID.cloakroom);
+      expect(count.queries).toBe(1);
+      expect(signals).toHaveLength(1);
+      expect(signals[0]).toBeInstanceOf(AbortSignal);
+      expect(signals[0]?.aborted).toBe(false);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "Y16: an abort while the hybrid statement runs: no FTS query and no log line",
+    async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const caller = new AbortController();
+        const reason = new Error("tool timed out");
+        let queries = 0;
+        // Every statement: the caller aborts while it runs, then it fails.
+        const aborting = new Proxy(db, {
+          get(target, property) {
+            if (property !== "$queryRaw") {
+              return Reflect.get(target, property, target);
+            }
+            return async () => {
+              queries += 1;
+              caller.abort(reason);
+              throw new Error("statement failed");
+            };
+          },
+        });
+        const embedder = stub();
+
+        const outcome = await createFaqData(aborting, {
+          backend: "hybrid",
+          embedder,
+        })
+          .search("cloakroom desk", FAQ_TOP_K, caller.signal)
+          .catch((error: unknown) => error);
+
+        expect(outcome).toBe(reason);
+        expect(embedder.calls).toHaveLength(1);
+        expect(queries).toBe(1);
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it("Y15: the DB worker runs with FAQ_BACKEND=fts", () => {
+    expect(process.env.FAQ_BACKEND).toBe("fts");
+  });
 });
 
 describe("faqVectorSimilarities (US-14b)", () => {

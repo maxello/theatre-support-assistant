@@ -1,8 +1,9 @@
-// `npm run retrieval:compare [-- --calibrate]`: FTS vs vector-only vs
-// hybrid on the question set kb/retrieval-comparison.json, against the
-// active FAQ index of the database in .env (Neon dev), with the local
-// Ollama embedder (Decision log "US-14b scope"; US-14b). Manual and offline
-// only: never in CI, builds, hooks or schedules.
+// `npm run retrieval:compare [-- --embedder=ollama|openai] [--calibrate]`:
+// FTS vs vector-only vs hybrid on the question set
+// kb/retrieval-comparison.json, against the active FAQ index of the database
+// in .env (Neon dev), with the local Ollama embedder by default, or OpenAI
+// (OPENAI_API_KEY, a paid API; Decision log "US-14b scope", "US-14c scope").
+// Manual only: never in CI, builds, hooks or schedules.
 //
 // The active version is read once and pinned for the whole run. Every mode
 // is strict (no FTS fallback) and takes the top FAQ_TOP_K, queries passed
@@ -13,8 +14,8 @@
 // "US-14b scope" (3): the off-domain constraint covers only the questions
 // FTS refuses).
 //
-// The active version must have an ollama/mxbai-embed-large vector for every
-// chunk (`npm run reindex -- --embedder=ollama`), or the run exits 1.
+// The active version must have a vector of the selected model for every
+// chunk, or the run exits 1 and names the reindex command that writes them.
 
 import { z } from "zod";
 import { FAQ_TOP_K, sanitizeFaqQuery } from "@/agent/tools/faq";
@@ -26,17 +27,15 @@ import {
   readComparisonQuestions,
 } from "@/db/kb/comparison-questions";
 import { EmbedderOutputError, embedTexts } from "@/server/embeddings/embedder";
-import {
-  createOllamaEmbedder,
-  MXBAI_MODEL_ID,
-  OllamaEmbedderError,
-} from "@/server/embeddings/ollama";
+import { OllamaEmbedderError } from "@/server/embeddings/ollama";
+import { OpenAiEmbedderError } from "@/server/embeddings/openai";
 import {
   faqVectorSimilarities,
   searchFaqByVector,
   searchFaqChunks,
   searchFaqHybrid,
 } from "@/server/faq";
+import { FaqBackendConfigError } from "@/server/faq-backend";
 import {
   bestSimilarities,
   calibrateThreshold,
@@ -53,6 +52,7 @@ import {
   type SimilarityRow,
 } from "@/server/retrieval-metrics";
 import { CliArgsError, parseCompareArgs } from "./cli-args";
+import { comparisonEmbedder } from "./embedders";
 
 // A missing file is fine when the variables are already set.
 try {
@@ -72,6 +72,10 @@ const MODES: Mode[] = ["fts", "vector", "hybrid"];
 
 async function main(): Promise<void> {
   const args = parseCompareArgs(process.argv.slice(2));
+  const { embedder, reindexCommand } = comparisonEmbedder(
+    args.embedder,
+    process.env,
+  );
   const set = readComparisonQuestions();
   const db = getDb();
   try {
@@ -92,19 +96,18 @@ async function main(): Promise<void> {
     const covered = ChunkIdRows.parse(
       await db.$queryRaw<unknown[]>`
         SELECT chunk_id AS "chunkId" FROM faq_embeddings
-         WHERE index_version = ${version} AND model = ${MXBAI_MODEL_ID}`,
+         WHERE index_version = ${version} AND model = ${embedder.model}`,
     );
     const coveredIds = new Set(covered.map((r) => r.chunkId));
     const uncovered = [...knownIds].filter((id) => !coveredIds.has(id));
     if (uncovered.length > 0) {
       throw new ComparisonSetupError(
-        `${uncovered.length} of ${knownIds.size} active chunks have no ${MXBAI_MODEL_ID} vector; run \`npm run reindex -- --embedder=ollama\` first`,
+        `${uncovered.length} of ${knownIds.size} active chunks have no ${embedder.model} vector; run \`${reindexCommand}\` first`,
       );
     }
 
-    const embedder = createOllamaEmbedder();
     console.log(
-      `FAQ index version ${version}; ${MXBAI_MODEL_ID}, threshold ${embedder.threshold}; top ${FAQ_TOP_K}.`,
+      `FAQ index version ${version}; ${embedder.model}, threshold ${embedder.threshold}; top ${FAQ_TOP_K}.`,
     );
 
     const search = async (mode: Mode, query: string): Promise<string[]> => {
@@ -213,7 +216,9 @@ function describeError(error: unknown): string {
     error instanceof KbChecksError ||
     error instanceof ComparisonIdsError ||
     error instanceof ComparisonSetupError ||
+    error instanceof FaqBackendConfigError ||
     error instanceof OllamaEmbedderError ||
+    error instanceof OpenAiEmbedderError ||
     error instanceof EmbedderOutputError
   ) {
     return error.message;

@@ -3,38 +3,58 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import prettier from "eslint-config-prettier/flat";
 
+// Agent core boundary (SPEC §5.2): no Next.js, no HTTP demo limits, no
+// session reading (the userId comes from the caller).
+const agentBoundary = {
+  group: [
+    "next",
+    "next/*",
+    "@/server/limits",
+    "@/server/limits/*",
+    "**/server/limits",
+    "**/server/limits/*",
+    "@/server/session",
+    "@/server/session*",
+    "**/server/session",
+    "**/server/session*",
+  ],
+  message:
+    "src/agent/ must not import next/*, the HTTP limits layer or the session module (SPEC §5.2).",
+};
+
+// The stub embedder is test-only (Decision log "US-14c scope" (2)).
+const stubMessage =
+  "The stub embedder is test-only: import it in *.test.ts files only.";
+const stubEmbedder = {
+  regex: "(^|/)embeddings/stub(\\.[cm]?[jt]s)?$",
+  message: stubMessage,
+};
+const stubEmbedderSibling = {
+  regex: "^\\./stub(\\.[cm]?[jt]s)?$",
+  message: stubMessage,
+};
+
+const testFiles = ["**/*.test.{ts,tsx}"];
+const restrictImports = (...patterns) => ({
+  "no-restricted-imports": ["error", { patterns }],
+});
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // For one file the last matching entry's options replace the earlier ones,
+  // so every entry lists all the patterns that apply to its files.
+  { ignores: testFiles, rules: restrictImports(stubEmbedder) },
   {
-    // Agent core boundary (SPEC §5.2): no Next.js, no HTTP demo limits, no
-    // session reading (the userId comes from the caller).
+    files: ["src/server/embeddings/**"],
+    ignores: testFiles,
+    rules: restrictImports(stubEmbedder, stubEmbedderSibling),
+  },
+  { files: ["src/agent/**"], rules: restrictImports(agentBoundary) },
+  {
     files: ["src/agent/**"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "next",
-                "next/*",
-                "@/server/limits",
-                "@/server/limits/*",
-                "**/server/limits",
-                "**/server/limits/*",
-                "@/server/session",
-                "@/server/session*",
-                "**/server/session",
-                "**/server/session*",
-              ],
-              message:
-                "src/agent/ must not import next/*, the HTTP limits layer or the session module (SPEC §5.2).",
-            },
-          ],
-        },
-      ],
-    },
+    ignores: testFiles,
+    rules: restrictImports(agentBoundary, stubEmbedder),
   },
   // Must stay last: turns off rules that conflict with Prettier.
   prettier,

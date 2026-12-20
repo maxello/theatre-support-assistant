@@ -67,8 +67,11 @@ function refusalReason(value: string | undefined): string | null {
   return null;
 }
 
-// Load the test env file, then guard it. Call before anything connects.
+// Load the test env file, then guard it. Call before anything connects. Also
+// forces the FTS backend over the shell and the file, so no test process and
+// none of its children can call OpenAI (Decision log "US-14c scope" (3)).
 export function prepareTestDatabaseEnv(file: string = TEST_ENV_FILE): void {
   loadTestEnv(file);
+  process.env.FAQ_BACKEND = "fts";
   assertTestDatabaseUrls(process.env);
 }

@@ -162,12 +162,68 @@ function fused(candidates: Candidate[], ids: string[]): FaqHit[] {
   return ids.map((id) => toHit(byId.get(id)!));
 }
 
+// The chat's deadline for embedding a query, well before the core's 10 s
+// tool timeout, so the FTS fallback comes in time (Decision log "US-14c
+// scope" (4)).
+export const QUERY_EMBED_TIMEOUT_MS = 2_000;
+
+class EmbedTimeoutError extends Error {
+  name = "EmbedTimeoutError";
+}
+
+interface EmbedQueryOptions {
+  // The caller's abort: rejects with its reason.
+  signal?: AbortSignal;
+  // Unset: only the embedder's own timeout.
+  embedTimeoutMs?: number;
+}
+
+// With a signal or a deadline the embedding races an abort, so it settles in
+// time even if the embedder ignores its signal; the abort also cancels the
+// request. The first cause wins and is the error.
 async function embedQuery(
   embedder: Embedder,
   query: string,
+  { signal, embedTimeoutMs }: EmbedQueryOptions = {},
 ): Promise<number[]> {
-  const [vector] = await embedTexts(embedder, [query], "query");
-  return vector;
+  if (!signal && embedTimeoutMs === undefined) {
+    const [vector] = await embedTexts(embedder, [query], "query");
+    return vector;
+  }
+  signal?.throwIfAborted();
+
+  const controller = new AbortController();
+  const aborted = new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener(
+      "abort",
+      () => reject(controller.signal.reason),
+      { once: true },
+    );
+  });
+  const onCallerAbort = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", onCallerAbort, { once: true });
+  const timer =
+    embedTimeoutMs === undefined
+      ? undefined
+      : setTimeout(
+          () =>
+            controller.abort(
+              new EmbedTimeoutError(
+                `query embedding timed out after ${embedTimeoutMs} ms`,
+              ),
+            ),
+          embedTimeoutMs,
+        );
+  try {
+    const [vector] = await Promise.race([
+      embedTexts(embedder, [query], "query", { signal: controller.signal }),
+      aborted,
+    ]);
+    return vector;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onCallerAbort);
+  }
 }
 
 // Vector-only ranking, for the 14b comparison; never an agent backend.
@@ -227,7 +283,7 @@ export async function faqVectorSimilarities(
   return SimilarityRows.parse(rows);
 }
 
-export interface HybridSearchOptions {
+export interface HybridSearchOptions extends EmbedQueryOptions {
   version?: number;
   // No FTS fallback: errors are rethrown (the reindex check).
   strict?: boolean;
@@ -237,8 +293,10 @@ export interface HybridSearchOptions {
 }
 
 // Hybrid ranking. Not strict (the agent): any failure of the vector leg
-// (embedding or SQL) is logged by name only and the FTS search runs as its
-// own statement instead. The query is embedded as given: search_faq has
+// (embedding, its deadline or SQL) is logged by name only and the FTS search
+// runs as its own statement instead. After the caller's abort nobody waits
+// for the result: it rejects with the signal's reason, with no log line and
+// no further statement. The query is embedded as given: search_faq has
 // already passed it through sanitizeFaqQuery.
 export async function searchFaqHybrid(
   db: FaqDb,
@@ -248,7 +306,9 @@ export async function searchFaqHybrid(
   options: HybridSearchOptions = {},
 ): Promise<FaqHit[]> {
   try {
-    const vector = options.queryVector ?? (await embedQuery(embedder, query));
+    const vector =
+      options.queryVector ?? (await embedQuery(embedder, query, options));
+    options.signal?.throwIfAborted();
     const candidates = await rankFaqCandidates(
       db,
       query,
@@ -263,6 +323,7 @@ export async function searchFaqHybrid(
     );
     return fused(candidates, ids);
   } catch (error) {
+    if (options.signal?.aborted) throw options.signal.reason;
     if (options.strict) throw error;
     logError("faq.hybrid", error);
     return searchFaqChunks(db, query, limit, options.version);
@@ -272,8 +333,9 @@ export async function searchFaqHybrid(
 export type FaqDataOptions =
   { backend: "fts" } | { backend: "hybrid"; embedder: Embedder };
 
-// FTS by default (what the app uses). The hybrid backend is not wired into
-// the app in US-14a.
+// FTS by default. The app takes its options from selectFaqBackend
+// (faq-backend.ts). Hybrid embeds under the chat's deadline and the tool
+// call's signal; the FTS search has no request to cancel.
 export function createFaqData(
   db: PrismaClient,
   options: FaqDataOptions = { backend: "fts" },
@@ -281,7 +343,11 @@ export function createFaqData(
   if (options.backend === "hybrid") {
     const { embedder } = options;
     return {
-      search: (query, limit) => searchFaqHybrid(db, embedder, query, limit),
+      search: (query, limit, signal) =>
+        searchFaqHybrid(db, embedder, query, limit, {
+          signal,
+          embedTimeoutMs: QUERY_EMBED_TIMEOUT_MS,
+        }),
     };
   }
   return {
