@@ -815,9 +815,9 @@ describe("STATIC_SYSTEM_PROMPT: own support tickets (US-15b)", () => {
     );
   });
 
-  it("Q7: says plainly that there are none, or that there are more", () => {
-    expect(prompt).toMatch(
-      /when get_my_support_tickets returns no support tickets, say plainly that you see no requests to the staff\. when its morecount is above zero, say that there are more/,
+  it("Q7: none or more is said only when the visitor asked, never after the check before a request", () => {
+    expect(prompt).toContain(
+      "- when the visitor asks about their requests and get_my_support_tickets returns none, say plainly that you see no requests to the staff. when its morecount is above zero, say that there are more. when you called it only as the check before an offer or a new request, mention neither an empty result nor morecount.",
     );
   });
 
