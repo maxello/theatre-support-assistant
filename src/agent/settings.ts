@@ -14,6 +14,9 @@ export const TOOL_TIMEOUT_MS = 10_000;
 // Well below the Vercel Hobby function limit (300 s, §5.7): a killed
 // function would save nothing and leave the stream without `done`.
 export const TURN_DEADLINE_MS = 120_000;
+// After a turn-ending tool call (handoff_to_human) times out, how long the
+// core still waits for its real outcome (US-16a).
+export const HANDOFF_SETTLE_MS = 5_000;
 
 // Anthropic client: one request may not outlive the turn deadline.
 export const ANTHROPIC_TIMEOUT_MS = 45_000;

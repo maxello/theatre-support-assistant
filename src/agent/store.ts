@@ -43,7 +43,8 @@ export interface ConversationStore {
     userId: string,
   ): Promise<StoredConversation | null>;
   // The categories of the support tickets this conversation already has,
-  // oldest first (US-15a): never their text.
+  // oldest first (US-15a): never their text. Handoffs are not support
+  // tickets (US-16a).
   listLoggedSupportTickets(
     conversationId: string,
     userId: string,
@@ -70,7 +71,7 @@ export function createPrismaStore(db: PrismaClient): ConversationStore {
 
     async listLoggedSupportTickets(conversationId, userId) {
       const tickets = await db.supportTicket.findMany({
-        where: { conversationId, userId },
+        where: { conversationId, userId, type: "ticket" },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { category: true },
       });

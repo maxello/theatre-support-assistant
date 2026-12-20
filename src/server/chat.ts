@@ -91,6 +91,14 @@ export interface ChatData {
     conversationId: string;
     clientMessageId: string;
   }): Promise<SavedReply | null>;
+  // The handoff notice that answers this user message (US-16a): the first
+  // notice after it and before the next user message; with no saved reply
+  // and the conversation handed off, the first later notice. Null when
+  // there is no such user message.
+  findHandoffNotice(args: {
+    conversationId: string;
+    clientMessageId: string;
+  }): Promise<{ userMessageId: string; notice: string | null } | null>;
   loadHistory(conversationId: string): Promise<HistoryMessage[]>;
   deleteUserMessage(messageId: string): Promise<void>;
 }
@@ -206,6 +214,64 @@ export function createChatData(db: PrismaClient): ChatData {
         cards: parseStoredCards(next.cards),
         citations: parseStoredCitations(next.citations),
       };
+    },
+
+    // Decision log "US-16 scope"; plan R3, correction 1: the notice of this
+    // message's own turn (up to the next user message); a later one only for
+    // a message with no saved reply while the conversation is handed off
+    // (two tabs, both sent before the handoff).
+    async findHandoffNotice({ conversationId, clientMessageId }) {
+      const user = await db.message.findFirst({
+        where: { conversationId, clientMessageId, role: "user" },
+        select: { id: true, createdAt: true },
+      });
+      if (!user) return null;
+      const after = {
+        OR: [
+          { createdAt: { gt: user.createdAt } },
+          { createdAt: user.createdAt, id: { gt: user.id } },
+        ],
+      };
+      const nextUser = await db.message.findFirst({
+        where: { conversationId, role: "user", ...after },
+        orderBy: IN_ORDER,
+        select: { id: true, createdAt: true },
+      });
+      const before = nextUser
+        ? {
+            OR: [
+              { createdAt: { lt: nextUser.createdAt } },
+              { createdAt: nextUser.createdAt, id: { lt: nextUser.id } },
+            ],
+          }
+        : {};
+      const turn = await db.message.findMany({
+        where: {
+          conversationId,
+          role: { in: ["assistant", "notice"] },
+          AND: [after, before],
+        },
+        orderBy: IN_ORDER,
+        select: { role: true, text: true },
+      });
+      const own = turn.find((message) => message.role === "notice");
+      if (own) return { userMessageId: user.id, notice: own.text };
+      if (turn.some((message) => message.role === "assistant")) {
+        return { userMessageId: user.id, notice: null };
+      }
+      const conversation = await db.conversation.findUnique({
+        where: { id: conversationId },
+        select: { status: true },
+      });
+      if (conversation?.status !== "handed_off") {
+        return { userMessageId: user.id, notice: null };
+      }
+      const later = await db.message.findFirst({
+        where: { conversationId, role: "notice", ...after },
+        orderBy: IN_ORDER,
+        select: { text: true },
+      });
+      return { userMessageId: user.id, notice: later?.text ?? null };
     },
 
     async loadHistory(conversationId) {

@@ -61,6 +61,12 @@ enum SupportTicketCategory {
   other
 }
 
+// A request for staff, or a handoff to the duty manager (US-16a).
+enum SupportTicketType {
+  ticket
+  handoff
+}
+
 enum SupportTicketStatus {
   open
   in_progress
@@ -271,13 +277,18 @@ model ToolCall {
 //   `visitor_id`, unique together; expires by its own `last_active_at`.
 // `summary_en` is the model's English text, `original_text` the visitor's
 // message, copied by code. No foreign key to events, seats or event tickets:
-// the seed's deletes are never blocked. Handoffs (US-16) and the operator
-// (US-17) add their columns later.
+// the seed's deletes are never blocked. A handoff (US-16a) is a row of
+// `type` handoff with the model's English `reason` (also its `subject`) and
+// `category` other; at most one unresolved handoff per conversation. The
+// operator (US-17) adds its columns later.
 model SupportTicket {
   id             String                @id @default(uuid(7)) @db.Uuid
   userId         String                @map("user_id") @db.Uuid
   conversationId String?               @map("conversation_id") @db.Uuid
   visitorId      String?               @map("visitor_id") @db.Uuid
+  type           SupportTicketType     @default(ticket)
+  // Handoffs only: why the visitor was passed to a person, in English.
+  reason         String?
   category       SupportTicketCategory
   subject        String
   summaryEn      String                @map("summary_en")
@@ -297,6 +308,8 @@ model SupportTicket {
   seedSource   SupportTicket?  @relation("SeedCopies", fields: [seedSourceId], references: [id], onDelete: Restrict)
   seedCopies   SupportTicket[] @relation("SeedCopies")
 
+  // One unresolved (open or in_progress) handoff per conversation (SPEC §6.3).
+  @@unique([conversationId], map: "support_tickets_one_unresolved_handoff", where: { type: "handoff", status: { not: "resolved" } })
   @@unique([seedSourceId, visitorId])
   @@index([userId])
   @@index([conversationId])

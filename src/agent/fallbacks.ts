@@ -1,7 +1,7 @@
 // Fallback texts (SPEC §5.3, §9.1): every way a turn can end badly ends in
 // one of these, in the box-office tone. No action the agent cannot take is
-// offered: a support ticket (US-15a), but no handoff before US-16. Fixed
-// English.
+// offered: a support ticket (US-15a). A handoff is never offered here: the
+// prompt decides when (US-16a). Fixed English.
 
 export const FALLBACK = {
   iterationLimit:

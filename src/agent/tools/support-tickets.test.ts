@@ -215,3 +215,15 @@ describe("create_support_ticket run", () => {
     expect(tool.fallbackAfterSuccess).toBe(TICKET_LOGGED_FALLBACK);
   });
 });
+
+// US-16a AC7: complaints and requests for a person go to handoff_to_human.
+describe("create_support_ticket description (US-16a)", () => {
+  it("T9: sends complaints and requests for a person to handoff_to_human", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    const text = (definition.description ?? "").toLowerCase();
+    expect(text).not.toContain("when they make a complaint");
+    expect(text).toContain(
+      "do not use it for a complaint or when the visitor asks to talk to a person: use handoff_to_human",
+    );
+  });
+});

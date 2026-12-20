@@ -109,6 +109,8 @@ describe("support ticket data layer", { timeout: TIMEOUT }, () => {
         userId: emmaId,
         conversationId: conversation.id,
         visitorId: conversation.visitorId,
+        type: "ticket",
+        reason: null,
         category: "lost_property",
         subject: "Umbrella left behind",
         summaryEn: "The visitor left an umbrella in the cloakroom.",

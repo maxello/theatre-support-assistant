@@ -3,7 +3,8 @@
 // body schema (400), message length (429 `length`), conversation by (id,
 // userId, visitorId) (404); then the user message under the unique
 // (conversation_id, client_message_id). A repeated id replays its saved reply
-// (or 409, or the handed-off notice) with no limit check. A new message is
+// and its handoff notice, or ends a message of a handed-off conversation
+// with `done`, or gets 409, with no limit check (US-16a). A new message is
 // counted right before the model (budget, visitor, IP: 429 with a notice; no
 // budget check in a handed-off conversation); a rejected one is deleted
 // again. Then the turn is streamed as NDJSON, and its model usage is added to
@@ -12,6 +13,13 @@
 // `private, no-store`. After the session check, expired conversations and
 // sessions are deleted in the background (US-10); an expired conversation
 // gets the 404 of a missing one.
+//
+// Handoff (US-16a; plan R2, R3): a handoff turn streams what the core sent
+// (its reply, then the notice). A later message in a handed-off conversation
+// is saved and counted, reaches no model, and ends with `done` for the user
+// message (no notice again), live and on retry; a message sent before
+// another tab's handoff gets that notice. After a failed turn the user
+// message is kept when a notice answers it, so a retry replays the notice.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { AgentEventSchema, type AgentEvent } from "@/agent/events";
@@ -33,6 +41,7 @@ import type { AnyAgentTool } from "@/agent/tools/registry";
 import { createSeatInfoTools } from "@/agent/tools/seat-info";
 import { createMySupportTicketsTools } from "@/agent/tools/my-support-tickets";
 import { createSupportTicketTools } from "@/agent/tools/support-tickets";
+import { createHandoffTools } from "@/agent/tools/handoff";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   ChatBody,
@@ -51,6 +60,7 @@ import { createRequestLimits, type RequestLimits } from "./limits/limits";
 import { limitResponse } from "./limits/notice";
 import { logError, logLimitHit } from "./log";
 import { createFaqData } from "./faq";
+import { createHandoffData } from "./handoffs";
 import { selectFaqBackend } from "./faq-backend";
 import { isSameOrigin } from "./origin";
 import { createMyTicketsData } from "./my-tickets";
@@ -62,8 +72,6 @@ import {
   createSupportTicketsData,
 } from "./support-tickets";
 
-export const HANDED_OFF_NOTICE =
-  "I've passed this to our duty manager. They'll reply here shortly.";
 export const PENDING_REPLY_ERROR =
   "Your previous message is still being answered. Please wait a moment.";
 
@@ -79,7 +87,8 @@ export interface ChatDeps {
   data: ChatData;
   store: ConversationStore;
   // The agent's tools (US-6a playbill, US-7a tickets, US-8a seats, US-11a
-  // search_faq, US-15a create_support_ticket, US-15b get_my_support_tickets).
+  // search_faq, US-15a create_support_ticket, US-15b get_my_support_tickets,
+  // US-16a handoff_to_human).
   tools: readonly AnyAgentTool[];
   runAgent: RunAgentFn;
   // Keeps the turn alive after the response (after() in the route).
@@ -120,6 +129,7 @@ export function createChatDeps({
       ...createFaqTools(createFaqData(db, selectFaqBackend(env))),
       ...createSupportTicketTools(createSupportTicketsData(db)),
       ...createMySupportTicketsTools(createMySupportTicketsData(db)),
+      ...createHandoffTools(createHandoffData(db)),
     ],
     runAgent,
     runInBackground,
@@ -185,7 +195,17 @@ function fixedResponse(events: AgentEvent[], conversationId: string) {
   return streamResponse(stream, conversationId);
 }
 
-const notice = (): AgentEvent => ({ type: "notice", text: HANDED_OFF_NOTICE });
+const noticeEvent = (text: string): AgentEvent => ({ type: "notice", text });
+
+// How a message of a handed-off conversation ends (US-16a): the notice that
+// answers it, or `done` for the saved user message.
+const handedOffEvents = (found: {
+  userMessageId: string;
+  notice: string | null;
+}): AgentEvent[] =>
+  found.notice
+    ? [noticeEvent(found.notice)]
+    : [{ type: "done", messageId: found.userMessageId, unsourced: false }];
 
 // The route's entry. Deps that cannot be built (a configuration error) give
 // the same generic 500 as any other failure, logged by name only, before the
@@ -257,13 +277,17 @@ export async function handleChat(
       now: deps.now,
     });
 
-    // A repeated clientMessageId: replay the saved reply, repeat the
-    // handed-off notice, or 409 while the reply is not saved yet.
+    // A repeated clientMessageId: replay the saved reply and the notice that
+    // answers it, end a handed-off message with done, or 409 while the reply
+    // is not saved yet.
     if (!inserted) {
-      const reply = await deps.data.findReply({
+      const ids = {
         conversationId: conversation.id,
         clientMessageId: body.clientMessageId,
-      });
+      };
+      const reply = await deps.data.findReply(ids);
+      const handoff = await deps.data.findHandoffNotice(ids);
+      const tail = handoff?.notice ? [noticeEvent(handoff.notice)] : [];
       if (reply) {
         return fixedResponse(
           [
@@ -279,12 +303,16 @@ export async function handleChat(
               ...citation,
             })),
             { type: "done", messageId: reply.id, unsourced: reply.unsourced },
+            ...tail,
           ],
           conversation.id,
         );
       }
-      if (conversation.status === "handed_off") {
-        return fixedResponse([notice()], conversation.id);
+      if (
+        handoff &&
+        (tail.length > 0 || conversation.status === "handed_off")
+      ) {
+        return fixedResponse(handedOffEvents(handoff), conversation.id);
       }
       return json({ error: PENDING_REPLY_ERROR }, 409);
     }
@@ -306,6 +334,21 @@ export async function handleChat(
     } catch (error) {
       logError(ROUTE, error);
     }
+  };
+  // After a failed turn (US-16a): kept when a handoff notice answers it, so a
+  // retry replays the notice; kept too when that cannot be read.
+  const forgetUnansweredMessage = async () => {
+    try {
+      const found = await deps.data.findHandoffNotice({
+        conversationId,
+        clientMessageId: body.clientMessageId,
+      });
+      if (found?.notice) return;
+    } catch (error) {
+      logError(ROUTE, error);
+      return;
+    }
+    await forgetUserMessage();
   };
 
   // Counted right before the model. A limiter or database failure is a
@@ -365,12 +408,22 @@ export async function handleChat(
           onModelUsage: (call) => calls.push(call),
         },
       );
-      if (result.outcome === "handed_off") write(notice());
-      if (result.outcome === "error") await forgetUserMessage();
+      if (result.outcome === "handed_off") {
+        const found = await deps.data.findHandoffNotice({
+          conversationId,
+          clientMessageId: body.clientMessageId,
+        });
+        for (const event of handedOffEvents(
+          found ?? { userMessageId, notice: null },
+        )) {
+          write(event);
+        }
+      }
+      if (result.outcome === "error") await forgetUnansweredMessage();
     } catch (error) {
       logError(ROUTE, error);
       write({ type: "error", message: ERROR_MESSAGE });
-      await forgetUserMessage();
+      await forgetUnansweredMessage();
     } finally {
       close();
       await recordUsage();

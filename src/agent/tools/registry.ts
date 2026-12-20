@@ -8,12 +8,43 @@
 import type { Tool } from "@anthropic-ai/sdk/resources/messages";
 import { z } from "zod";
 import type { CardEvent, StoredCitation } from "../events";
+import type { ToolCallRecord } from "../store";
 
 // An expected tool failure whose message is safe to show the model, e.g.
 // "not found" (SPEC §8.1). The core returns the message as the `is_error`
 // result; any other error gives the generic tool error.
 export class ToolResultError extends Error {
   name = "ToolResultError";
+}
+
+// A tool effect that may or may not have happened (US-16a): the core ends
+// the turn with its generic error and claims neither outcome.
+export class ToolOutcomeUnknownError extends Error {
+  name = "ToolOutcomeUnknownError";
+}
+
+// The turn up to a call that ends it (US-16a): given only to an `endsTurn`
+// tool. Cards and citations are empty when no text was streamed.
+export interface TurnSoFar {
+  text: string;
+  cards: CardEvent[];
+  citations: StoredCitation[];
+  unsourced: boolean;
+  // When the core reached this call, on the clock of saveAssistantTurn, so
+  // what the call saves sorts after the visitor's message. Always set by the
+  // core; optional for direct callers.
+  at?: Date;
+  // Every tool call of the turn so far, in order, then this call as a
+  // success with `result`.
+  records(result: unknown): ToolCallRecord[];
+}
+
+// What a call that ended the turn stored (US-16a).
+export interface TurnEnd {
+  noticeId: string;
+  notice: string;
+  // The saved assistant message of the streamed text, if there was text.
+  replyId: string | null;
 }
 
 // The turn a call belongs to (US-15a), filled by the core, never by the
@@ -25,6 +56,8 @@ export interface ToolTurn {
   // The visitor's message of this turn, verbatim.
   userText: string;
   ordinal: number;
+  // Only for an `endsTurn` tool (US-16a).
+  soFar?: TurnSoFar;
 }
 
 export interface ToolContext {
@@ -60,6 +93,10 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   // tool succeeded in the turn (US-15a): its effect stands, so the visitor
   // must not be asked to send the request again.
   fallbackAfterSuccess?: string;
+  // A tool whose success ends the turn with no further model call (US-16a):
+  // it runs after the other calls of its response and writes the turn
+  // itself; the core emits what it stored.
+  endsTurn?(output: z.output<O>): TurnEnd;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

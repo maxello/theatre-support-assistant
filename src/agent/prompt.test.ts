@@ -425,12 +425,12 @@ describe("STATIC_SYSTEM_PROMPT: house rules (US-11a)", () => {
     );
   });
 
-  it("H6: with no answer, offers a support ticket, but no handoff or channel", () => {
+  it("H6: with no answer, offers a support ticket, but no other channel", () => {
     expect(prompt).toMatch(
       /when the house rules do not cover a question about the theatre or the visit, also offer to log a support ticket for the theatre's staff, and create it only after the visitor agrees/,
     );
     expect(prompt).toMatch(
-      /never offer a handoff, a website, a phone line, an email address or a desk/,
+      /never offer a website, a phone line, an email address or a desk/,
     );
   });
 
@@ -665,10 +665,11 @@ describe("STATIC_SYSTEM_PROMPT: support tickets (US-15a)", () => {
     );
   });
 
-  it("S2: a complaint is logged at once, after one question if it is unclear", () => {
+  it("S2: a complaint is handed off at once, with no clarifying question", () => {
     expect(prompt).toMatch(
-      /makes a complaint, log it with create_support_ticket at once\. if it is unclear what the complaint is about, ask one short clarifying question first/,
+      /makes a complaint[^.]*call handoff_to_human at once[^.]*no clarifying question/,
     );
+    expect(prompt).not.toMatch(/complaint, log it with create_support_ticket/);
   });
 
   it("S3: money or an exception: the rule, no decision, an offer, no outcome", () => {
@@ -685,7 +686,7 @@ describe("STATIC_SYSTEM_PROMPT: support tickets (US-15a)", () => {
 
   it("S5: promises no time or contact and offers no other channel", () => {
     expect(prompt).toMatch(
-      /never promise a time, an email or a phone call, and never offer a handoff, a website, a phone line, an email address or a desk/,
+      /never promise a time, an email or a phone call, and never offer a website, a phone line, an email address or a desk/,
     );
   });
 
@@ -722,7 +723,7 @@ describe("STATIC_SYSTEM_PROMPT: logged support tickets (US-15a preview)", () => 
 
   it("S10: logs only a request in the latest message, an offer it accepts or one it completes", () => {
     expect(prompt).toMatch(
-      /call create_support_ticket only for a request in the visitor's latest message, for an offer of yours that this message accepts, or for a complaint or request that this message completes by answering your clarifying question\./,
+      /call create_support_ticket only for a request in the visitor's latest message, for an offer of yours that this message accepts, or for a request that this message completes by answering your clarifying question\./,
     );
   });
 
@@ -826,5 +827,91 @@ describe("STATIC_SYSTEM_PROMPT: own support tickets (US-15b)", () => {
     expect(prompt).toMatch(
       /stay the same relative day, and so does "yesterday", never another day or a date/,
     );
+  });
+});
+
+// US-16a AC7 (Decision log "US-16 scope" (2); plan corrections 3 and 4):
+// when the assistant passes the visitor to a person. Prompt rules only; the
+// behaviour is checked on the preview and by evals.
+describe("STATIC_SYSTEM_PROMPT: handoff to a person (US-16a)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("HP1: a complaint or a wish to talk to a person is handed off at once: no question, no offer, no check first", () => {
+    expect(prompt).toContain(
+      "when the visitor makes a complaint, or asks to talk to a person, a human or the manager, call handoff_to_human at once: ask no clarifying question, make no offer first and do not call get_my_support_tickets before it.",
+    );
+  });
+
+  it("HP2: this comes before the rule on ambiguous requests", () => {
+    expect(prompt).toMatch(
+      /call handoff_to_human at once[^\n]*\n- this comes before the rule on ambiguous requests/,
+    );
+  });
+
+  it("HP3: only for the latest message, or an offer it accepts", () => {
+    expect(prompt).toContain(
+      "call handoff_to_human only for a complaint or a wish to talk to a person in the visitor's latest message, or for an offer of yours that this message accepts.",
+    );
+  });
+
+  it("HP4: an irritated tone gets an offer first; the call only after the visitor agrees", () => {
+    expect(prompt).toContain(
+      "when the visitor sounds irritated or upset but neither complains nor asks to talk to a person, help as usual and offer to pass the conversation to the duty manager. call handoff_to_human only after the visitor agrees.",
+    );
+  });
+
+  it("HP5: passing on a message, even to the manager, is a support ticket unless it is a complaint", () => {
+    expect(prompt).toContain(
+      'passing on a message or a request, even to the manager, such as "tell the manager i left my umbrella", is a support ticket, not a handoff, unless it is a complaint.',
+    );
+  });
+
+  it("HP6: no answer in the house rules, money, exceptions and lost property stay with support tickets", () => {
+    expect(prompt).toContain(
+      "a question the house rules do not cover, a request for money back, compensation or an exception, and lost property go to a support ticket as below, not to a handoff, unless the visitor also complains or asks to talk to a person.",
+    );
+  });
+
+  it("HP7: after a successful handoff, never a support ticket for the same matter", () => {
+    expect(prompt).toContain(
+      "after handoff_to_human succeeded, never log a support ticket for the same matter.",
+    );
+  });
+
+  it("HP8: after a failed handoff: said plainly, never claimed, and a retry or a support ticket offered", () => {
+    expect(prompt).toContain(
+      "if handoff_to_human failed, say plainly that you could not pass the conversation on, never say that it was passed on, and offer to try again or to log a support ticket for the same matter instead.",
+    );
+  });
+
+  it("HP9: no text with the call; reason and summary in English", () => {
+    expect(prompt).toContain(
+      "write no text in a response that calls handoff_to_human: the visitor gets a fixed notice from the theatre.",
+    );
+    expect(prompt).toContain(
+      "write the reason and summary of a handoff in english, whatever language the visitor writes in.",
+    );
+  });
+
+  it("HP10: never promises a time, an email or a phone call for the reply", () => {
+    expect(prompt).toContain(
+      "never promise a time, an email or a phone call for the duty manager's reply.",
+    );
+  });
+
+  it("HP11: the check for existing support tickets is never made before a handoff", () => {
+    const line =
+      "- this check is only for support tickets: never make it before handoff_to_human.";
+    expect(prompt).toContain(line);
+    expect(prompt.indexOf(line)).toBeGreaterThan(
+      prompt.indexOf("if that check fails, go on without it"),
+    );
+  });
+
+  it("HP12: the rules are in their own section, before the support ticket rules", () => {
+    const handoff = prompt.indexOf("passing the visitor to a person:");
+    const staff = prompt.indexOf("requests for staff:");
+    expect(handoff).toBeGreaterThan(-1);
+    expect(staff).toBeGreaterThan(handoff);
   });
 });
