@@ -89,8 +89,9 @@ DELETE FROM users WHERE display_name LIKE ${tagged};
 // Indexes the knowledge base into theatre_test with `npm run reindex`'s
 // script, retrieval check included (US-13; Decision log "Incremental
 // reindex"), guarding the exact env object the child process receives.
+// Always FTS, never OpenAI (US-14c).
 export function loadTestKnowledgeBase(env: NodeJS.ProcessEnv): void {
-  const childEnv = { ...env };
+  const childEnv = { ...env, FAQ_BACKEND: "fts" };
   assertTestDatabaseUrls(childEnv);
 
   const tsxCli = path.join(

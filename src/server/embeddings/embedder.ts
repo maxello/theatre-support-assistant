@@ -12,12 +12,21 @@ import { z } from "zod";
 
 export type EmbedPurpose = "document" | "query";
 
+export interface EmbedOptions {
+  // Cancels the request; the embedder then rejects with the signal's reason.
+  signal?: AbortSignal;
+}
+
 export interface Embedder {
   // The model id stored with every vector (faq_embeddings.model).
   readonly model: string;
   // A vector hit counts only at or above this cosine similarity, in (0, 1].
   readonly threshold: number;
-  embed(texts: readonly string[], purpose: EmbedPurpose): Promise<number[][]>;
+  embed(
+    texts: readonly string[],
+    purpose: EmbedPurpose,
+    options?: EmbedOptions,
+  ): Promise<number[][]>;
 }
 
 export class EmbedderConfigError extends Error {
@@ -63,11 +72,14 @@ export async function embedTexts(
   embedder: Embedder,
   texts: readonly string[],
   purpose: EmbedPurpose,
+  options?: EmbedOptions,
 ): Promise<number[][]> {
   assertEmbedderConfig(embedder);
   if (texts.length === 0) return [];
 
-  const output: unknown = await embedder.embed(texts, purpose);
+  const output: unknown = options
+    ? await embedder.embed(texts, purpose, options)
+    : await embedder.embed(texts, purpose);
   const parsed = z
     .array(Vector)
     .length(texts.length)

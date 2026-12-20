@@ -1,6 +1,6 @@
 // Ollama embedder for mxbai-embed-large (SPEC §7.3; Decision log "US-14b
 // scope"; US-14b). Dev and comparisons only: the scripts use it, the app
-// does not (14c wires the app). Server side; plain fetch, no package.
+// cannot select it (faq-backend.ts). Server side; plain fetch, no package.
 //
 // POST <baseUrl>/api/embed with { model, input, truncate: false }
 // (https://docs.ollama.com/api/embed: "If false, returns an error" for an

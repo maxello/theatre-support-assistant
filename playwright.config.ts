@@ -36,8 +36,10 @@ export default defineConfig({
     // Every spec runs from one IP, so the per-IP limits are raised through
     // their normal env variables (US-9a, plan D1); the per-visitor, length
     // and budget limits keep their defaults.
+    // FAQ_BACKEND: never OpenAI, at build or run time (US-14c).
     env: {
       CHAT_MODEL: "stub",
+      FAQ_BACKEND: "fts",
       DEMO_LOGINS_PER_IP: "10000",
       DEMO_MESSAGES_PER_IP: "10000",
     },

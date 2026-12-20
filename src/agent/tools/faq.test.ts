@@ -132,15 +132,19 @@ describe("search_faq definition", () => {
 describe("search_faq run", () => {
   it("F5: searches the sanitised query for the top 4 hits", async () => {
     const data = fakeData();
-    await call(toolOf(data), {
-      query: "Can I return a ticket? (R&B night / late)",
-    });
+    const context = ctx();
+    await toolOf(data).run(
+      { query: "Can I return a ticket? (R&B night / late)" },
+      context,
+    );
     expect(FAQ_TOP_K).toBe(4);
     expect(data.search).toHaveBeenCalledTimes(1);
     expect(data.search).toHaveBeenCalledWith(
       "Can I return a ticket R B night late",
       FAQ_TOP_K,
+      context.signal,
     );
+    expect(data.search.mock.calls[0][2]).toBe(context.signal);
   });
 
   it("F6: returns the hits in order", async () => {

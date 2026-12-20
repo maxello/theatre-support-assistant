@@ -49,6 +49,7 @@ import { createRequestLimits, type RequestLimits } from "./limits/limits";
 import { limitResponse } from "./limits/notice";
 import { logError, logLimitHit } from "./log";
 import { createFaqData } from "./faq";
+import { selectFaqBackend } from "./faq-backend";
 import { isSameOrigin } from "./origin";
 import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
@@ -83,7 +84,8 @@ export interface ChatDeps {
   lazyCleanup: LazyCleanup;
 }
 
-// The real wiring, used by the route and the DB tests.
+// The real wiring, used by the route and the DB tests. Throws on a FAQ
+// backend configuration error (US-14c).
 export function createChatDeps({
   db,
   now,
@@ -95,7 +97,8 @@ export function createChatDeps({
   now: Date;
   model: ChatModel;
   runInBackground: (task: Promise<void>) => void;
-  // Limit values and the IP secret (US-9a); tests inject their own.
+  // Limit values and the IP secret (US-9a), the FAQ backend (US-14c); tests
+  // inject their own.
   env?: Record<string, string | undefined>;
 }): ChatDeps {
   return {
@@ -108,7 +111,7 @@ export function createChatDeps({
       ...createPlaybillTools(createPlaybillData(db)),
       ...createMyTicketsTools(createMyTicketsData(db)),
       ...createSeatInfoTools(createSeatInfoData(db)),
-      ...createFaqTools(createFaqData(db)),
+      ...createFaqTools(createFaqData(db, selectFaqBackend(env))),
     ],
     runAgent,
     runInBackground,
@@ -175,6 +178,23 @@ function fixedResponse(events: AgentEvent[], conversationId: string) {
 }
 
 const notice = (): AgentEvent => ({ type: "notice", text: HANDED_OFF_NOTICE });
+
+// The route's entry. Deps that cannot be built (a configuration error) give
+// the same generic 500 as any other failure, logged by name only, before the
+// request is looked at (US-14c).
+export async function handleChatRequest(
+  request: NextRequest,
+  createDeps: () => ChatDeps,
+): Promise<Response> {
+  let deps: ChatDeps;
+  try {
+    deps = createDeps();
+  } catch (error) {
+    logError(ROUTE, error);
+    return json({ error: "Something went wrong" }, 500);
+  }
+  return handleChat(request, deps);
+}
 
 export async function handleChat(
   request: NextRequest,

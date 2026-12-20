@@ -7,8 +7,9 @@
 //
 // `npm run reindex -- --embedder=ollama` (US-14b; dev only, needs a local
 // Ollama with mxbai-embed-large) also writes that model's vectors and ranks
-// the check with strict hybrid search. Without the flag nothing is embedded,
-// as before; builds and test setups pass no flag.
+// the check with strict hybrid search. Without the flag FAQ_BACKEND decides
+// (US-14c): hybrid does the same with OpenAI (OPENAI_API_KEY, a paid API);
+// fts or unset embeds nothing. Builds pass no flag; test setups force fts.
 //
 // Errors never print a URL or a secret: a markdown or checks file error
 // names the file; any other error prints only its name and Prisma code.
@@ -17,17 +18,17 @@ import { getDb } from "@/db/client";
 import { KbChecksError, readRetrievalChecks } from "@/db/kb/checks";
 import { KbFormatError } from "@/db/kb/chunk";
 import { chunkKb, readKbFiles } from "@/db/kb/files";
-import {
-  createOllamaEmbedder,
-  OllamaEmbedderError,
-} from "@/server/embeddings/ollama";
+import { OllamaEmbedderError } from "@/server/embeddings/ollama";
 import { EmbedderOutputError } from "@/server/embeddings/embedder";
+import { OpenAiEmbedderError } from "@/server/embeddings/openai";
+import { FaqBackendConfigError } from "@/server/faq-backend";
 import {
   KbReindexError,
   ReindexCheckError,
   reindexKb,
 } from "@/server/kb-reindex";
 import { CliArgsError, parseReindexArgs } from "./cli-args";
+import { reindexEmbedder } from "./embedders";
 
 // A missing file is fine when the variables are already set (e.g. Vercel).
 try {
@@ -38,8 +39,7 @@ try {
 
 async function main(): Promise<void> {
   const args = parseReindexArgs(process.argv.slice(2));
-  const embedder =
-    args.embedder === "ollama" ? createOllamaEmbedder() : undefined;
+  const embedder = reindexEmbedder(args, process.env);
   const files = readKbFiles("kb");
   if (files.length === 0) throw new KbReindexError("no kb/*.md files found");
   const chunks = chunkKb(files);
@@ -84,7 +84,9 @@ function describeError(error: unknown): string {
     error instanceof KbChecksError ||
     error instanceof KbReindexError ||
     error instanceof CliArgsError ||
+    error instanceof FaqBackendConfigError ||
     error instanceof OllamaEmbedderError ||
+    error instanceof OpenAiEmbedderError ||
     error instanceof EmbedderOutputError
   ) {
     return error.message;

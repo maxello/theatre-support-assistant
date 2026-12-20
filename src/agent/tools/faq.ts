@@ -43,7 +43,8 @@ export const SearchFaqModelView = z.strictObject({
 
 export interface FaqData {
   // At most `limit` hits of the active index version, best first.
-  search(query: string, limit: number): Promise<FaqHit[]>;
+  // The tool call's signal cancels the search's network request, if any.
+  search(query: string, limit: number, signal?: AbortSignal): Promise<FaqHit[]>;
 }
 
 // Keeps letters, digits, apostrophes, hyphens and spaces: what a question
@@ -66,10 +67,10 @@ export function createFaqTools(data: FaqData): AnyAgentTool[] {
       description: SEARCH_FAQ_DESCRIPTION,
       input: SearchFaqInput,
       output: SearchFaqOutput,
-      async run(input) {
+      async run(input, { signal }) {
         const query = sanitizeFaqQuery(input.query);
         if (!query) return { results: [] };
-        return { results: await data.search(query, FAQ_TOP_K) };
+        return { results: await data.search(query, FAQ_TOP_K, signal) };
       },
       citations: (output: z.output<typeof SearchFaqOutput>) =>
         output.results.map((hit) => ({

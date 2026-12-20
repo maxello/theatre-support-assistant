@@ -1,7 +1,7 @@
 // Command-line flags of `npm run reindex` and `npm run retrieval:compare`
-// (US-14b). Strict: an unknown flag, a positional argument or a bad value
-// is a CliArgsError. The only embedder a script can select is Ollama; the
-// test stub is never selectable (Decision log "US-14a plan details" (3)).
+// (US-14b, US-14c). Strict: an unknown flag, a positional argument or a bad
+// value is a CliArgsError. The test stub is never selectable (Decision log
+// "US-14a plan details" (3)).
 
 import { parseArgs } from "node:util";
 
@@ -10,11 +10,15 @@ export class CliArgsError extends Error {
 }
 
 export interface ReindexArgs {
-  // The only embedder a script can select; never the test stub.
+  // Ollama is the only embedder the flag selects; OpenAI comes from
+  // FAQ_BACKEND (embedders.ts).
   embedder: "ollama" | null;
 }
 
+export type ComparisonEmbedderName = "ollama" | "openai";
+
 export interface CompareArgs {
+  embedder: ComparisonEmbedderName;
   calibrate: boolean;
 }
 
@@ -49,10 +53,17 @@ export function parseCompareArgs(argv: readonly string[]): CompareArgs {
   const { values } = strict(() =>
     parseArgs({
       args: [...argv],
-      options: { calibrate: { type: "boolean" } },
+      options: {
+        calibrate: { type: "boolean" },
+        embedder: { type: "string" },
+      },
       strict: true,
       allowPositionals: false,
     }),
   );
-  return { calibrate: values.calibrate === true };
+  const embedder = values.embedder ?? "ollama";
+  if (embedder !== "ollama" && embedder !== "openai") {
+    throw new CliArgsError('--embedder accepts only "ollama" or "openai"');
+  }
+  return { calibrate: values.calibrate === true, embedder };
 }

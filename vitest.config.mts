@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Never OpenAI in tests, whatever the shell holds (US-14c).
+    env: { FAQ_BACKEND: "fts" },
     projects: [
       {
         extends: true,

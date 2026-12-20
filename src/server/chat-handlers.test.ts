@@ -22,6 +22,7 @@ import type { LazyCleanup } from "./cleanup";
 import {
   createChatDeps,
   handleChat,
+  handleChatRequest,
   type ChatDeps,
   type RunAgentFn,
 } from "./chat-handlers";
@@ -752,6 +753,103 @@ describe("POST /api/chat: cards (US-6a)", () => {
       "search_events",
       "search_faq",
     ]);
+  });
+});
+
+// ---- US-14c: the FAQ backend -----------------------------------------------
+
+// AC3 (plan C1-C4): createChatDeps takes the backend from FAQ_BACKEND, and a
+// configuration error is a generic 500, never a silent switch to FTS.
+describe("POST /api/chat: FAQ backend (US-14c)", () => {
+  const KEY = "sk-test-zz-9f31";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function wire(env: Record<string, string | undefined>) {
+    const queryRaw = vi.fn(async () => []);
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({
+        data: [{ index: 0, embedding: new Array(3072).fill(0.01) }],
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const deps = createChatDeps({
+      db: { $queryRaw: queryRaw } as unknown as PrismaClient,
+      now: NOW,
+      model: { stream: vi.fn() } as unknown as ChatModel,
+      runInBackground: () => {},
+      env,
+    });
+    const search = () =>
+      deps.tools
+        .find((tool) => tool.name === "search_faq")!
+        .run(
+          { query: "cloakroom" },
+          {
+            userId: SESSION.userId,
+            now: NOW,
+            signal: new AbortController().signal,
+          },
+        );
+    return { search, fetch, queryRaw };
+  }
+
+  it("C1: FTS by default: one query and no request", async () => {
+    const { search, fetch, queryRaw } = wire({ OPENAI_API_KEY: KEY });
+    expect(await search()).toEqual({ results: [] });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it("C2: hybrid embeds the query with OpenAI, then runs one query", async () => {
+    const { search, fetch, queryRaw } = wire({
+      FAQ_BACKEND: "hybrid",
+      OPENAI_API_KEY: KEY,
+    });
+    expect(await search()).toEqual({ results: [] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(String(url)).toBe("https://api.openai.com/v1/embeddings");
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      `Bearer ${KEY}`,
+    );
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an invalid FAQ_BACKEND", { FAQ_BACKEND: "other" }, "FAQ_BACKEND"],
+    ["hybrid without a key", { FAQ_BACKEND: "hybrid" }, "OPENAI_API_KEY"],
+  ])("C3: %s is a configuration error", (_label, env, variable) => {
+    expect(() => wire(env)).toThrow(variable);
+  });
+
+  it("C4: failing deps give the generic 500, logged by name only", async () => {
+    const error = Object.assign(new Error("FAQ_BACKEND zz-detail"), {
+      name: "FaqBackendConfigError",
+    });
+
+    const response = await handleChatRequest(post(body()), () => {
+      throw error;
+    });
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Cache-Control")).toBe(NO_STORE);
+    expect(await response.json()).toEqual({ error: "Something went wrong" });
+    expect(consoleError.mock.calls).toEqual([
+      ["chat failed", { name: "FaqBackendConfigError", code: undefined }],
+    ]);
+  });
+
+  it("C4: working deps reach handleChat", async () => {
+    const { deps, runAgent } = makeDeps({});
+    const response = await handleChatRequest(post(body()), () => deps);
+    expectStreamHeaders(response);
+    await response.text();
+    expect(runAgent).toHaveBeenCalledTimes(1);
   });
 });
 
