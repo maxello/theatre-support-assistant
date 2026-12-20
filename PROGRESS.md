@@ -328,16 +328,17 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Review: code-reviewer one medium, fixed in `d005c07` (the saved reply had the user message's `created_at`, so a random id could sort it first; now it has the call's time and the notice 1 ms later), and two low; security-reviewer one low, the same as the code reviewer's second.
   - Known limit (accepted by the user): two tabs of one persona and visitor: a turn that started before the other tab's handoff can still save a bot reply after the notice, and a message stamped after the notice gets only `done`. A possible fix: `saveAssistantTurn` refuses to save into a handed-off conversation and the route replays the notice.
   - Until 16b: the chat does not show the notice after a reload, nor a waiting message; a later message shows no reply.
+  - For US-17: the model turns relative time words into dates in `summary_en` ("yesterday's show" became "Saturday 19 December 2026" twice on the preview; correct that time, but dates come only from code). Add a prompt rule with US-17, where the operator first sees summaries: keep the visitor's relative time words, never turn them into dates.
   - For US-17: after a resolve and a new handoff, a retry of a message sent during the first handoff replays the second notice (`findHandoffNotice` fallback). Also see the operator-history note under US-15b.
-  - Preview checks (real model), before the merge:
-    - [ ] "I want to complain about the staff at yesterday's show.": the notice at once, no question, no support ticket.
-    - [ ] "I'd like to talk to a person": the notice.
-    - [ ] An irritated message without a complaint, then "yes": an offer first, then the notice.
-    - [ ] "I want my money back": the rule, no decision, a support ticket offer (no handoff). "The show was awful, I want my money back": the notice.
-    - [ ] "Tell the manager I left my umbrella": a support ticket, not a handoff.
-    - [ ] A complaint in Ukrainian: Ukrainian before the notice, if any; `reason` and `summary_en` in English on Neon `preview`.
-    - [ ] After the notice, "Is anyone there?": no error and no reply; one notice row only.
-    - [ ] James: a complaint does not change "Also 1 open support ticket" on his card.
+  - Preview checks (real model; user, 2026-12-21, on `78fe6cb`, PR #52):
+    - [x] "I want to complain about the staff at yesterday's show.": the notice at once, no question, no support ticket. Done (user, 2026-12-21). James, from the suggestion chip.
+    - [x] "I'd like to talk to a person": the notice. Done (user, 2026-12-21).
+    - [x] An irritated message without a complaint, then "yes": an offer first, then the notice. Done (user, 2026-12-21). First try failed: "Ugh, this is so frustrating, I just want a simple answer about parking." got the parking rule and no offer, and "yes" then a clarifying question. Passed with "This is ridiculous, nobody here ever gives me a straight answer. Where am I supposed to park?": the rule, an offer, then the notice after "yes". Both messages go to the US-19 evals.
+    - [x] "I want my money back": the rule, no decision, a support ticket offer (no handoff). "The show was awful, I want my money back": the notice. Done (user, 2026-12-21).
+    - [x] "Tell the manager I left my umbrella": a support ticket, not a handoff. Done (user, 2026-12-21).
+    - [x] A complaint in Ukrainian: Ukrainian before the notice, if any; `reason` and `summary_en` in English on Neon `preview`. Done (user, 2026-12-21). Only the notice; the row's `reason` and `summary_en` in English, `original_text` the Ukrainian message.
+    - [x] After the notice, "Is anyone there?": no error and no reply; one notice row only. Done (user, 2026-12-21). Every handed-off conversation has exactly one notice.
+    - [x] James: a complaint does not change "Also 1 open support ticket" on his card. Done (user, 2026-12-21).
   - Post-merge checks:
     - [ ] The production build log: `add_handoffs` applied, the seed and the reindex passed.
     - [ ] On production, the complaint suggestion gives the notice.
