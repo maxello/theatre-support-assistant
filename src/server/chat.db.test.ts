@@ -550,6 +550,7 @@ describe("a repeated clientMessageId", () => {
         deps: {
           store: {
             findConversation: store.findConversation,
+            listLoggedSupportTickets: async () => [],
             saveAssistantTurn: async () => {
               throw Object.assign(new Error("connection lost"), {
                 code: "P1001",

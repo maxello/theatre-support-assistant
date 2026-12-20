@@ -1,7 +1,8 @@
 // Prisma schema (SPEC §4). The connection URL is set in prisma.config.ts
 // (Prisma 7). Seeded tables, demo visitors and sessions (US-1), and
 // conversations with their messages and tool calls (US-5a); message cards
-// (US-6a); the FAQ index (US-11a); FAQ embeddings with pgvector (US-14a).
+// (US-6a); the FAQ index (US-11a); FAQ embeddings with pgvector (US-14a);
+// support tickets (US-15a).
 
 generator client {
   provider        = "prisma-client"
@@ -51,6 +52,21 @@ enum MessageRole {
   notice
 }
 
+// What a support ticket is about (SPEC §6.1; US-15a).
+enum SupportTicketCategory {
+  tickets
+  accessibility
+  lost_property
+  complaint
+  other
+}
+
+enum SupportTicketStatus {
+  open
+  in_progress
+  resolved
+}
+
 // Scope of a usage_counters row (SPEC §4, §8.3).
 enum UsageScope {
   visitor
@@ -64,9 +80,10 @@ model User {
   displayName String  @map("display_name")
   personaKey  String? @unique @map("persona_key")
 
-  eventTickets  EventTicket[]
-  sessions      Session[]
-  conversations Conversation[]
+  eventTickets   EventTicket[]
+  sessions       Session[]
+  conversations  Conversation[]
+  supportTickets SupportTicket[]
 
   @@map("users")
 }
@@ -149,8 +166,9 @@ model DemoVisitor {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   lastActiveAt DateTime @map("last_active_at") @db.Timestamptz(3)
 
-  sessions      Session[]
-  conversations Conversation[]
+  sessions       Session[]
+  conversations  Conversation[]
+  supportTickets SupportTicket[]
 
   @@map("demo_visitors")
 }
@@ -191,10 +209,11 @@ model Conversation {
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   lastActiveAt       DateTime           @map("last_active_at") @db.Timestamptz(3)
 
-  user             User        @relation(fields: [userId], references: [id], onDelete: Restrict)
-  visitor          DemoVisitor @relation(fields: [visitorId], references: [id], onDelete: Cascade)
-  createdInSession Session?    @relation(fields: [createdInSessionId], references: [id], onDelete: SetNull)
+  user             User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  visitor          DemoVisitor     @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  createdInSession Session?        @relation(fields: [createdInSessionId], references: [id], onDelete: SetNull)
   messages         Message[]
+  supportTickets   SupportTicket[]
 
   @@index([userId, visitorId])
   @@index([visitorId])
@@ -240,6 +259,37 @@ model ToolCall {
 
   @@index([messageId])
   @@map("tool_calls")
+}
+
+// A request for staff logged by `create_support_ticket` (SPEC §4, §6.3;
+// US-15a). Owned by the conversation's (user, visitor) and deleted with the
+// conversation (cascade). `summary_en` is the model's English text,
+// `original_text` the visitor's message, copied by code. The unique
+// `idempotency_key` makes a retried call return the existing row. No foreign
+// key to events, seats or event tickets: the seed's deletes are never
+// blocked. Seed copies (US-15b), handoffs (US-16) and the operator (US-17)
+// add their columns later.
+model SupportTicket {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  userId         String                @map("user_id") @db.Uuid
+  conversationId String                @map("conversation_id") @db.Uuid
+  visitorId      String                @map("visitor_id") @db.Uuid
+  category       SupportTicketCategory
+  subject        String
+  summaryEn      String                @map("summary_en")
+  originalText   String                @map("original_text")
+  status         SupportTicketStatus   @default(open)
+  idempotencyKey String                @unique @map("idempotency_key")
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  visitor      DemoVisitor  @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([conversationId])
+  @@index([visitorId])
+  @@map("support_tickets")
 }
 
 // Demo limit counters (SPEC §4, §8.3; US-9a): one row per (scope, key, UTC

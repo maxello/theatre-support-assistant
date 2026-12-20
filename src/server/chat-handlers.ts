@@ -31,6 +31,7 @@ import { createMyTicketsTools } from "@/agent/tools/my-tickets";
 import { createPlaybillTools } from "@/agent/tools/playbill";
 import type { AnyAgentTool } from "@/agent/tools/registry";
 import { createSeatInfoTools } from "@/agent/tools/seat-info";
+import { createSupportTicketTools } from "@/agent/tools/support-tickets";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   ChatBody,
@@ -55,6 +56,7 @@ import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
 import { createSeatInfoData } from "./seats";
 import { getRequestSession, type CurrentSession } from "./session";
+import { createSupportTicketsData } from "./support-tickets";
 
 export const HANDED_OFF_NOTICE =
   "I've passed this to our duty manager. They'll reply here shortly.";
@@ -73,7 +75,7 @@ export interface ChatDeps {
   data: ChatData;
   store: ConversationStore;
   // The agent's tools (US-6a playbill, US-7a tickets, US-8a seats, US-11a
-  // search_faq).
+  // search_faq, US-15a create_support_ticket).
   tools: readonly AnyAgentTool[];
   runAgent: RunAgentFn;
   // Keeps the turn alive after the response (after() in the route).
@@ -112,6 +114,7 @@ export function createChatDeps({
       ...createMyTicketsTools(createMyTicketsData(db)),
       ...createSeatInfoTools(createSeatInfoData(db)),
       ...createFaqTools(createFaqData(db, selectFaqBackend(env))),
+      ...createSupportTicketTools(createSupportTicketsData(db)),
     ],
     runAgent,
     runInBackground,
@@ -341,7 +344,15 @@ export async function handleChat(
   const turn = (async () => {
     try {
       const result = await deps.runAgent(
-        { userId, conversationId, messages, now: deps.now, model: deps.model },
+        {
+          userId,
+          conversationId,
+          messages,
+          // Stable over retries: the idempotency of tool effects (§6.3).
+          clientMessageId: body.clientMessageId,
+          now: deps.now,
+          model: deps.model,
+        },
         {
           store: deps.store,
           tools: deps.tools,

@@ -16,9 +16,22 @@ export class ToolResultError extends Error {
   name = "ToolResultError";
 }
 
+// The turn a call belongs to (US-15a), filled by the core, never by the
+// model. `ordinal` is the call's 1-based position among this tool's calls of
+// the turn whose input was valid.
+export interface ToolTurn {
+  conversationId: string;
+  clientMessageId: string;
+  // The visitor's message of this turn, verbatim.
+  userText: string;
+  ordinal: number;
+}
+
 export interface ToolContext {
   userId: string;
   now: Date;
+  // Always set by the core; optional for direct callers of a tool.
+  turn?: ToolTurn;
   // Aborted on the per-tool timeout and at the turn deadline.
   signal: AbortSignal;
 }
@@ -43,6 +56,10 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   // call of this tool produced at least one card (Decision log "Playbill
   // lead-in reminder"). Never stored; not part of the tool definition.
   resultNote?: string;
+  // A fixed text the core sends instead of any fallback when a call of this
+  // tool succeeded in the turn (US-15a): its effect stands, so the visitor
+  // must not be asked to send the request again.
+  fallbackAfterSuccess?: string;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

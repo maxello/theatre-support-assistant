@@ -4,7 +4,8 @@
 // - Conversations expire 1 hour after their last activity:
 //   `last_active_at <= now - 1 h`, the same boundary as sessions (Decision
 //   log "US-10 conversation expiry"). Every read filters them out with
-//   `liveConversationWhere`; messages and tool_calls go with them (cascade).
+//   `liveConversationWhere`; messages, tool_calls and support_tickets go
+//   with them (cascade).
 // - Sessions with `expires_at <= now` (the same rule as readSession).
 // - Visitors inactive for more than 30 days (the visitor cookie's Max-Age in
 //   session.ts) that have no unexpired session; a visitor at exactly 30 days

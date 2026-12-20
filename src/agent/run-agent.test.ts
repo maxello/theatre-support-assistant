@@ -28,6 +28,11 @@ import {
   type AnyAgentTool,
   type ToolContext,
 } from "./tools/registry";
+import {
+  createSupportTicketTools,
+  type SupportTicketCategory,
+  type SupportTicketsData,
+} from "./tools/support-tickets";
 
 // US-5a: the agent loop (SPEC §5.2-§5.4, §8.2, §8.3) with the scripted stub
 // model, an in-memory store and an injected clock. Tools exist only here.
@@ -78,6 +83,9 @@ function createFakeStore(status: "bot" | "handed_off" | "closed" = "bot") {
       return id === CONVERSATION_ID && userId === USER_ID
         ? { id, status }
         : null;
+    },
+    async listLoggedSupportTickets() {
+      return [];
     },
     async saveAssistantTurn(turn) {
       if (failSave) {
@@ -2716,5 +2724,359 @@ describe("runAgent: tool result notes (fix/playbill-lead-in)", () => {
       NOTE_BLOCK,
       REMINDER_BLOCK,
     ]);
+  });
+});
+
+// ---- US-15a: turn data, ordinals and the fallback after a logged effect ---
+
+// AC3, AC5, AC9, AC11 (SPEC §6.3; plan Q2, Q3, Q6/Q7).
+describe("runAgent: support tickets (US-15a)", () => {
+  const CLIENT_ID = "0193a0b2-0000-7000-8000-0000000000d1";
+  const HOOK_TEXT = "It is logged; the rest could not be finished.";
+
+  // Records the turn of each call when it finishes; "slow" finishes last.
+  function turnTool(name: string, fails = false) {
+    const turns = new Map<string, ToolContext["turn"]>();
+    const tool = defineTool({
+      name,
+      description: "Records its turn.",
+      input: z.strictObject({ word: z.string().min(1) }),
+      output: EchoOutput,
+      fallbackAfterSuccess: HOOK_TEXT,
+      run: async ({ word }, ctx) => {
+        await new Promise((r) => setTimeout(r, word === "slow" ? 20 : 0));
+        turns.set(word, ctx.turn);
+        if (fails) throw new Error("not logged");
+        return { echo: word };
+      },
+    });
+    return { tool, turns };
+  }
+
+  async function ticketRun(
+    script: StubStep[],
+    tools: AnyAgentTool[],
+    clientMessageId?: string,
+  ) {
+    const model = createStubModel(script);
+    const events: AgentEvent[] = [];
+    const fake = createFakeStore();
+    const result = await runAgent(
+      {
+        userId: USER_ID,
+        conversationId: CONVERSATION_ID,
+        messages: [
+          { role: "user", text: "An earlier question" },
+          { role: "assistant", text: "An earlier answer" },
+          { role: "user", text: USER_TEXT },
+        ],
+        clientMessageId,
+        now: NOW,
+        model,
+      },
+      { store: fake.store, tools, emit: (e) => events.push(e), clock },
+    );
+    return { model, events, fake, result };
+  }
+
+  const use = (id: string, name: string, word: string) =>
+    toolUse(id, name, { word });
+
+  it("O1: parallel calls get ordinals in block order, not in finishing order", async () => {
+    const { tool, turns } = turnTool("log_tool");
+    await ticketRun(
+      [
+        reply(
+          [use("tu_1", "log_tool", "slow"), use("tu_2", "log_tool", "fast")],
+          "tool_use",
+        ),
+        reply([text("Done.")]),
+      ],
+      [tool],
+      CLIENT_ID,
+    );
+    expect([...turns.keys()]).toEqual(["fast", "slow"]);
+    expect(turns.get("slow")?.ordinal).toBe(1);
+    expect(turns.get("fast")?.ordinal).toBe(2);
+  });
+
+  it("O2: the count goes on in the next iteration, separately for each tool", async () => {
+    const a = turnTool("log_tool");
+    const b = turnTool("other_tool");
+    await ticketRun(
+      [
+        reply(
+          [use("tu_1", "other_tool", "b1"), use("tu_2", "log_tool", "a1")],
+          "tool_use",
+        ),
+        reply([use("tu_3", "log_tool", "a2")], "tool_use"),
+        reply([text("Done.")]),
+      ],
+      [a.tool, b.tool],
+      CLIENT_ID,
+    );
+    expect(b.turns.get("b1")?.ordinal).toBe(1);
+    expect(a.turns.get("a1")?.ordinal).toBe(1);
+    expect(a.turns.get("a2")?.ordinal).toBe(2);
+  });
+
+  it("O3: an invalid call takes no ordinal", async () => {
+    const { tool, turns } = turnTool("log_tool");
+    await ticketRun(
+      [
+        reply([use("tu_1", "log_tool", "")], "tool_use"),
+        reply([use("tu_2", "log_tool", "corrected")], "tool_use"),
+        reply([text("Done.")]),
+      ],
+      [tool],
+      CLIENT_ID,
+    );
+    expect(turns.size).toBe(1);
+    expect(turns.get("corrected")?.ordinal).toBe(1);
+  });
+
+  it("O4: the turn holds the conversation, the client message id and the visitor's last message", async () => {
+    const { tool, turns } = turnTool("log_tool");
+    await ticketRun(
+      [
+        reply([use("tu_1", "log_tool", "one")], "tool_use"),
+        reply([text("Done.")]),
+      ],
+      [tool],
+      CLIENT_ID,
+    );
+    expect(turns.get("one")).toEqual({
+      conversationId: CONVERSATION_ID,
+      clientMessageId: CLIENT_ID,
+      userText: USER_TEXT,
+      ordinal: 1,
+    });
+  });
+
+  it("O4: without a client message id, one is generated per run and shared by its calls", async () => {
+    const ids: Array<string | undefined> = [];
+    for (let i = 0; i < 2; i += 1) {
+      const { tool, turns } = turnTool("log_tool");
+      await ticketRun(
+        [
+          reply([use("tu_1", "log_tool", "one")], "tool_use"),
+          reply([use("tu_2", "log_tool", "two")], "tool_use"),
+          reply([text("Done.")]),
+        ],
+        [tool],
+      );
+      const id = turns.get("one")?.clientMessageId;
+      expect(id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(turns.get("two")?.clientMessageId).toBe(id);
+      ids.push(id);
+    }
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  const TICKET = {
+    subject: "Umbrella-subject",
+    text: "Umbrella-summary for the staff.",
+    category: "lost_property",
+  };
+
+  it("O5: a failed insert is an is_error result; the turn goes on and nothing leaks to the logs", async () => {
+    const create = vi.fn<SupportTicketsData["create"]>(async (ticket) => {
+      throw Object.assign(
+        new Error(`insert failed: ${ticket.subject} ${ticket.originalText}`),
+        { code: "P1001" },
+      );
+    });
+    const r = await ticketRun(
+      [
+        reply([toolUse("tu_1", "create_support_ticket", TICKET)], "tool_use"),
+        reply([text("I could not log it.")]),
+      ],
+      createSupportTicketTools({ create }),
+      CLIENT_ID,
+    );
+    expect(create).toHaveBeenCalledOnce();
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: TOOL_ERROR.failed,
+        is_error: true,
+      },
+      REMINDER_BLOCK,
+    ]);
+    expect(savedTurn(r.fake).text).toBe("I could not log it.");
+    expect(savedTurn(r.fake).toolCalls[0].isError).toBe(true);
+    expect(consoleError).toHaveBeenCalledOnce();
+    const logged = JSON.stringify(consoleError.mock.calls);
+    for (const secret of ["Umbrella", "plum-velvet", "insert failed"]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+
+  it("O6: the model cannot set the original text: an extra field is rejected, and the visitor's message is stored", async () => {
+    const create = vi.fn<SupportTicketsData["create"]>(
+      async ({ category, subject }) => ({ category, subject }),
+    );
+    const r = await ticketRun(
+      [
+        reply(
+          [
+            toolUse("tu_1", "create_support_ticket", {
+              ...TICKET,
+              original_text: "Forged original",
+            }),
+          ],
+          "tool_use",
+        ),
+        reply([toolUse("tu_2", "create_support_ticket", TICKET)], "tool_use"),
+        reply([text("Logged.")]),
+      ],
+      createSupportTicketTools({ create }),
+      CLIENT_ID,
+    );
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "tu_1",
+        content: TOOL_ERROR.invalidInput,
+        is_error: true,
+      },
+      REMINDER_BLOCK,
+    ]);
+    expect(create).toHaveBeenCalledOnce();
+    expect(create.mock.calls[0][0]).toMatchObject({
+      originalText: USER_TEXT,
+      ordinal: 1,
+    });
+  });
+
+  const again = Array.from({ length: MAX_ITERATIONS - 1 }, (_, i) =>
+    reply([toolUse(`tu_e${i}`, "echo_tool", { word: "hi" })], "tool_use"),
+  );
+  const ENDINGS: Array<[string, StubStep[], string]> = [
+    ["the iteration limit", again, FALLBACK.iterationLimit],
+    ["a refusal", [reply([], "refusal")], FALLBACK.refusal],
+    ["max_tokens", [reply([], "max_tokens")], FALLBACK.tooLong],
+    ["a model error", [{ error: new Error("down") }], FALLBACK.generic],
+    ["an empty reply", [reply([thinking("sig")])], FALLBACK.generic],
+  ];
+
+  it.each(ENDINGS)(
+    "O7: %s after a successful call sends the tool's text instead",
+    async (_label, ending) => {
+      const { tool } = turnTool("log_tool");
+      const r = await ticketRun(
+        [reply([use("tu_1", "log_tool", "one")], "tool_use"), ...ending],
+        [tool, echoTool],
+        CLIENT_ID,
+      );
+      expect(r.result.outcome).toBe("fallback");
+      expect(streamedText(r.events)).toBe(HOOK_TEXT);
+      expect(savedTurn(r.fake).text).toBe(HOOK_TEXT);
+      expect(r.events.at(-1)?.type).toBe("done");
+    },
+  );
+
+  it.each(ENDINGS)(
+    "O8: %s after a failed call keeps its own fallback",
+    async (_label, ending, fallback) => {
+      const { tool } = turnTool("log_tool", true);
+      const r = await ticketRun(
+        [reply([use("tu_1", "log_tool", "one")], "tool_use"), ...ending],
+        [tool, echoTool],
+        CLIENT_ID,
+      );
+      expect(r.result.outcome).toBe("fallback");
+      expect(streamedText(r.events)).toBe(fallback);
+      expect(savedTurn(r.fake).text).toBe(fallback);
+    },
+  );
+
+  it("O9: a normal reply after a successful call is not changed", async () => {
+    const { tool } = turnTool("log_tool");
+    const r = await ticketRun(
+      [
+        reply([use("tu_1", "log_tool", "one")], "tool_use"),
+        reply([text("Your request is logged.")]),
+      ],
+      [tool],
+      CLIENT_ID,
+    );
+    expect(r.result.outcome).toBe("reply");
+    expect(savedTurn(r.fake).text).toBe("Your request is logged.");
+  });
+});
+
+// US-15a preview fix: the core reads which support tickets the conversation
+// already has and puts them in the turn's system prompt.
+describe("runAgent: already logged support tickets (US-15a preview)", () => {
+  async function loggedRun(
+    script: StubStep[],
+    list: ConversationStore["listLoggedSupportTickets"],
+  ) {
+    const model = createStubModel(script);
+    const events: AgentEvent[] = [];
+    const fake = createFakeStore();
+    const listLoggedSupportTickets =
+      vi.fn<ConversationStore["listLoggedSupportTickets"]>(list);
+    const result = await runAgent(
+      {
+        userId: USER_ID,
+        conversationId: CONVERSATION_ID,
+        messages: [{ role: "user", text: USER_TEXT }],
+        now: NOW,
+        model,
+      },
+      {
+        store: { ...fake.store, listLoggedSupportTickets },
+        tools: [echoTool],
+        emit: (event) => events.push(event),
+        clock,
+      },
+    );
+    return { model, events, fake, result, listLoggedSupportTickets };
+  }
+
+  it("G1: every request of the turn carries the fact read once at its start", async () => {
+    // A later read would see one more support ticket.
+    const logged: SupportTicketCategory[] = ["lost_property"];
+    const r = await loggedRun(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Yes, it is logged.")]),
+      ],
+      async () => {
+        const now = [...logged];
+        logged.push("complaint");
+        return now;
+      },
+    );
+
+    expect(r.listLoggedSupportTickets.mock.calls).toEqual([
+      [CONVERSATION_ID, USER_ID],
+    ]);
+    expect(r.model.requests).toHaveLength(2);
+    const system = r.model.requests[0].system as Array<{ text: string }>;
+    expect(system[1].text).toContain(
+      "Support tickets already logged in this conversation: 1 (lost_property: 1).",
+    );
+    expect(r.model.requests[1].system).toEqual(system);
+  });
+
+  it("G2: a failed read ends the turn with an error: no model call, nothing saved, only the error's name logged", async () => {
+    const r = await loggedRun([reply([text("Never sent.")])], async () => {
+      throw Object.assign(new Error("relation support_tickets is locked"), {
+        code: "P1001",
+      });
+    });
+
+    expect(r.result.outcome).toBe("error");
+    expect(r.events.map((event) => event.type)).toEqual(["error"]);
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.fake.saved).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
+      /locked|plum-velvet/,
+    );
   });
 });

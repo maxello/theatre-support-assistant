@@ -7,6 +7,7 @@
 
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { CardEvent, StoredCitation } from "./events";
+import type { SupportTicketCategory } from "./tools/support-tickets";
 
 export interface StoredConversation {
   id: string;
@@ -41,6 +42,12 @@ export interface ConversationStore {
     id: string,
     userId: string,
   ): Promise<StoredConversation | null>;
+  // The categories of the support tickets this conversation already has,
+  // oldest first (US-15a): never their text.
+  listLoggedSupportTickets(
+    conversationId: string,
+    userId: string,
+  ): Promise<SupportTicketCategory[]>;
   saveAssistantTurn(turn: AssistantTurn): Promise<{ messageId: string }>;
 }
 
@@ -59,6 +66,15 @@ export function createPrismaStore(db: PrismaClient): ConversationStore {
         where: { id, userId },
         select: { id: true, status: true },
       });
+    },
+
+    async listLoggedSupportTickets(conversationId, userId) {
+      const tickets = await db.supportTicket.findMany({
+        where: { conversationId, userId },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { category: true },
+      });
+      return tickets.map((ticket) => ticket.category);
     },
 
     // One transaction: the message, its tool calls and the conversation's
