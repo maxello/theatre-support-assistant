@@ -191,6 +191,9 @@ describe("createFixedStubModel", () => {
       async findConversation(id) {
         return { id, status: "bot" };
       },
+      async listLoggedSupportTickets() {
+        return [];
+      },
       async saveAssistantTurn(turn) {
         saved.push(turn.text);
         return { messageId };
@@ -422,6 +425,9 @@ describe("createFixedStubModel: the playbill trigger", () => {
     const store: ConversationStore = {
       async findConversation(id) {
         return { id, status: "bot" };
+      },
+      async listLoggedSupportTickets() {
+        return [];
       },
       async saveAssistantTurn(turn) {
         saved.push(turn.text);
@@ -817,6 +823,9 @@ describe("createFixedStubModel: the house-rules trigger (US-11b)", () => {
     const store: ConversationStore = {
       async findConversation(id) {
         return { id, status: "bot" };
+      },
+      async listLoggedSupportTickets() {
+        return [];
       },
       async saveAssistantTurn(turn) {
         saved.push(turn.text);

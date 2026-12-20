@@ -679,7 +679,7 @@ describe("STATIC_SYSTEM_PROMPT: support tickets (US-15a)", () => {
 
   it("S4: logged only after the tool succeeded in this turn; a failure is said plainly", () => {
     expect(prompt).toMatch(
-      /say that a request is logged only after create_support_ticket succeeded in this turn\. if it failed, say plainly that the request could not be logged/,
+      /say that a new request is logged only after create_support_ticket succeeded in this turn\. if it failed, say plainly that the request could not be logged/,
     );
   });
 
@@ -701,9 +701,75 @@ describe("STATIC_SYSTEM_PROMPT: support tickets (US-15a)", () => {
     );
   });
 
-  it("S8: never logs the same request twice; cannot look up, change or cancel one", () => {
+  it("S8: never logs the same request twice; cannot change or cancel one, or see what the staff did", () => {
     expect(prompt).toMatch(
-      /do not log the same request twice\. you cannot look up, change or cancel a logged request: say so plainly when asked/,
+      /do not log the same request twice\. you cannot change or cancel a logged request, or see what the staff did with it: say so plainly when asked/,
     );
+  });
+});
+
+// US-15a preview fix: earlier turns reach the model as text only, so it
+// denied a support ticket it had logged and logged it again. Code tells it
+// which support tickets the conversation already has.
+describe("STATIC_SYSTEM_PROMPT: logged support tickets (US-15a preview)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("S9: support tickets listed as already logged are confirmed and never logged again", () => {
+    expect(prompt).toMatch(
+      /support tickets listed below as already logged in this conversation are logged: confirm it when asked, never say otherwise, and never log them again/,
+    );
+  });
+
+  it("S10: logs only a request in the latest message, an offer it accepts or one it completes", () => {
+    expect(prompt).toMatch(
+      /call create_support_ticket only for a request in the visitor's latest message, for an offer of yours that this message accepts, or for a complaint or request that this message completes by answering your clarifying question\./,
+    );
+  });
+
+  it("S11: asks for no more details after logging", () => {
+    expect(prompt).toMatch(
+      /after logging, do not ask for more details: nothing can be added to a logged request/,
+    );
+  });
+
+  it("S12: a different request is a new one, even in the same category, right after the S9 rule", () => {
+    expect(prompt).toContain(
+      "never say otherwise, and never log them again. a different request is a new one, even in the same category.",
+    );
+  });
+});
+
+describe("buildSystem: logged support tickets (US-15a preview)", () => {
+  const TODAY =
+    "Current date and time at the theatre: Wednesday 10 February 2027, 12:00 GMT (time zone Europe/London).";
+
+  it("N1: with none, the second block is the date line alone", () => {
+    expect(buildSystem(WINTER)[1]).toEqual({ type: "text", text: TODAY });
+    expect(buildSystem(WINTER, [])).toEqual(buildSystem(WINTER));
+  });
+
+  it("N2: one support ticket: the count and its category", () => {
+    expect(buildSystem(WINTER, ["lost_property"])[1]).toEqual({
+      type: "text",
+      text: `${TODAY}\nSupport tickets already logged in this conversation: 1 (lost_property: 1).`,
+    });
+  });
+
+  it("N3: several: the total and a count per category, in a fixed order", () => {
+    const expected = `${TODAY}\nSupport tickets already logged in this conversation: 3 (lost_property: 2, complaint: 1).`;
+    expect(
+      buildSystem(WINTER, ["lost_property", "complaint", "lost_property"])[1]
+        .text,
+    ).toBe(expected);
+    expect(
+      buildSystem(WINTER, ["complaint", "lost_property", "lost_property"])[1]
+        .text,
+    ).toBe(expected);
+  });
+
+  it("N4: the cached block does not change", () => {
+    const system = buildSystem(WINTER, ["complaint"]);
+    expect(system).toHaveLength(2);
+    expect(system[0]).toEqual(buildSystem(WINTER)[0]);
   });
 });

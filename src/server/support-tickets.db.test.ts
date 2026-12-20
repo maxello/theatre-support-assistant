@@ -468,3 +468,65 @@ describe(
     });
   },
 );
+
+// ---- the preview fix: what a later turn knows ------------------------------
+
+const secondBlock = (model: StubModel) => {
+  expect(model.requests.length).toBeGreaterThan(0);
+  return (model.requests[0].system as Array<{ text: string }>)[1].text;
+};
+const DATE_LINE_ONLY =
+  /^Current date and time at the theatre: [^\n]+ \(time zone Europe\/London\)\.$/;
+
+describe(
+  "already logged support tickets (US-15a preview)",
+  { timeout: TIMEOUT },
+  () => {
+    it("D7: the store lists the conversation's categories, oldest first, for its user only", async () => {
+      const conversation = await createConversation(emmaId);
+      const other = await createConversation(emmaId);
+      await create(
+        newTicket(conversation.id, { category: "lost_property", now: NOW }),
+      );
+      await create(
+        newTicket(conversation.id, { category: "complaint", now: at(MINUTE) }),
+      );
+      await create(newTicket(other.id, { category: "accessibility" }));
+
+      const store = createPrismaStore(getDb());
+      expect(
+        await store.listLoggedSupportTickets(conversation.id, emmaId),
+      ).toEqual(["lost_property", "complaint"]);
+      expect(
+        await store.listLoggedSupportTickets(conversation.id, jamesId),
+      ).toEqual([]);
+    });
+
+    it("C5: the turn after a logged support ticket carries the fact, without any of its text", async () => {
+      const jar = await signInAsA();
+      const firstModel = loggingModel(TICKET);
+      const first = await send(jar, { model: firstModel });
+      expect(secondBlock(firstModel)).toMatch(DATE_LINE_ONLY);
+
+      const model = createStubModel([replyStep("Yes, it is logged.")]);
+      const second = await send(jar, { model, text: "Did you pass it on?" });
+
+      expect(second.conversationId).toBe(first.conversationId);
+      const [dateLine, fact, ...rest] = secondBlock(model).split("\n");
+      expect(dateLine).toMatch(DATE_LINE_ONLY);
+      expect(fact).toBe(
+        "Support tickets already logged in this conversation: 1 (lost_property: 1).",
+      );
+      expect(rest).toEqual([]);
+    });
+
+    it("C6: another conversation's support tickets are not counted", async () => {
+      await send(await signInAsA(), { model: loggingModel(TICKET) });
+
+      const model = createStubModel([replyStep("Good evening.")]);
+      await send(await signInAsA(), { model, text: "Hello" });
+
+      expect(secondBlock(model)).toMatch(DATE_LINE_ONLY);
+    });
+  },
+);

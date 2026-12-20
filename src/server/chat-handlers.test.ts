@@ -161,6 +161,7 @@ function makeDeps(
   };
   const store: ConversationStore = {
     findConversation: vi.fn(async () => null),
+    listLoggedSupportTickets: vi.fn(async () => []),
     saveAssistantTurn: vi.fn(async () => ({ messageId: randomUUID() })),
   };
   const model = { stream: vi.fn() } as unknown as ChatModel & {

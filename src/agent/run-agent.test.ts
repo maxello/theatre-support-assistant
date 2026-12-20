@@ -30,6 +30,7 @@ import {
 } from "./tools/registry";
 import {
   createSupportTicketTools,
+  type SupportTicketCategory,
   type SupportTicketsData,
 } from "./tools/support-tickets";
 
@@ -82,6 +83,9 @@ function createFakeStore(status: "bot" | "handed_off" | "closed" = "bot") {
       return id === CONVERSATION_ID && userId === USER_ID
         ? { id, status }
         : null;
+    },
+    async listLoggedSupportTickets() {
+      return [];
     },
     async saveAssistantTurn(turn) {
       if (failSave) {
@@ -3000,5 +3004,79 @@ describe("runAgent: support tickets (US-15a)", () => {
     );
     expect(r.result.outcome).toBe("reply");
     expect(savedTurn(r.fake).text).toBe("Your request is logged.");
+  });
+});
+
+// US-15a preview fix: the core reads which support tickets the conversation
+// already has and puts them in the turn's system prompt.
+describe("runAgent: already logged support tickets (US-15a preview)", () => {
+  async function loggedRun(
+    script: StubStep[],
+    list: ConversationStore["listLoggedSupportTickets"],
+  ) {
+    const model = createStubModel(script);
+    const events: AgentEvent[] = [];
+    const fake = createFakeStore();
+    const listLoggedSupportTickets =
+      vi.fn<ConversationStore["listLoggedSupportTickets"]>(list);
+    const result = await runAgent(
+      {
+        userId: USER_ID,
+        conversationId: CONVERSATION_ID,
+        messages: [{ role: "user", text: USER_TEXT }],
+        now: NOW,
+        model,
+      },
+      {
+        store: { ...fake.store, listLoggedSupportTickets },
+        tools: [echoTool],
+        emit: (event) => events.push(event),
+        clock,
+      },
+    );
+    return { model, events, fake, result, listLoggedSupportTickets };
+  }
+
+  it("G1: every request of the turn carries the fact read once at its start", async () => {
+    // A later read would see one more support ticket.
+    const logged: SupportTicketCategory[] = ["lost_property"];
+    const r = await loggedRun(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Yes, it is logged.")]),
+      ],
+      async () => {
+        const now = [...logged];
+        logged.push("complaint");
+        return now;
+      },
+    );
+
+    expect(r.listLoggedSupportTickets.mock.calls).toEqual([
+      [CONVERSATION_ID, USER_ID],
+    ]);
+    expect(r.model.requests).toHaveLength(2);
+    const system = r.model.requests[0].system as Array<{ text: string }>;
+    expect(system[1].text).toContain(
+      "Support tickets already logged in this conversation: 1 (lost_property: 1).",
+    );
+    expect(r.model.requests[1].system).toEqual(system);
+  });
+
+  it("G2: a failed read ends the turn with an error: no model call, nothing saved, only the error's name logged", async () => {
+    const r = await loggedRun([reply([text("Never sent.")])], async () => {
+      throw Object.assign(new Error("relation support_tickets is locked"), {
+        code: "P1001",
+      });
+    });
+
+    expect(r.result.outcome).toBe("error");
+    expect(r.events.map((event) => event.type)).toEqual(["error"]);
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.fake.saved).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
+      /locked|plum-velvet/,
+    );
   });
 });

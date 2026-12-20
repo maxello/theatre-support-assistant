@@ -40,6 +40,11 @@
 // parallel. When a call of a tool with `fallbackAfterSuccess` succeeded, that
 // text replaces whichever fallback the turn would end in.
 //
+// Already logged support tickets (Decision log "Logged support tickets in
+// the prompt"): the history is text only, so the core reads them once, before
+// the first model call, and the system prompt states their count and
+// categories for the whole turn. A failed read ends the turn.
+//
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
 
@@ -262,6 +267,19 @@ export async function runAgent(
     return { outcome: "handed_off", messageId: null, usage };
   }
 
+  // Never go on without it: the model would deny a logged support ticket and
+  // log it again.
+  let loggedTickets;
+  try {
+    loggedTickets = await deps.store.listLoggedSupportTickets(
+      conversationId,
+      userId,
+    );
+  } catch (error) {
+    logError("agent.logged-tickets", error);
+    return fail();
+  }
+
   // One abort for the whole turn: the deadline or the caller's signal.
   const turn = new AbortController();
   const deadline = setTimeout(
@@ -303,7 +321,7 @@ export async function runAgent(
 
   const toolsByName = new Map(deps.tools.map((tool) => [tool.name, tool]));
   const toolDefinitions = toToolDefinitions(deps.tools);
-  const system = buildSystem(now);
+  const system = buildSystem(now, loggedTickets);
   const messages: MessageParam[] = toModelMessages(args.messages);
   const toolCalls: ToolCallRecord[] = [];
   // Cards of successful tool calls, in call order, without duplicates.

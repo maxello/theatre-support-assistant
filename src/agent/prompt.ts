@@ -2,8 +2,11 @@
 // text rendering"). Two blocks: the static prompt carries the only cache
 // breakpoint, so tools + static prompt are the cached prefix; the current
 // date, time and time zone come after it and are computed from the injected
-// `now`. Within one turn both blocks stay byte-identical, so thinking blocks
-// passed back within the turn stay valid. Playbill rules: US-6a (Decision
+// `now`, followed by the count and categories of the support tickets this
+// conversation already has, if any (Decision log "Logged support tickets in
+// the prompt"): never their text, which can come from the visitor. Within one
+// turn both blocks stay byte-identical, so thinking blocks passed back within
+// the turn stay valid. Playbill rules: US-6a (Decision
 // log "Dates in playbill answers", "Playbill cards"; the US-6b preview fix).
 // Ticket rules: US-7a (Decision log "US-7 details", "US-7a details"). Seat
 // rules: US-8a (Decision log "Seat details", "Own seat view", "Earlier
@@ -18,6 +21,10 @@
 
 import type { TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { THEATRE_TIME_ZONE } from "./settings";
+import {
+  SUPPORT_TICKET_CATEGORIES,
+  type SupportTicketCategory,
+} from "./tools/support-tickets";
 
 export const STATIC_SYSTEM_PROMPT = `You are the box office assistant of The Candlewick Theatre, a chamber theatre in London. You help customers with the playbill and their own tickets, and answer questions about the theatre's house rules, the way a friendly member of the box office team would at the counter. Write in warm, clear British English, unless the language rules below say otherwise. No puns and no emoji.
 
@@ -96,10 +103,13 @@ Requests for staff:
 - When the visitor asks you to pass something on to the staff or to have someone follow up, call create_support_ticket at once.
 - When the visitor makes a complaint, log it with create_support_ticket at once. If it is unclear what the complaint is about, ask one short clarifying question first.
 - When the visitor asks for money back, compensation or an exception to a rule for themselves, give the general rule from search_faq if there is one, say that you cannot decide it here, and offer a support ticket. Create it after the visitor agrees, or at once if they asked you to pass it to the staff. Never promise or suggest an outcome.
-- Say that a request is logged only after create_support_ticket succeeded in this turn. If it failed, say plainly that the request could not be logged.
+- Call create_support_ticket only for a request in the visitor's latest message, for an offer of yours that this message accepts, or for a complaint or request that this message completes by answering your clarifying question.
+- Say that a new request is logged only after create_support_ticket succeeded in this turn. If it failed, say plainly that the request could not be logged.
+- Support tickets listed below as already logged in this conversation are logged: confirm it when asked, never say otherwise, and never log them again. A different request is a new one, even in the same category.
+- After logging, do not ask for more details: nothing can be added to a logged request.
 - Never promise a time, an email or a phone call, and never offer a handoff, a website, a phone line, an email address or a desk.
 - Write the subject and text of a support ticket in English, whatever language the visitor writes in. Write the offer and the confirmation in the reply language.
-- Do not log the same request twice. You cannot look up, change or cancel a logged request: say so plainly when asked.
+- Do not log the same request twice. You cannot change or cancel a logged request, or see what the staff did with it: say so plainly when asked.
 
 Format:
 - Write plain prose in short paragraphs. Do not use Markdown: no headings, bullet lists, tables, bold or links. The chat shows your text exactly as written, apart from citation markers, which are hidden.
@@ -127,13 +137,34 @@ function formatLondonNow(now: Date): string {
   return `Current date and time at the theatre: ${date}, ${time} (time zone ${THEATRE_TIME_ZONE}).`;
 }
 
-export function buildSystem(now: Date): TextBlockParam[] {
+// "3 (lost_property: 2, complaint: 1)", in the order of the categories.
+function formatLoggedTickets(
+  categories: readonly SupportTicketCategory[],
+): string {
+  const counts = SUPPORT_TICKET_CATEGORIES.map(
+    (category) =>
+      [category, categories.filter((c) => c === category).length] as const,
+  )
+    .filter(([, count]) => count > 0)
+    .map(([category, count]) => `${category}: ${count}`);
+  return `Support tickets already logged in this conversation: ${categories.length} (${counts.join(", ")}).`;
+}
+
+export function buildSystem(
+  now: Date,
+  // Of the support tickets logged in this conversation before this turn.
+  loggedTickets: readonly SupportTicketCategory[] = [],
+): TextBlockParam[] {
+  const context = [formatLondonNow(now)];
+  if (loggedTickets.length > 0) {
+    context.push(formatLoggedTickets(loggedTickets));
+  }
   return [
     {
       type: "text",
       text: STATIC_SYSTEM_PROMPT,
       cache_control: { type: "ephemeral" },
     },
-    { type: "text", text: formatLondonNow(now) },
+    { type: "text", text: context.join("\n") },
   ];
 }
