@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-16a (handoff to a human: server), then US-16b (polling and chat UI), then US-17 directly after (until then nobody can answer a handoff on production)
+**Next task:** US-16b (polling and chat UI) on branch `feat/us-16b-operator-replies`, then US-17 directly after (until then nobody can answer a handoff on production). Before the 16b prompt, decide with the user (tech lead's recommendations, not yet confirmed): (1) an operator reply looks like an assistant message with the label "Duty manager"; (2) under the notice one group: the waiting message, gone after the first operator reply, and the demo hint with "Open operator panel ↗", kept while handed off; (3) until US-17 the button opens the placeholder `/operator?ticket=<id>` in a new tab (no auto sign-in or ticket selection yet); (4) a polled operator reply is announced once through the reply announcer as "Duty manager: <text>"; the notice and the waiting message through `role="status"`; (5) no prototype: the implementer adds a DESIGN.md section through `frontend-design`, the tech lead reviews it
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
