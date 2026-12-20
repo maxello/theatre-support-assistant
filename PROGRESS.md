@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 4. RAG (stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** finish US-14c: PR of `feat/us-14c-cloud-embeddings`, then the preview and production checks in its notes below
+**Next task:** finish US-14c: merge PR #49 with the Production variables set, then the post-merge checks in its notes below
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -261,16 +261,16 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - mxbai vectors exist only on Neon `dev` (index version 3).
   - Post-merge checks (PR #48):
     - [x] The PR's Vercel preview build log shows the usual reindex line and `faq_embeddings` on Neon `preview` has 0 rows. Done (user, 2026-12-18).
-- US-14c (reviewed 2026-12-20, branch `feat/us-14c-cloud-embeddings`, `e60779f`): OpenAI embedder `src/server/embeddings/openai.ts` (`text-embedding-3-large`, 3072 dimensions, stored as `openai/text-embedding-3-large`; plain `fetch`, one request per call, 15 s, no retry, vectors ordered by `index`, errors without key, text, body, cause or code; `OPENAI_THRESHOLD` 0.395); `src/server/faq-backend.ts` is the only reader of `FAQ_BACKEND` (`fts` by default, or `hybrid`, matched exactly) and `OPENAI_API_KEY`; `handleChatRequest` in `src/server/chat-handlers.ts` turns a failure to build the deps into the generic JSON 500; chat queries embed under a 2 s deadline (`QUERY_EMBED_TIMEOUT_MS` in `src/server/faq.ts`), then FTS; an aborted tool call cancels the request, with no fallback and no log line; `scripts/embedders.ts` picks the scripts' embedder (`npm run reindex` follows `FAQ_BACKEND`, an explicit `--embedder=ollama` wins; `retrieval:compare -- --embedder=openai`); every test process is forced to `fts`; ESLint forbids the stub embedder outside test files. Decision log "US-14c scope", "US-14c provider: OpenAI", "US-14c calibration result". Notes:
+- US-14c (reviewed 2026-12-20, PR #49, branch `feat/us-14c-cloud-embeddings`, `e60779f`): OpenAI embedder `src/server/embeddings/openai.ts` (`text-embedding-3-large`, 3072 dimensions, stored as `openai/text-embedding-3-large`; plain `fetch`, one request per call, 15 s, no retry, vectors ordered by `index`, errors without key, text, body, cause or code; `OPENAI_THRESHOLD` 0.395); `src/server/faq-backend.ts` is the only reader of `FAQ_BACKEND` (`fts` by default, or `hybrid`, matched exactly) and `OPENAI_API_KEY`; `handleChatRequest` in `src/server/chat-handlers.ts` turns a failure to build the deps into the generic JSON 500; chat queries embed under a 2 s deadline (`QUERY_EMBED_TIMEOUT_MS` in `src/server/faq.ts`), then FTS; an aborted tool call cancels the request, with no fallback and no log line; `scripts/embedders.ts` picks the scripts' embedder (`npm run reindex` follows `FAQ_BACKEND`, an explicit `--embedder=ollama` wins; `retrieval:compare -- --embedder=openai`); every test process is forced to `fts`; ESLint forbids the stub embedder outside test files. Decision log "US-14c scope", "US-14c provider: OpenAI", "US-14c calibration result". Notes:
   - Approved test edits: F5 in `src/agent/tools/faq.test.ts` (the signal argument) and the `parseCompareArgs` cases in `scripts/cli-args.test.ts`.
   - Checks on `e60779f`: lint, typecheck, format check, `npm test` 1481/1481 (tech lead); `test:db` 349/349, chat and citations e2e 21/21 (implementer).
   - Review agents: no security findings; one low code finding (the calibration result was not in the Decision log), fixed by this docs commit.
   - Results on Neon `dev` (index version 4): hybrid recall@4 25/27, MRR 0.784, off-domain refused 7/14; gate passed.
   - OpenAI account: prepaid, one project with a hard monthly limit; keys limited to Embeddings, a separate key for Vercel. With no credits or at the limit the chat falls back to FTS and hybrid builds fail: top up, or set `FAQ_BACKEND=fts` and redeploy.
-  - Before the PR: `OPENAI_API_KEY` and `FAQ_BACKEND=hybrid` in Vercel Preview. Preview checks:
-    - [ ] The build log shows the reindex with 12 checks passed; `faq_embeddings` on Neon `preview` has 13 `openai/text-embedding-3-large` rows.
-    - [ ] A paraphrased rule question is answered with a quote; an off-domain question is refused.
-    - [ ] The function logs show no `faq.hybrid failed` for these questions.
+  - Before the PR: `OPENAI_API_KEY` and `FAQ_BACKEND=hybrid` in Vercel Preview. Preview checks (user, 2026-12-20, on `a764204`):
+    - [x] The build log: "FAQ index version 21 is active: 13 unchanged, 0 changed, 0 added, 0 removed; 12 checks passed."; `faq_embeddings` on Neon `preview` has 13 `openai/text-embedding-3-large` rows.
+    - [x] "Where should I put my jacket?" is answered from the cloakroom rules with a quote; "What's the weather tomorrow?" is refused.
+    - [x] The function logs show no `faq.hybrid failed` for these questions.
   - Before the merge: the same two variables in Vercel Production. Post-merge checks:
     - [ ] The production build log shows the reindex with 12 checks passed.
     - [ ] A paraphrased rule question on production is answered with a quote, with no `faq.hybrid failed` in the logs.
