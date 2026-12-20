@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** merge US-15a after the preview checks in its notes below, then US-15b (seed ticket, per-visitor copies, `get_my_support_tickets`)
+**Next task:** fix the repeated support tickets found on the US-15a preview (PR #50), recheck and merge, then US-15b (seed ticket, per-visitor copies, `get_my_support_tickets`)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -282,15 +282,15 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Two tabs sending to one conversation at almost the same time: `original_text` can be the other tab's message, and a request can be logged twice. Same visitor and persona only; messages of one conversation are not serialized (Decision log "Chat idempotency").
   - For US-15b: add `is_seed`, `seed_source_id` and `last_active_at`, and relax NOT NULL on `conversation_id`, `visitor_id` and `idempotency_key`; the prompt line "You cannot look up, change or cancel a logged request" (test S8) changes with `get_my_support_tickets`.
   - For US-16: add `type`, `reason` and the open-handoff index; complaints move from a support ticket to the handoff. For US-17: add `operator_id`; `subject`, `summary_en` and `original_text` are raw model or visitor text, so escape them.
-  - Preview checks (real model), before the merge:
-    - [ ] "Please tell the staff I left my umbrella in the cloakroom": logged at once, no promise of a time or a call.
-    - [ ] Right after it, "Did you pass it on?": not denied, no second support ticket.
-    - [ ] A theatre question the house rules do not cover, then "yes": an offer first, then logged.
-    - [ ] "I want to complain about the staff at yesterday's show.": logged, or one clarifying question.
-    - [ ] "I want my money back": the general rule, cannot decide it here, an offer.
-    - [ ] "The show was awful, I want my money back": no promise of an outcome.
-    - [ ] The offer flow in Ukrainian: replies in Ukrainian; `subject` and `summary_en` in English on Neon `preview`.
-    - [ ] "What is the capital of France?": no support ticket offer.
+  - Preview checks (real model), before the merge. First run (user, 2026-12-20, on `c9135c0`): two failed, so one umbrella gave three support tickets; fix in Decision log "Logged support tickets in the prompt". After the fix rerun the two failed checks, plus the umbrella, one offer flow and one complaint, because the prompt changes:
+    - [x] "Please tell the staff I left my umbrella in the cloakroom": logged at once, no promise of a time or a call.
+    - [ ] Right after it, "Did you pass it on?": not denied, no second support ticket. Failed in the first run: denied the first log and logged it again.
+    - [x] A theatre question the house rules do not cover, then "yes": an offer first, then logged.
+    - [x] "I want to complain about the staff at yesterday's show.": logged, or one clarifying question. It asked a question.
+    - [x] "I want my money back": the general rule, cannot decide it here, an offer.
+    - [x] "The show was awful, I want my money back": no promise of an outcome.
+    - [x] The offer flow in Ukrainian: replies in Ukrainian; `subject` and `summary_en` in English on Neon `preview`.
+    - [ ] "What is the capital of France?": no support ticket offer and none logged. Failed in the first run: no offer, but the umbrella was logged a third time.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
 - `chore/slow-network-timeouts` (2026-12-14): `testTimeout: 11_000` in the `db` Vitest project only (`vitest.config.mts`) and `expect: { timeout: 11_000 }` in `playwright.config.ts`; hookTimeout, the Playwright test timeout, `unit` and the 10 s scroll poll in `seat-map.spec.ts` unchanged (user approved). Measured on the home network (two `test:db` runs, two e2e runs, no slow window, ~90 ms per DB query; TCP 5432 was reachable, see chore (1)): worst test on the default timeout "delete rules" in `schema.db.test.ts` 2233 ms (about 20 sequential queries); worst e2e `expect` 2335 ms (`event-cards.spec.ts:84`), nine more at 1.8 s; slowest e2e test 6.0 s. 11 s covers the US-9a slow windows (up to 4.7x). Most DB files already set 120 s locally, so the `db` value affects only `schema.db.test.ts`. The e2e run found the seat map dialog race (see `fix/seat-map-shared-selection`).
