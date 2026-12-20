@@ -43,11 +43,25 @@ export interface PlanTicket {
   status: "valid" | "returned";
 }
 
+// A support ticket template (SPEC §3.4, US-15b): copied per visitor on
+// sign-in, never shown itself. The constant id identifies it across reseeds.
+export interface PlanSupportTicket {
+  id: string;
+  userKey: UserKey;
+  category:
+    "tickets" | "accessibility" | "lost_property" | "complaint" | "other";
+  status: "open" | "in_progress" | "resolved";
+  subject: string;
+  summaryEn: string;
+  originalText: string;
+}
+
 export interface SeedPlan {
   users: PlanUser[];
   halls: PlanHall[];
   events: PlanEvent[];
   tickets: PlanTicket[];
+  supportTickets: PlanSupportTicket[];
 }
 
 // London calendar days covered by the plan: today .. today + 62.
@@ -64,6 +78,22 @@ export const USERS: PlanUser[] = [
     personaKey: "filler",
     role: "customer",
     displayName: "Box Office Customer",
+  },
+];
+
+// US-15b (Decision log "US-15b details", "US-15b plan decisions"). No dates
+// in the texts. Never reuse or change an id: it finds the row on a reseed.
+const SUPPORT_TICKETS: PlanSupportTicket[] = [
+  {
+    id: "5eed0000-0000-4000-8000-000000000001",
+    userKey: "b",
+    category: "tickets",
+    status: "open",
+    subject: "Refund for a returned ticket",
+    summaryEn:
+      "The customer returned one ticket and asks when the refund will arrive. He has not received it yet.",
+    originalText:
+      "Hello, I returned my ticket and I haven't seen the refund yet. When will it arrive?",
   },
 ];
 
@@ -203,5 +233,11 @@ export function planSeed(now: Date): SeedPlan {
     status: "returned",
   });
 
-  return { users: USERS.map((u) => ({ ...u })), halls, events, tickets };
+  return {
+    users: USERS.map((u) => ({ ...u })),
+    halls,
+    events,
+    tickets,
+    supportTickets: SUPPORT_TICKETS.map((t) => ({ ...t })),
+  };
 }

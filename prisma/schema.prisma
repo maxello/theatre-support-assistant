@@ -2,7 +2,7 @@
 // (Prisma 7). Seeded tables, demo visitors and sessions (US-1), and
 // conversations with their messages and tool calls (US-5a); message cards
 // (US-6a); the FAQ index (US-11a); FAQ embeddings with pgvector (US-14a);
-// support tickets (US-15a).
+// support tickets (US-15a) with seed templates and copies (US-15b).
 
 generator client {
   provider        = "prisma-client"
@@ -261,31 +261,43 @@ model ToolCall {
   @@map("tool_calls")
 }
 
-// A request for staff logged by `create_support_ticket` (SPEC §4, §6.3;
-// US-15a). Owned by the conversation's (user, visitor) and deleted with the
-// conversation (cascade). `summary_en` is the model's English text,
-// `original_text` the visitor's message, copied by code. The unique
-// `idempotency_key` makes a retried call return the existing row. No foreign
-// key to events, seats or event tickets: the seed's deletes are never
-// blocked. Seed copies (US-15b), handoffs (US-16) and the operator (US-17)
-// add their columns later.
+// A request for staff (SPEC §4, §6.3). Three kinds of rows:
+// - logged by `create_support_ticket` (US-15a): owned by the conversation's
+//   (user, visitor), deleted with the conversation (cascade), unique
+//   `idempotency_key`, so a retried call returns the existing row;
+// - a seed template (US-15b): `is_seed`, no visitor or conversation; never
+//   shown to anyone;
+// - a visitor's copy of a template (US-15b): `seed_source_id` and
+//   `visitor_id`, unique together; expires by its own `last_active_at`.
+// `summary_en` is the model's English text, `original_text` the visitor's
+// message, copied by code. No foreign key to events, seats or event tickets:
+// the seed's deletes are never blocked. Handoffs (US-16) and the operator
+// (US-17) add their columns later.
 model SupportTicket {
   id             String                @id @default(uuid(7)) @db.Uuid
   userId         String                @map("user_id") @db.Uuid
-  conversationId String                @map("conversation_id") @db.Uuid
-  visitorId      String                @map("visitor_id") @db.Uuid
+  conversationId String?               @map("conversation_id") @db.Uuid
+  visitorId      String?               @map("visitor_id") @db.Uuid
   category       SupportTicketCategory
   subject        String
   summaryEn      String                @map("summary_en")
   originalText   String                @map("original_text")
   status         SupportTicketStatus   @default(open)
-  idempotencyKey String                @unique @map("idempotency_key")
+  idempotencyKey String?               @unique @map("idempotency_key")
+  // True on templates only; a copy is marked by `seed_source_id`.
+  isSeed         Boolean               @default(false) @map("is_seed")
+  seedSourceId   String?               @map("seed_source_id") @db.Uuid
+  // Seed copies only.
+  lastActiveAt   DateTime?             @map("last_active_at") @db.Timestamptz(3)
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  visitor      DemoVisitor  @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  conversation Conversation?   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  visitor      DemoVisitor?    @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  seedSource   SupportTicket?  @relation("SeedCopies", fields: [seedSourceId], references: [id], onDelete: Restrict)
+  seedCopies   SupportTicket[] @relation("SeedCopies")
 
+  @@unique([seedSourceId, visitorId])
   @@index([userId])
   @@index([conversationId])
   @@index([visitorId])

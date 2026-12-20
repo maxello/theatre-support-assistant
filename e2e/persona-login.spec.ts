@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { planSeed } from "../src/db/seed/plan";
+import { addUsage } from "../src/db/test-global-setup";
 
 // US-1 Persona login (SPEC §3.2-§3.4) and US-21b login screen (DESIGN.md
 // §5.12; Decision log "Signed-in roles on the login screen", "Login screen
@@ -205,7 +206,9 @@ test("US-21: the stubs show persona data from the seed and the operator stub", a
   await expect(james).toContainText(/(^|\D)1 returned ticket(?!s)/);
   await expect(james).toContainText(b.title);
   await expect(james).toContainText(`${b.hallName} · `);
-  await expect(james).not.toContainText("Also");
+  await expect(
+    james.getByText("Also 1 open support ticket", { exact: true }),
+  ).toBeVisible();
 
   const olivia = guestStub(page, "Olivia Bennett");
   await expect(olivia).toContainText(/(^|\D)0 tickets/);
@@ -227,6 +230,72 @@ test("US-21: the stubs show persona data from the seed and the operator stub", a
 
   // The filler user is never a persona.
   await expect(page.getByText("Box Office Customer")).toHaveCount(0);
+});
+
+test("US-15: James's card counts his open support ticket before and after signing in; Emma's and Olivia's have none", async ({
+  page,
+}) => {
+  const line = (displayName: string) =>
+    guestStub(page, displayName).getByText(/open support ticket/);
+  const expectOnlyJames = async () => {
+    await expect(line("James Whitaker")).toHaveText(
+      "Also 1 open support ticket",
+    );
+    for (const name of ["Emma Carter", "Olivia Bennett"]) {
+      await expect(guestStub(page, name)).toBeVisible();
+      await expect(line(name)).toHaveCount(0);
+    }
+  };
+
+  // The template's count.
+  await page.goto("/");
+  await expectOnlyJames();
+
+  // This visitor's own copy.
+  await signInAs(page, "James Whitaker");
+  await switchPersona(page);
+  await expect(continueAs(page, "James Whitaker")).toBeVisible();
+  await expectOnlyJames();
+});
+
+// The visitor's id, checked before it goes into SQL.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+async function visitorId(page: Page): Promise<string> {
+  const cookie = (await page.context().cookies()).find(
+    (c) => c.name === "demo_visitor_id",
+  );
+  if (!cookie || !UUID.test(cookie.value)) {
+    throw new Error("No valid visitor cookie");
+  }
+  return cookie.value;
+}
+
+test("US-15: signed in, James's card counts this visitor's copy, not the template", async ({
+  page,
+}) => {
+  const james = guestStub(page, "James Whitaker");
+  const line = james.getByText(/open support ticket/);
+  await page.goto("/");
+  await signInAs(page, "James Whitaker");
+  await switchPersona(page);
+  await expect(continueAs(page, "James Whitaker")).toBeVisible();
+  await expect(line).toHaveText("Also 1 open support ticket");
+
+  // Resolve this visitor's copy only; the template stays open.
+  addUsage(
+    process.env,
+    `UPDATE support_tickets SET status = 'resolved'::"SupportTicketStatus"
+WHERE visitor_id = '${await visitorId(page)}' AND seed_source_id IS NOT NULL;`,
+  );
+  await page.reload();
+  await expect(continueAs(page, "James Whitaker")).toBeVisible();
+  await expect(line).toHaveCount(0);
+
+  // Signed out: the template's count again.
+  await signOutCustomer(page).click();
+  await expect(signInButton(page, "James Whitaker")).toBeVisible();
+  await expect(line).toHaveText("Also 1 open support ticket");
 });
 
 test("US-21: the signed-in customer's own card offers Continue and Sign out", async ({

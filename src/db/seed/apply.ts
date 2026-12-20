@@ -3,8 +3,9 @@
 // takes the client and the clock as arguments: no next/*, no env.
 //
 // It owns only: users with a seed persona_key, the halls `small` and
-// `large`, their seats, the events in those halls and those events' tickets.
-// It never deletes users or halls. Rows are compared structurally and
+// `large`, their seats, the events in those halls, those events' tickets and
+// the planned support ticket templates (US-15b), never visitors' copies.
+// It never deletes users, halls or templates. Rows are compared structurally and
 // written only when they differ, so a second run with the same `now` changes
 // nothing and every id survives.
 
@@ -24,6 +25,7 @@ export interface SeedSummary {
   seats: TableSummary;
   events: TableSummary;
   eventTickets: TableSummary;
+  supportTickets: TableSummary;
 }
 
 // Serializes concurrent seed runs (a manual seed and the cron).
@@ -56,6 +58,7 @@ export async function applySeed(
       seats: emptySummary(),
       events: emptySummary(),
       eventTickets: emptySummary(),
+      supportTickets: emptySummary(),
     };
     const userIds = await applyUsers(tx, plan, summary.users);
     const hallIds = await applyHalls(tx, plan, summary.halls);
@@ -72,6 +75,7 @@ export async function applySeed(
       { userIds, seatIds, eventIds },
       summary.eventTickets,
     );
+    await applySupportTickets(tx, plan, userIds, now, summary.supportTickets);
     // Last: a seat can only go once no ticket refers to it.
     if (extraSeatIds.length > 0) {
       const { count } = await tx.seat.deleteMany({
@@ -339,6 +343,43 @@ async function applyTickets(
       data: missing.map(([, data]) => data),
     });
     summary.created += count;
+  }
+}
+
+// Support ticket templates, found by their constant id (US-15b). Only the
+// planned ids are read or written, so copies and support tickets logged in a
+// chat stay as they are. `created_at` is set once and never compared.
+async function applySupportTickets(
+  tx: Tx,
+  plan: SeedPlan,
+  userIds: Map<string, string>,
+  now: Date,
+  summary: TableSummary,
+) {
+  const existing = await tx.supportTicket.findMany({
+    where: { id: { in: plan.supportTickets.map((t) => t.id) } },
+  });
+  for (const { id, userKey, ...content } of plan.supportTickets) {
+    const data = { ...content, userId: userIds.get(userKey)!, isSeed: true };
+    const row = existing.find((t) => t.id === id);
+    if (!row) {
+      await tx.supportTicket.create({ data: { id, ...data, createdAt: now } });
+      summary.created++;
+      continue;
+    }
+    const current = {
+      category: row.category,
+      status: row.status,
+      subject: row.subject,
+      summaryEn: row.summaryEn,
+      originalText: row.originalText,
+      userId: row.userId,
+      isSeed: row.isSeed,
+    };
+    if (!isDeepStrictEqual(current, data)) {
+      await tx.supportTicket.update({ where: { id }, data });
+      summary.updated++;
+    }
   }
 }
 

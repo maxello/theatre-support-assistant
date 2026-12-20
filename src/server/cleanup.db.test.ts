@@ -313,6 +313,7 @@ describe("cleanupDaily: conversations (US-10)", { timeout: TIMEOUT }, () => {
     expect(Object.keys(summary).sort()).toEqual([
       "conversations",
       "sessions",
+      "supportTicketCopies",
       "usageCounters",
       "visitors",
     ]);

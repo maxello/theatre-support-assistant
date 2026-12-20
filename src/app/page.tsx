@@ -8,10 +8,18 @@ import { LoginScreen } from "@/ui/login-screen";
 export default async function Home() {
   const now = new Date();
   const db = getDb();
+  // The signed-in customer's card counts their own support tickets (US-15b).
+  const customerSession = getSession("customer");
   const [customer, operator, personas, operatorCard] = await Promise.all([
-    getSession("customer"),
+    customerSession,
     getSession("operator"),
-    loadPersonaCards(db, now),
+    customerSession.then((session) =>
+      loadPersonaCards(
+        db,
+        now,
+        session && { userId: session.userId, visitorId: session.visitorId },
+      ),
+    ),
     loadOperatorCard(db),
   ]);
 

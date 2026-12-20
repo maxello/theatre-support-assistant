@@ -301,3 +301,43 @@ describe("monogramInitials", () => {
     expect(monogramInitials("olivia bennett")).toBe("OB");
   });
 });
+
+// US-15b AC7 (DESIGN.md §5.12 "Data rules").
+describe("buildPersonaStub: open support tickets", () => {
+  const ONE = "Also 1 open support ticket";
+
+  it("adds one line for 1 and the plural for several", () => {
+    expect(buildPersonaStub([hamlet()], NOW, 1).extraLines).toEqual([ONE]);
+    expect(buildPersonaStub([hamlet()], NOW, 3).extraLines).toEqual([
+      "Also 3 open support tickets",
+    ]);
+  });
+
+  it("adds no line for 0 or when the number is not given", () => {
+    expect(buildPersonaStub([hamlet()], NOW, 0).extraLines).toEqual([]);
+    expect(buildPersonaStub([hamlet()], NOW).extraLines).toEqual([]);
+  });
+
+  it("comes after the returned-tickets line", () => {
+    const tickets = [hamlet(), hamlet({ status: "returned" })];
+    expect(buildPersonaStub(tickets, NOW, 2).extraLines).toEqual([
+      "Also 1 returned ticket",
+      "Also 2 open support tickets",
+    ]);
+  });
+
+  it("shows under only returned tickets and changes nothing else", () => {
+    const tickets = [hamlet({ status: "returned" })];
+    expect(buildPersonaStub(tickets, NOW, 1)).toEqual({
+      ...buildPersonaStub(tickets, NOW),
+      extraLines: [ONE],
+    });
+  });
+
+  it("shows with no upcoming shows", () => {
+    expect(buildPersonaStub([], NOW, 1)).toEqual({
+      ...NONE,
+      extraLines: [ONE],
+    });
+  });
+});

@@ -8,12 +8,15 @@
 // - Signing in replaces the visitor's session of that role (Decision log
 //   "One session per visitor and role").
 // - The visitor id comes from the session row, never from the cookie.
+// - Signing in as persona B or the operator also gives the visitor fresh
+//   copies of the seed support tickets (US-15b).
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { copySeedSupportTickets } from "./seed-copies";
 
 export type SessionRole = "customer" | "operator";
 export type PersonaChoice = "a" | "b" | "c" | "operator";
@@ -53,6 +56,14 @@ const PERSONA_ROLE: Record<PersonaChoice, SessionRole> = {
   b: "customer",
   c: "customer",
   operator: "operator",
+};
+
+// Which seed support tickets a sign-in copies for the visitor (SPEC §3.4).
+const SEED_COPIES: Record<PersonaChoice, "none" | "own" | "all"> = {
+  a: "none",
+  b: "own",
+  c: "none",
+  operator: "all",
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -166,6 +177,14 @@ export async function signIn(
         expiresAt: expiryFrom(now),
       },
     });
+    const copies = SEED_COPIES[persona];
+    if (copies !== "none") {
+      await copySeedSupportTickets(tx, {
+        visitorId,
+        ...(copies === "own" ? { userId: user.id } : {}),
+        now,
+      });
+    }
     return { visitorId, isNewVisitor: !known };
   }, TRANSACTION);
 

@@ -93,6 +93,16 @@ export function cardDayLabel(startsAt: Date, now: Date): string {
   return relativeDay(day, today) ?? dayText(day, today);
 }
 
+// When a support ticket was logged (US-15b): "Today", "Yesterday", otherwise
+// "Saturday 12 December" with the same year rule. London days, no time.
+export function createdLabel(createdAt: Date, now: Date): string {
+  const day = londonDay(createdAt);
+  const today = londonDay(now);
+  if (day === today) return "Today";
+  if (addDays(day, 1) === today) return "Yesterday";
+  return dayText(day, today);
+}
+
 // The London time of an instant, 24-hour: "19:30".
 export function timeLabel(startsAt: Date): string {
   return LONDON_TIME.format(startsAt);
