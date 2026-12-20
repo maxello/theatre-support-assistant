@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-15b (seed ticket, per-visitor copies, `get_my_support_tickets`)
+**Next task:** US-16 (handoff to a human), after the US-15b post-merge checks below
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -26,7 +26,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-12 | Questions in other languages | 4 | done | 2026-12-17 |
 | US-13 | Incremental knowledge-base reindex | 4 | done | 2026-12-17 |
 | US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection, done 2026-12-18; 14b: Ollama embedder and comparison, done 2026-12-18; 14c: cloud provider, production on hybrid, done 2026-12-20) | 4 | done | 2026-12-20 |
-| US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`) | 5 | in progress | |
+| US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human | 5 | todo | |
 | US-17 | Operator panel | 5 | todo | |
 | US-18 | Guided full-flow demo | 5 | todo | |
@@ -301,6 +301,26 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] The production build log: `add_support_tickets` applied; "FAQ index is up to date (version 7); 12 checks passed." Done (user, 2026-12-20).
     - [x] On production, the umbrella request and "Did you pass it on?": one row, then a confirmation. Done (user, 2026-12-20).
   - For US-19 (evals): the repeated-log cases above; after logging, the bot still says a date or a show would be useful although nothing can be added (preview), or sends the visitor to the staff at the theatre for an update (production).
+- US-15b (reviewed 2026-12-20, branch `feat/us-15b-seed-support-tickets`, PR #51, `6f2a0df` and `7488cad`): migration `add_seed_support_ticket_copies` (additive, three columns become nullable); one template with a constant id in `src/db/seed/plan.ts`; `src/server/seed-copies.ts` copies templates inside the `signIn` transaction (James: his own, the operator: all, Emma and Olivia: none); expired copies join the lazy and daily cleanups; tool `src/agent/tools/my-support-tickets.ts`; the support ticket line on the login cards. Decision log "US-15b details", "US-15b plan decisions"; DESIGN.md §5.12. Notes:
+  - Approved test edits: the "Also" assertion for James in `e2e/persona-login.spec.ts`; S8 in `src/agent/prompt.test.ts`; the tool list in `chat-handlers.test.ts`; the summary keys in `cleanup.db.test.ts`; D1 in `support-tickets.db.test.ts`; `SEED_SUMMARY` in `cron-handlers.test.ts`.
+  - Red-test review added two tests: the page passes the session to the login cards (e2e), and resolved templates are not counted (DB).
+  - Review: code-reviewer one low finding, security-reviewer none (the same point as an observation): an empty result of the check before a new request could be said aloud. Fixed in `7488cad`.
+  - Checks on `7488cad`: lint, typecheck, format check, `npm test` 1574/1574 (tech lead); `test:db` 398/398 and the full e2e 104 (`/open-pr`).
+  - Known limit: only a sign-in refreshes a copy, so it expires in a chat that goes on for more than an hour after the last sign-in.
+  - For US-17: an operator action on a copy must refresh its `last_active_at`. With several templates, a sign-in and a cleanup could lock one visitor's copies in opposite orders and deadlock (reasoning, not reproduced).
+  - Preview checks (real model; user, 2026-12-20, on `7488cad`). James, then Emma in the same browser:
+    - [x] James's card: "Also 1 open support ticket" before and after sign-in; "Also 2 open support tickets" after the umbrella request.
+    - [x] "When will my refund arrive?": the request, "yesterday", open, no promise. The general refund rule and its quote were not given (the prompt allows it but does not require it).
+    - [x] "I want my refund": names the existing request, logs no second one (the card later counts 2 with the umbrella). It did not give the general rule either.
+    - [x] "Please tell the staff I left my umbrella": logged; "What have I asked the staff?": both requests, newest first, "today" and "yesterday".
+    - [x] "Why is it still open?" and "Cancel my request": knows the status only; cannot cancel.
+    - [x] "Що з моїм запитом?": all in Ukrainian, "сьогодні" and "вчора"; the stored English subjects are quoted as they are.
+    - [x] Emma, "Do I have any requests to the staff?": none, nothing of James's; then the umbrella request is logged with no remark about earlier requests.
+    - [ ] Neon `preview` rows (optional, not checked).
+  - Post-merge checks:
+    - [ ] The production build log: `add_seed_support_ticket_copies` applied, the seed and the reindex passed.
+    - [ ] On production, James's card shows "Also 1 open support ticket", and "What about my refund request?" gives its status.
+  - For US-19 (evals): refund questions with an open request should also give the general rule with a quote; "They will look into it" after logging is close to a promise.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
 - `chore/slow-network-timeouts` (2026-12-14): `testTimeout: 11_000` in the `db` Vitest project only (`vitest.config.mts`) and `expect: { timeout: 11_000 }` in `playwright.config.ts`; hookTimeout, the Playwright test timeout, `unit` and the 10 s scroll poll in `seat-map.spec.ts` unchanged (user approved). Measured on the home network (two `test:db` runs, two e2e runs, no slow window, ~90 ms per DB query; TCP 5432 was reachable, see chore (1)): worst test on the default timeout "delete rules" in `schema.db.test.ts` 2233 ms (about 20 sequential queries); worst e2e `expect` 2335 ms (`event-cards.spec.ts:84`), nine more at 1.8 s; slowest e2e test 6.0 s. 11 s covers the US-9a slow windows (up to 4.7x). Most DB files already set 120 s locally, so the `db` value affects only `schema.db.test.ts`. The e2e run found the seat map dialog race (see `fix/seat-map-shared-selection`).
