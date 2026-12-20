@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-15a (support ticket tool), then US-15b (seed ticket, per-visitor copies, `get_my_support_tickets`)
+**Next task:** merge US-15a after the preview checks in its notes below, then US-15b (seed ticket, per-visitor copies, `get_my_support_tickets`)
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -26,7 +26,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-12 | Questions in other languages | 4 | done | 2026-12-17 |
 | US-13 | Incremental knowledge-base reindex | 4 | done | 2026-12-17 |
 | US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection, done 2026-12-18; 14b: Ollama embedder and comparison, done 2026-12-18; 14c: cloud provider, production on hybrid, done 2026-12-20) | 4 | done | 2026-12-20 |
-| US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`) | 5 | in progress | |
+| US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, reviewed 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`) | 5 | in progress | |
 | US-16 | Handoff to a human | 5 | todo | |
 | US-17 | Operator panel | 5 | todo | |
 | US-18 | Guided full-flow demo | 5 | todo | |
@@ -274,6 +274,23 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Before the merge: the same two variables in Vercel Production. Post-merge checks:
     - [x] The production build log shows the reindex with 12 checks passed. Done (user, 2026-12-20): "FAQ index version 7 is active: 13 unchanged, 0 changed, 0 added, 0 removed; 12 checks passed."
     - [x] A paraphrased rule question on production is answered with a quote, with no `faq.hybrid failed` in the logs. Done (user, 2026-12-20): "Where should I put my jacket?" answered from the cloakroom rules with quotes (Cloakroom, Dress code).
+- US-15a (reviewed 2026-12-20, branch `feat/us-15a-support-tickets`, `05097bb`): migration `add_support_tickets` (additive; only the 15a columns); tool `src/agent/tools/support-tickets.ts`, data layer `src/server/support-tickets.ts` (owner from the conversation row, SHA-256 idempotency key, a repeated key returns the first row); `run-agent` gives every tool call `ctx.turn` (conversation id, client message id, the visitor's message, ordinal among valid calls) and swaps any fallback for a tool's `fallbackAfterSuccess` once a call of it succeeded; `runAgent` takes an optional `clientMessageId` (generated when missing, so direct callers have no idempotency between runs). Decision log "US-15 scope", "US-15a details". Notes:
+  - Approved test edits: H6, P7 and L3 in `src/agent/prompt.test.ts`; the tool list and the `runAgent` args in `src/server/chat-handlers.test.ts`.
+  - Checks on `05097bb`: lint, typecheck, format check, `npm test` 1535/1535 (tech lead); `test:db` 360/360 (implementer); no e2e (no UI change).
+  - Review agents: no high or medium findings, two different low ones, both accepted by the user as known limits (read in the code, not reproduced):
+    - Two requests in one message, one logged and one failed, and then the turn ends in a fallback: the text says a support ticket is logged and does not mention the failed one.
+    - Two tabs sending to one conversation at almost the same time: `original_text` can be the other tab's message, and a request can be logged twice. Same visitor and persona only; messages of one conversation are not serialized (Decision log "Chat idempotency").
+  - For US-15b: add `is_seed`, `seed_source_id` and `last_active_at`, and relax NOT NULL on `conversation_id`, `visitor_id` and `idempotency_key`; the prompt line "You cannot look up, change or cancel a logged request" (test S8) changes with `get_my_support_tickets`.
+  - For US-16: add `type`, `reason` and the open-handoff index; complaints move from a support ticket to the handoff. For US-17: add `operator_id`; `subject`, `summary_en` and `original_text` are raw model or visitor text, so escape them.
+  - Preview checks (real model), before the merge:
+    - [ ] "Please tell the staff I left my umbrella in the cloakroom": logged at once, no promise of a time or a call.
+    - [ ] Right after it, "Did you pass it on?": not denied, no second support ticket.
+    - [ ] A theatre question the house rules do not cover, then "yes": an offer first, then logged.
+    - [ ] "I want to complain about the staff at yesterday's show.": logged, or one clarifying question.
+    - [ ] "I want my money back": the general rule, cannot decide it here, an offer.
+    - [ ] "The show was awful, I want my money back": no promise of an outcome.
+    - [ ] The offer flow in Ukrainian: replies in Ukrainian; `subject` and `summary_en` in English on Neon `preview`.
+    - [ ] "What is the capital of France?": no support ticket offer.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
 - `chore/slow-network-timeouts` (2026-12-14): `testTimeout: 11_000` in the `db` Vitest project only (`vitest.config.mts`) and `expect: { timeout: 11_000 }` in `playwright.config.ts`; hookTimeout, the Playwright test timeout, `unit` and the 10 s scroll poll in `seat-map.spec.ts` unchanged (user approved). Measured on the home network (two `test:db` runs, two e2e runs, no slow window, ~90 ms per DB query; TCP 5432 was reachable, see chore (1)): worst test on the default timeout "delete rules" in `schema.db.test.ts` 2233 ms (about 20 sequential queries); worst e2e `expect` 2335 ms (`event-cards.spec.ts:84`), nine more at 1.8 s; slowest e2e test 6.0 s. 11 s covers the US-9a slow windows (up to 4.7x). Most DB files already set 120 s locally, so the `db` value affects only `schema.db.test.ts`. The e2e run found the seat map dialog race (see `fix/seat-map-shared-selection`).
