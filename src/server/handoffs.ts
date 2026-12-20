@@ -5,9 +5,10 @@
 // One interactive transaction: the conversation moves to `handed_off`
 // (this update takes its row lock, so a concurrent call waits and then
 // matches nothing), the handoff row is inserted, the streamed text is saved
-// as an assistant message, then the notice 1 ms later with every tool call
-// of the turn. A call that finds the conversation already handed off adds no
-// row and no notice: its tool calls go on the existing notice. The partial
+// as an assistant message after the visitor's message, then the notice 1 ms
+// later with every tool call of the turn. A call that finds the
+// conversation already handed off adds no row and no notice: its tool calls
+// go on the existing notice. The partial
 // unique index (one unresolved handoff per conversation) is the database's
 // guard. An aborted signal at the end rolls everything back.
 //
@@ -53,6 +54,13 @@ async function write(
   ids: { noticeId: string; replyId: string | null },
 ): Promise<StoredHandoff | null> {
   const { conversationId, userId, now } = handoff;
+  // The visitor's message has `now`: the reply is later (when the core
+  // reached the call, and at least 1 ms after), the notice 1 ms after that,
+  // so their order never depends on ids.
+  const replyAt = new Date(
+    Math.max((handoff.at ?? now).getTime(), now.getTime() + 1),
+  );
+  const noticeAt = new Date(replyAt.getTime() + 1);
   return db.$transaction(async (tx) => {
     handoff.signal.throwIfAborted();
     const { count } = await tx.conversation.updateMany({
@@ -103,7 +111,7 @@ async function write(
           conversationId,
           role: "assistant",
           text,
-          createdAt: now,
+          createdAt: replyAt,
           cards: cards.length ? toJson(cards) : Prisma.DbNull,
           citations: citations.length ? toJson(citations) : Prisma.DbNull,
           unsourced,
@@ -127,7 +135,7 @@ async function write(
           conversationId,
           role: "notice",
           text: handoff.notice,
-          createdAt: new Date(now.getTime() + 1),
+          createdAt: noticeAt,
           toolCalls: { create: toolCallData(handoff) },
         },
         select: NOTICE,

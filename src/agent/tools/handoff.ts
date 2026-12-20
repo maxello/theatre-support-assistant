@@ -60,6 +60,9 @@ export interface NewHandoff {
   // Every tool call of the turn, this one included.
   toolCalls: ToolCallRecord[];
   now: Date;
+  // When the core reached the call (TurnSoFar.at): the saved reply and the
+  // notice sort after the visitor's message, which has `now`.
+  at?: Date;
   // Nothing is committed once it is aborted.
   signal: AbortSignal;
 }
@@ -103,6 +106,7 @@ export function createHandoffTools(data: HandoffData): AnyAgentTool[] {
             : null,
           toolCalls: soFar.records(MODEL_VIEW),
           now,
+          at: soFar.at,
           signal,
         });
         if (!stored) {

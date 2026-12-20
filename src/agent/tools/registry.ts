@@ -30,6 +30,10 @@ export interface TurnSoFar {
   cards: CardEvent[];
   citations: StoredCitation[];
   unsourced: boolean;
+  // When the core reached this call, on the clock of saveAssistantTurn, so
+  // what the call saves sorts after the visitor's message. Always set by the
+  // core; optional for direct callers.
+  at?: Date;
   // Every tool call of the turn so far, in order, then this call as a
   // success with `result`.
   records(result: unknown): ToolCallRecord[];

@@ -419,6 +419,7 @@ export async function runAgent(
       cards: text ? [...cards] : [],
       citations: resolved.citations,
       unsourced: resolved.unsourced,
+      at: startedAt,
       records: (result) => [
         ...earlier,
         {

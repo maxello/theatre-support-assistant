@@ -251,6 +251,40 @@ describe("handoff data layer", { timeout: TIMEOUT }, () => {
     expect(messages[1].toolCalls).toHaveLength(2);
   });
 
+  it("HD2: the reply and the notice sort after the user message, whatever their ids", async () => {
+    const conversation = await createConversation(emmaId);
+    const handoff = newHandoff(conversation.id, { reply: REPLY });
+    // The largest id at the same instant: if the reply had the user
+    // message's time, it would sort before it.
+    await getDb().message.create({
+      data: {
+        id: "ffffffff-ffff-7fff-bfff-ffffffffffff",
+        conversationId: conversation.id,
+        clientMessageId: randomUUID(),
+        role: "user",
+        text: ORIGINAL,
+        createdAt: handoff.now,
+      },
+    });
+
+    const stored = await handOff(handoff);
+
+    const messages = await messagesOf(conversation.id);
+    expect(messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "notice",
+    ]);
+    expect(messages[1].id).toBe(stored!.replyId);
+    expect(messages[2].id).toBe(stored!.noticeId);
+    expect(messages[0].createdAt.getTime()).toBeLessThan(
+      messages[1].createdAt.getTime(),
+    );
+    expect(messages[1].createdAt.getTime()).toBeLessThan(
+      messages[2].createdAt.getTime(),
+    );
+  });
+
   it("HD3: concurrent calls give one handoff row and one notice; every call gets that notice", async () => {
     const conversation = await createConversation(emmaId);
 
@@ -469,16 +503,18 @@ describe(
 
     it("IX4: existing rows and inserts without a type are support tickets", async () => {
       const conversation = await createConversation(emmaId);
-      const row = await getDb().supportTicket.create({
-        data: {
-          userId: emmaId,
-          conversationId: conversation.id,
-          visitorId: conversation.visitorId,
-          category: "other",
-          subject: "Umbrella",
-          summaryEn: "Umbrella.",
-          originalText: "Umbrella.",
-        },
+      // Raw SQL with no type or reason, as the deployed code's inserts:
+      // Prisma would send its own schema default (plan step 4 finding).
+      const id = randomUUID();
+      await getDb().$executeRaw`
+        INSERT INTO support_tickets
+          (id, user_id, conversation_id, visitor_id, category, subject,
+           summary_en, original_text)
+        VALUES (${id}::uuid, ${emmaId}::uuid, ${conversation.id}::uuid,
+          ${conversation.visitorId}::uuid, 'other', 'Umbrella',
+          'Umbrella.', 'Umbrella.')`;
+      const row = await getDb().supportTicket.findUniqueOrThrow({
+        where: { id },
       });
       expect(row).toMatchObject({ type: "ticket", reason: null });
     });
