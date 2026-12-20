@@ -95,7 +95,7 @@ export interface ChatData {
   deleteUserMessage(messageId: string): Promise<void>;
 }
 
-const isUniqueViolation = (error: unknown) =>
+export const isUniqueViolation = (error: unknown) =>
   typeof error === "object" &&
   error !== null &&
   "code" in error &&

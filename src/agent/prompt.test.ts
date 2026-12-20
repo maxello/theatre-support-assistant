@@ -425,9 +425,12 @@ describe("STATIC_SYSTEM_PROMPT: house rules (US-11a)", () => {
     );
   });
 
-  it("H6: with no answer, offers no ticket, handoff, staff or channel", () => {
+  it("H6: with no answer, offers a support ticket, but no handoff or channel", () => {
     expect(prompt).toMatch(
-      /when the house rules do not cover a question, do not offer a support ticket, a handoff, a member of staff, a website, a phone line, an email address or a desk/,
+      /when the house rules do not cover a question about the theatre or the visit, also offer to log a support ticket for the theatre's staff, and create it only after the visitor agrees/,
+    );
+    expect(prompt).toMatch(
+      /never offer a handoff, a website, a phone line, an email address or a desk/,
     );
   });
 
@@ -512,7 +515,7 @@ describe("STATIC_SYSTEM_PROMPT: citations (US-11b)", () => {
       "general refund terms come only from search_faq results",
       "never work out whether a particular ticket, performance or moment falls inside it",
       "when search_faq returns nothing, or nothing that answers the question, say plainly that the house rules do not cover it",
-      "when the house rules do not cover a question, do not offer a support ticket",
+      "when the house rules do not cover a question about the theatre or the visit, also offer to log a support ticket",
     ]) {
       expect(prompt).toContain(rule);
     }
@@ -556,12 +559,12 @@ describe("STATIC_SYSTEM_PROMPT: other languages (US-12)", () => {
     );
   });
 
-  it("L3: the no-source reply is in the reply language, still with no offers", () => {
+  it("L3: the no-source reply is in the reply language, with the support ticket offer", () => {
     expect(prompt).toMatch(
       /say that the house rules do not cover a question in the reply language/,
     );
     expect(prompt).toContain(
-      "when the house rules do not cover a question, do not offer a support ticket",
+      "when the house rules do not cover a question about the theatre or the visit, also offer to log a support ticket",
     );
   });
 
@@ -646,6 +649,61 @@ describe("STATIC_SYSTEM_PROMPT: playbill lead-in reminder", () => {
   it("PR-N2: the playbill cards are shown under the reply", () => {
     expect(prompt).toMatch(
       /search_events returns are shown to the visitor automatically as cards under your reply/,
+    );
+  });
+});
+
+// US-15a AC8 (Decision log "US-15 scope" (4); plan Q9, Q10, R1): when a
+// support ticket is created or only offered, and what is never promised.
+// Prompt rules only; the behaviour is checked on the preview and by evals.
+describe("STATIC_SYSTEM_PROMPT: support tickets (US-15a)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("S1: a direct request for staff is logged at once", () => {
+    expect(prompt).toMatch(
+      /asks you to pass something on to the staff or to have someone follow up, call create_support_ticket at once/,
+    );
+  });
+
+  it("S2: a complaint is logged at once, after one question if it is unclear", () => {
+    expect(prompt).toMatch(
+      /makes a complaint, log it with create_support_ticket at once\. if it is unclear what the complaint is about, ask one short clarifying question first/,
+    );
+  });
+
+  it("S3: money or an exception: the rule, no decision, an offer, no outcome", () => {
+    expect(prompt).toMatch(
+      /asks for money back, compensation or an exception to a rule for themselves, give the general rule from search_faq if there is one, say that you cannot decide it here, and offer a support ticket\. create it after the visitor agrees, or at once if they asked you to pass it to the staff\. never promise or suggest an outcome/,
+    );
+  });
+
+  it("S4: logged only after the tool succeeded in this turn; a failure is said plainly", () => {
+    expect(prompt).toMatch(
+      /say that a request is logged only after create_support_ticket succeeded in this turn\. if it failed, say plainly that the request could not be logged/,
+    );
+  });
+
+  it("S5: promises no time or contact and offers no other channel", () => {
+    expect(prompt).toMatch(
+      /never promise a time, an email or a phone call, and never offer a handoff, a website, a phone line, an email address or a desk/,
+    );
+  });
+
+  it("S6: subject and text in English, offer and confirmation in the reply language", () => {
+    expect(prompt).toMatch(
+      /write the subject and text of a support ticket in english, whatever language the visitor writes in\. write the offer and the confirmation in the reply language/,
+    );
+  });
+
+  it("S7: no offer for a question that is not about the theatre or the visit", () => {
+    expect(prompt).toMatch(
+      /offer no support ticket for a question about anything else/,
+    );
+  });
+
+  it("S8: never logs the same request twice; cannot look up, change or cancel one", () => {
+    expect(prompt).toMatch(
+      /do not log the same request twice\. you cannot look up, change or cancel a logged request: say so plainly when asked/,
     );
   });
 });

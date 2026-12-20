@@ -434,6 +434,7 @@ describe("POST /api/chat: the stream", () => {
       userId: SESSION.userId,
       conversationId: CONVERSATION_ID,
       messages: HISTORY,
+      clientMessageId: CLIENT_MESSAGE_ID,
       now: NOW,
       model,
     });
@@ -747,6 +748,7 @@ describe("POST /api/chat: cards (US-6a)", () => {
     });
 
     expect(deps.tools.map((tool) => tool.name).sort()).toEqual([
+      "create_support_ticket",
       "get_availability",
       "get_my_tickets",
       "get_seat_info",

@@ -34,6 +34,12 @@
 // blocks and before the reply language reminder, which stays last. Never
 // stored; the system prompt and tool definitions are unchanged.
 //
+// Turn data (US-15a; SPEC §6.3): a tool with effects gets the conversation,
+// the client message id, the visitor's message and the call's ordinal among
+// this tool's valid calls, assigned in block order before the calls run in
+// parallel. When a call of a tool with `fallbackAfterSuccess` succeeded, that
+// text replaces whichever fallback the turn would end in.
+//
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
 
@@ -78,6 +84,9 @@ export interface RunAgentArgs {
   userId: string;
   conversationId: string;
   messages: HistoryMessage[];
+  // The user message's id, stable over retries (SPEC §6.3). Without it the
+  // core generates one per call: no idempotency between runs.
+  clientMessageId?: string;
   now: Date;
   model: ChatModel;
 }
@@ -125,6 +134,7 @@ const ArgsSchema = z.object({
     .refine((messages) => messages.at(-1)?.role === "user", {
       message: "The history must end with a user message",
     }),
+  clientMessageId: z.string().min(1).optional(),
   now: z.date(),
   model: z.custom<ChatModel>(
     (model) => typeof (model as ChatModel | null)?.stream === "function",
@@ -148,6 +158,12 @@ class InvalidModelViewError extends Error {
 }
 class InvalidCitationsError extends Error {
   name = "InvalidCitationsError";
+}
+
+interface PreparedCall {
+  block: ToolUseBlock;
+  // Null: an unknown tool or an invalid input.
+  valid: { tool: AnyAgentTool; input: unknown; ordinal: number } | null;
 }
 
 const StoredCards = z.array(StoredCard);
@@ -295,8 +311,30 @@ export async function runAgent(
   const cardKeys = new Set<string>();
   // What the reply may cite: chunks returned by successful calls, by id.
   const sources = new Map<string, StoredCitation>();
+  // The same for every call of the turn; the schema guarantees the last
+  // message is the visitor's.
+  const turnData = {
+    conversationId,
+    clientMessageId: args.clientMessageId ?? crypto.randomUUID(),
+    userText: args.messages[args.messages.length - 1].text,
+  };
+  // Valid calls so far in this turn, by tool name.
+  const ordinals = new Map<string, number>();
+  // The first successful call's `fallbackAfterSuccess`, if any.
+  let fallbackAfterSuccess: string | null = null;
 
-  async function runTool(block: ToolUseBlock): Promise<{
+  // Validates the input and gives a valid call its ordinal. Synchronous, so
+  // ordinals follow the block order.
+  function prepareCall(block: ToolUseBlock): PreparedCall {
+    const tool = toolsByName.get(block.name);
+    const input = tool?.input.safeParse(block.input);
+    if (!tool || !input?.success) return { block, valid: null };
+    const ordinal = (ordinals.get(tool.name) ?? 0) + 1;
+    ordinals.set(tool.name, ordinal);
+    return { block, valid: { tool, input: input.data, ordinal } };
+  }
+
+  async function runTool({ block, valid }: PreparedCall): Promise<{
     result: ToolResultBlockParam;
     record: ToolCallRecord;
     cards: CardEvent[];
@@ -353,9 +391,8 @@ export async function runAgent(
       };
     };
 
-    const tool = toolsByName.get(block.name);
-    const input = tool?.input.safeParse(block.input);
-    if (!tool || !input?.success) return finish(null, TOOL_ERROR.invalidInput);
+    if (!valid) return finish(null, TOOL_ERROR.invalidInput);
+    const { tool, input, ordinal } = valid;
 
     const controller = new AbortController();
     const timer = setTimeout(
@@ -367,7 +404,12 @@ export async function runAgent(
     turn.signal.addEventListener("abort", onTurnAbort, { once: true });
     try {
       const raw = await Promise.race([
-        tool.run(input.data, { userId, now, signal: controller.signal }),
+        tool.run(input, {
+          userId,
+          now,
+          signal: controller.signal,
+          turn: { ...turnData, ordinal },
+        }),
         rejectOnAbort(controller.signal),
       ]);
       const output = tool.output.safeParse(raw);
@@ -472,9 +514,13 @@ export async function runAgent(
           emit({ type: "tool_started", tool: block.name });
         }
       }
-      const outcomes = await Promise.all(blocks.map(runTool));
+      const outcomes = await Promise.all(blocks.map(prepareCall).map(runTool));
       for (const outcome of outcomes) {
         toolCalls.push(outcome.record);
+        if (!outcome.record.isError) {
+          fallbackAfterSuccess ??=
+            toolsByName.get(outcome.record.tool)?.fallbackAfterSuccess ?? null;
+        }
         for (const card of outcome.cards) {
           const key = JSON.stringify(card);
           if (cardKeys.has(key)) continue;
@@ -520,6 +566,8 @@ export async function runAgent(
 
   // An empty reply (only thinking, or nothing after tool results).
   if (!fallback && text.trim() === "") fallback = FALLBACK.generic;
+  // Something was done in this turn: never ask for the same request again.
+  if (fallback && fallbackAfterSuccess) fallback = fallbackAfterSuccess;
 
   if (fallback) {
     startPart();
