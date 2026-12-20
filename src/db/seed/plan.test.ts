@@ -363,3 +363,27 @@ describe("planSeed: determinism and stability (US-3a AC1, AC4, AC5, AC7)", () =>
     expect(lateTickets[1].eventStableKey).toBe(lateTickets[0].eventStableKey);
   });
 });
+
+// US-15b AC2 (Decision log "US-15b details" (1), "US-15b plan decisions" (4)).
+describe("planSeed: support ticket templates", () => {
+  it("one open refund request of persona B, the same for any now, with no dates", () => {
+    for (const now of FIXED_NOWS) {
+      const { supportTickets } = planSeed(now);
+      expect(supportTickets).toEqual([
+        {
+          id: "5eed0000-0000-4000-8000-000000000001",
+          userKey: "b",
+          category: "tickets",
+          status: "open",
+          subject: "Refund for a returned ticket",
+          summaryEn:
+            "The customer returned one ticket and asks when the refund will arrive. He has not received it yet.",
+          originalText:
+            "Hello, I returned my ticket and I haven't seen the refund yet. When will it arrive?",
+        },
+      ]);
+      const [{ subject, summaryEn, originalText }] = supportTickets;
+      expect(`${subject} ${summaryEn} ${originalText}`).not.toMatch(/\d/);
+    }
+  });
+});

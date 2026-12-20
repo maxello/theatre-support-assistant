@@ -701,9 +701,9 @@ describe("STATIC_SYSTEM_PROMPT: support tickets (US-15a)", () => {
     );
   });
 
-  it("S8: never logs the same request twice; cannot change or cancel one, or see what the staff did", () => {
+  it("S8: never logs the same request twice; cannot change or cancel one", () => {
     expect(prompt).toMatch(
-      /do not log the same request twice\. you cannot change or cancel a logged request, or see what the staff did with it: say so plainly when asked/,
+      /do not log the same request twice\. you cannot change or cancel a logged request: say so plainly when asked/,
     );
   });
 });
@@ -771,5 +771,60 @@ describe("buildSystem: logged support tickets (US-15a preview)", () => {
     const system = buildSystem(WINTER, ["complaint"]);
     expect(system).toHaveLength(2);
     expect(system[0]).toEqual(buildSystem(WINTER)[0]);
+  });
+});
+
+// US-15b AC6 (Decision log "US-15b details", "US-15b plan decisions").
+describe("STATIC_SYSTEM_PROMPT: own support tickets (US-15b)", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("Q1: every question about requests to the staff calls the tool; a status only from this turn's result", () => {
+    expect(prompt).toMatch(
+      /for every question about the visitor's requests to the staff[^.]*call get_my_support_tickets, also when you answered a similar question earlier in the conversation\. answer about a status only from its result in this turn/,
+    );
+  });
+
+  it("Q2: knows the status only, in words, and guesses nothing", () => {
+    expect(prompt).toMatch(
+      /the status is all you know about the staff's work: open means they have not started on the request, in_progress that they are working on it, resolved that they have closed it\. say it in plain words, and never guess the reason or what they will decide/,
+    );
+    expect(prompt).not.toContain("see what the staff did");
+  });
+
+  it("Q3: never promises when a refund or an answer arrives", () => {
+    expect(prompt).toMatch(
+      /never promise or estimate when a refund or an answer arrives\. you may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund/,
+    );
+  });
+
+  it("Q4: checks for an existing request before an offer or a new log, except after an accepted offer", () => {
+    expect(prompt).toMatch(
+      /before you offer a support ticket or log a new request, call get_my_support_tickets, also where a rule above says at once\.[^\n]*skip this check only when the visitor's latest message accepts your offer/,
+    );
+  });
+
+  it("Q5: a failed check does not block the request and gives no claim about earlier ones", () => {
+    expect(prompt).toContain(
+      "accepts your offer.\n- if that check fails, go on without it: offer or log the request as the rules above say, and do not claim that there is or is not an earlier request.",
+    );
+  });
+
+  it("Q6: an unresolved request on the same matter is named, not offered or logged again; a resolved one does not count", () => {
+    expect(prompt).toMatch(
+      /when an open or in_progress request on the same matter is already there, say so and give its status instead of offering or logging another one\. a resolved request does not stop a new one/,
+    );
+  });
+
+  it("Q7: says plainly that there are none, or that there are more", () => {
+    expect(prompt).toMatch(
+      /when get_my_support_tickets returns no support tickets, say plainly that you see no requests to the staff\. when its morecount is above zero, say that there are more/,
+    );
+  });
+
+  it("Q8: Yesterday is a translatable label word that stays the same relative day", () => {
+    expect(prompt).toMatch(/"today", "tomorrow", "yesterday" and zone names/);
+    expect(prompt).toMatch(
+      /stay the same relative day, and so does "yesterday", never another day or a date/,
+    );
   });
 });

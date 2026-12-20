@@ -313,7 +313,7 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 - **Returned tickets as well:** one extra line, "Also 1 returned ticket" or "Also N returned tickets".
 - **Only returned tickets:** the numeral is their number, the label "returned ticket" or "returned tickets", or "returned tickets · next show" when they cover more than one show (the same rule as for valid tickets), then the nearest returned show, hall and time. No strike-through: on this card it would read as a cancelled show.
 - **No upcoming tickets:** the numeral "0", the label "tickets", and the line "No upcoming shows." in `small` `paper-muted`, in place of the show.
-- The stub may grow by further `small` lines (persona B's support-ticket line in stage 5, SPEC §3.3). Nothing is reserved for them; the shared row heights keep the actions aligned.
+- **Open support tickets:** one extra line on any persona's stub, after the returned-tickets line if there is one: "Also 1 open support ticket" or "Also N open support tickets"; no line for 0 (SPEC §3.3). Nothing is reserved for extra lines; the shared row heights keep the actions aligned.
 - **Time:** worded as in Decision log "Persona card dates": relative to `now`, London time, computed by code ("Tomorrow, 19:30", "This Sunday, 15:00").
 
 **Operator stub.** The same three rows, spacing and monogram ("SR"), for Sam Reed, role "Duty manager". No pinstripe: transparent on the page, with a 1px `paper-muted` border. Its tear line is a plain 1px `paper-muted` rule, with no holes and no notches (perforation on the dark page reads wrong). The stub holds the label "Staff" (label style, `paper-muted`), the sentence "Answers the conversations the assistant hands over." in `small` `paper`, and the actions.

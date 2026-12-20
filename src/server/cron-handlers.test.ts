@@ -29,6 +29,7 @@ const SEED_SUMMARY: SeedSummary = {
   seats: { created: 0, updated: 0, deleted: 0 },
   events: { created: 2, updated: 0, deleted: 3 },
   eventTickets: { created: 7, updated: 0, deleted: 9 },
+  supportTickets: { created: 0, updated: 0, deleted: 0 },
 };
 const CLEANUP_SUMMARY: CleanupSummary = { sessions: 4, visitors: 1 };
 

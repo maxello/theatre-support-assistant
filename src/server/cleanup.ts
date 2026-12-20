@@ -6,6 +6,9 @@
 //   log "US-10 conversation expiry"). Every read filters them out with
 //   `liveConversationWhere`; messages, tool_calls and support_tickets go
 //   with them (cascade).
+// - A visitor's copy of a seed support ticket has no conversation and expires
+//   by its own `last_active_at`, on the same boundary (US-15b). Templates
+//   have no `seed_source_id`, so they never match.
 // - Sessions with `expires_at <= now` (the same rule as readSession).
 // - Visitors inactive for more than 30 days (the visitor cookie's Max-Age in
 //   session.ts) that have no unexpired session; a visitor at exactly 30 days
@@ -47,18 +50,42 @@ export async function deleteExpiredConversations(
   return count;
 }
 
+// The `where` fragment every read of seed copies adds: unexpired only.
+export const liveSeedCopyWhere = (now: Date) => ({
+  seedSourceId: { not: null },
+  lastActiveAt: { gt: conversationExpiry(now) },
+});
+
+export const expiredSeedCopyWhere = (now: Date) => ({
+  seedSourceId: { not: null },
+  lastActiveAt: { lte: conversationExpiry(now) },
+});
+
+// Every expired copy of a seed support ticket, for all visitors; returns the
+// count.
+export async function deleteExpiredSeedCopies(
+  db: PrismaClient,
+  now: Date,
+): Promise<number> {
+  const { count } = await db.supportTicket.deleteMany({
+    where: expiredSeedCopyWhere(now),
+  });
+  return count;
+}
+
 export interface LazyCleanupSummary {
   conversations: number;
   sessions: number;
 }
 
-// The lazy deletion: expired conversations and expired sessions of every
-// visitor. Never deletes visitors.
+// The lazy deletion: expired conversations, seed copies (not in the summary)
+// and sessions of every visitor. Never deletes visitors.
 export async function cleanupLazily(
   db: PrismaClient,
   now: Date,
 ): Promise<LazyCleanupSummary> {
   const conversations = await deleteExpiredConversations(db, now);
+  await deleteExpiredSeedCopies(db, now);
   const sessions = await db.session.deleteMany({
     where: { expiresAt: { lte: now } },
   });
@@ -121,11 +148,13 @@ export async function cleanupExpired(
 
 export interface DailyCleanupSummary extends CleanupSummary {
   conversations: number;
+  supportTicketCopies: number;
   usageCounters: number;
 }
 
-// The cron's cleanup step: expired conversations first (US-10), so those of
-// a stale visitor are counted before the visitor cascade; then expired
+// The cron's cleanup step: expired conversations (US-10) and seed copies
+// (US-15b) first, so those of a stale visitor are counted before the visitor
+// cascade; then expired
 // session data, then usage_counters rows older than 7 days (US-9a AC11).
 // Sequential: a failure in any step fails the cleanup.
 export async function cleanupDaily(
@@ -133,9 +162,11 @@ export async function cleanupDaily(
   now: Date,
 ): Promise<DailyCleanupSummary> {
   const conversations = await deleteExpiredConversations(db, now);
+  const supportTicketCopies = await deleteExpiredSeedCopies(db, now);
   const expired = await cleanupExpired(db, now);
   return {
     conversations,
+    supportTicketCopies,
     ...expired,
     usageCounters: await cleanupUsageCounters(db, now),
   };

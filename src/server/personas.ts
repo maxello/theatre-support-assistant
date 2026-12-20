@@ -4,11 +4,17 @@
 // returned tickets alike (Decision log "Returned tickets in descriptions").
 // Times are worded relative to `now`, in London time (Decision log "Persona
 // card dates"). Personas are selected by persona_key a/b/c, never by role;
-// the operator by persona_key "operator".
+// the operator by persona_key "operator". The open support tickets line
+// (US-15b) counts the signed-in persona's own ones in this browser, and the
+// seed templates for the others.
 
 import { addDays, londonDay } from "@/db/seed/london-time";
 import { dayText, relativeDay, timeLabel } from "@/agent/tools/labels";
 import type { PrismaClient } from "@/generated/prisma/client";
+import {
+  countUnresolvedSupportTickets,
+  countUnresolvedTemplates,
+} from "./support-tickets";
 
 export const PERSONA_KEYS = ["a", "b", "c"] as const;
 export type PersonaKey = (typeof PERSONA_KEYS)[number];
@@ -107,7 +113,14 @@ function group(
 export function buildPersonaStub(
   tickets: PersonaTicket[],
   now: Date,
+  openSupportTickets = 0,
 ): PersonaStub {
+  const supportLines =
+    openSupportTickets > 0
+      ? [
+          `Also ${openSupportTickets} ${plural(openSupportTickets, "open support ticket")}`,
+        ]
+      : [];
   const upcoming = tickets
     .filter((t) => t.eventStatus === "scheduled" && t.eventStartsAt > now)
     .sort((x, y) => x.eventStartsAt.getTime() - y.eventStartsAt.getTime());
@@ -121,27 +134,44 @@ export function buildPersonaStub(
             `Also ${returned.length} ${plural(returned.length, "returned ticket")}`,
           ]
         : [];
-    return { ...group(valid, "ticket", now), extraLines };
+    return {
+      ...group(valid, "ticket", now),
+      extraLines: [...extraLines, ...supportLines],
+    };
   }
   if (returned.length > 0) {
-    return { ...group(returned, "returned ticket", now), extraLines: [] };
+    return {
+      ...group(returned, "returned ticket", now),
+      extraLines: supportLines,
+    };
   }
-  return { count: 0, countLabel: "tickets", show: null, extraLines: [] };
+  return {
+    count: 0,
+    countLabel: "tickets",
+    show: null,
+    extraLines: supportLines,
+  };
 }
 
+// `customer` is the signed-in customer's user and visitor, from the session.
 export async function loadPersonaCards(
   db: PrismaClient,
   now: Date,
+  customer?: { userId: string; visitorId: string } | null,
 ): Promise<PersonaCard[]> {
-  const users = await db.user.findMany({
-    where: { personaKey: { in: [...PERSONA_KEYS] } },
-    include: {
-      eventTickets: {
-        where: { event: { startsAt: { gt: now } } },
-        include: { event: { include: { hall: true } } },
+  const [users, templates, ownCount] = await Promise.all([
+    db.user.findMany({
+      where: { personaKey: { in: [...PERSONA_KEYS] } },
+      include: {
+        eventTickets: {
+          where: { event: { startsAt: { gt: now } } },
+          include: { event: { include: { hall: true } } },
+        },
       },
-    },
-  });
+    }),
+    countUnresolvedTemplates(db),
+    customer ? countUnresolvedSupportTickets(db, { ...customer, now }) : 0,
+  ]);
 
   return PERSONA_KEYS.flatMap((key) => {
     const user = users.find((u) => u.personaKey === key);
@@ -158,7 +188,13 @@ export async function loadPersonaCards(
         personaKey: key,
         displayName: user.displayName,
         initials: monogramInitials(user.displayName),
-        stub: buildPersonaStub(tickets, now),
+        stub: buildPersonaStub(
+          tickets,
+          now,
+          user.id === customer?.userId
+            ? ownCount
+            : (templates.get(user.id) ?? 0),
+        ),
       },
     ];
   });

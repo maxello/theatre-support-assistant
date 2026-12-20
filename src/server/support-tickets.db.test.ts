@@ -115,6 +115,9 @@ describe("support ticket data layer", { timeout: TIMEOUT }, () => {
         originalText: "Ich habe meinen Schirm vergessen.",
         status: "open",
         idempotencyKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+        isSeed: false,
+        seedSourceId: null,
+        lastActiveAt: null,
         createdAt: NOW,
       },
     ]);

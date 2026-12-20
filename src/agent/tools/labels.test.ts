@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cardDayLabel,
+  createdLabel,
   priceLabel,
   rangeLabel,
   timeLabel,
@@ -176,5 +177,58 @@ describe("zoneLabel", () => {
   it("gives null for an unknown key", () => {
     expect(zoneLabel("foreign")).toBeNull();
     expect(zoneLabel("")).toBeNull();
+  });
+});
+
+// US-15b AC5: when a support ticket was logged, by London day. British
+// Summer Time ends on Sunday 31 October 2027 at 01:00 UTC.
+describe("createdLabel", () => {
+  const label = (createdAt: string, now: string) =>
+    createdLabel(new Date(createdAt), new Date(now));
+
+  it("CL1: Today, Yesterday, then the date, with no clock time", () => {
+    const now = "2027-02-10T12:00:00Z"; // Wednesday
+    expect(label("2027-02-10T08:00:00Z", now)).toBe("Today");
+    expect(label("2027-02-09T12:00:00Z", now)).toBe("Yesterday");
+    expect(label("2027-02-08T12:00:00Z", now)).toBe("Monday 8 February");
+  });
+
+  it("CL2: the year only when it is not the current London year", () => {
+    expect(label("2026-12-30T12:00:00Z", "2027-01-01T12:00:00Z")).toBe(
+      "Wednesday 30 December 2026",
+    );
+    expect(label("2026-12-31T12:00:00Z", "2027-01-01T12:00:00Z")).toBe(
+      "Yesterday",
+    );
+  });
+
+  it("CL3: turns at London midnight in winter (GMT)", () => {
+    const created = "2027-02-09T23:59:00Z";
+    expect(label(created, "2027-02-09T23:59:59Z")).toBe("Today");
+    expect(label(created, "2027-02-10T00:00:00Z")).toBe("Yesterday");
+    expect(label(created, "2027-02-11T00:00:00Z")).toBe("Tuesday 9 February");
+  });
+
+  it("CL4: turns at London midnight, not UTC midnight, in summer (BST)", () => {
+    const created = "2027-07-10T22:30:00Z"; // Sat 23:30 BST
+    expect(label(created, "2027-07-10T22:59:00Z")).toBe("Today");
+    expect(label(created, "2027-07-10T23:00:00Z")).toBe("Yesterday");
+    // Sun 00:30 BST, still Saturday in UTC.
+    expect(label("2027-07-10T23:30:00Z", "2027-07-11T12:00:00Z")).toBe("Today");
+  });
+
+  it("CL5: counts calendar days across both clock changes", () => {
+    // Spring, the 23-hour Sunday 28 March: Sat 23:30 GMT, Mon 00:15 BST.
+    expect(label("2027-03-27T23:30:00Z", "2027-03-28T22:30:00Z")).toBe(
+      "Yesterday",
+    );
+    expect(label("2027-03-27T23:30:00Z", "2027-03-28T23:15:00Z")).toBe(
+      "Saturday 27 March",
+    );
+    // Autumn, the 25-hour Sunday 31 October: Sun 00:15 BST, Sun 23:45 GMT.
+    expect(label("2027-10-30T23:15:00Z", "2027-10-31T23:45:00Z")).toBe("Today");
+    expect(label("2027-10-30T22:45:00Z", "2027-10-31T23:45:00Z")).toBe(
+      "Yesterday",
+    );
   });
 });

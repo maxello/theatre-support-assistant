@@ -31,6 +31,7 @@ import { createMyTicketsTools } from "@/agent/tools/my-tickets";
 import { createPlaybillTools } from "@/agent/tools/playbill";
 import type { AnyAgentTool } from "@/agent/tools/registry";
 import { createSeatInfoTools } from "@/agent/tools/seat-info";
+import { createMySupportTicketsTools } from "@/agent/tools/my-support-tickets";
 import { createSupportTicketTools } from "@/agent/tools/support-tickets";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
@@ -56,7 +57,10 @@ import { createMyTicketsData } from "./my-tickets";
 import { createPlaybillData } from "./playbill";
 import { createSeatInfoData } from "./seats";
 import { getRequestSession, type CurrentSession } from "./session";
-import { createSupportTicketsData } from "./support-tickets";
+import {
+  createMySupportTicketsData,
+  createSupportTicketsData,
+} from "./support-tickets";
 
 export const HANDED_OFF_NOTICE =
   "I've passed this to our duty manager. They'll reply here shortly.";
@@ -75,7 +79,7 @@ export interface ChatDeps {
   data: ChatData;
   store: ConversationStore;
   // The agent's tools (US-6a playbill, US-7a tickets, US-8a seats, US-11a
-  // search_faq, US-15a create_support_ticket).
+  // search_faq, US-15a create_support_ticket, US-15b get_my_support_tickets).
   tools: readonly AnyAgentTool[];
   runAgent: RunAgentFn;
   // Keeps the turn alive after the response (after() in the route).
@@ -115,6 +119,7 @@ export function createChatDeps({
       ...createSeatInfoTools(createSeatInfoData(db)),
       ...createFaqTools(createFaqData(db, selectFaqBackend(env))),
       ...createSupportTicketTools(createSupportTicketsData(db)),
+      ...createMySupportTicketsTools(createMySupportTicketsData(db)),
     ],
     runAgent,
     runInBackground,
