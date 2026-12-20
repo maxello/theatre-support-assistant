@@ -45,6 +45,16 @@
 // the first model call, and the system prompt states their count and
 // categories for the whole turn. A failed read ends the turn.
 //
+// Handoff (US-16a; plan R2, R4, R5): a tool with `endsTurn` runs alone,
+// after the other calls of its response, and only its first valid call; a
+// further valid one gets an error result. It gets the turn so far (text,
+// cards, citations, every tool call) and writes the turn itself. Its success
+// ends the turn: no further model call, fallback or saveAssistantTurn; with
+// text, the cards, citations and `done` of the saved reply come first, then
+// the stored notice. At its timeout it is not reported as failed: the core
+// waits up to HANDOFF_SETTLE_MS for its real outcome, and an outcome still
+// unknown then (or a ToolOutcomeUnknownError) ends the turn with `error`.
+//
 // Logs carry only error names and codes (src/server/log.ts): never message
 // text, tool inputs or results.
 
@@ -72,6 +82,7 @@ import type { ChatModel, ModelRequest } from "./model/types";
 import { buildSystem } from "./prompt";
 import {
   EFFORT,
+  HANDOFF_SETTLE_MS,
   MAX_ITERATIONS,
   MAX_TOKENS,
   MODEL_ID,
@@ -80,9 +91,12 @@ import {
 } from "./settings";
 import type { ConversationStore, ToolCallRecord } from "./store";
 import {
+  ToolOutcomeUnknownError,
   ToolResultError,
   toToolDefinitions,
   type AnyAgentTool,
+  type TurnEnd,
+  type TurnSoFar,
 } from "./tools/registry";
 
 export interface RunAgentArgs {
@@ -117,7 +131,10 @@ export interface AgentUsage {
   outputTokens: number;
 }
 
-export type AgentOutcome = "reply" | "fallback" | "handed_off" | "error";
+// `handoff`: this turn handed the conversation over (US-16a); `handed_off`:
+// it already was, so nothing ran.
+export type AgentOutcome =
+  "reply" | "fallback" | "handoff" | "handed_off" | "error";
 
 export interface AgentResult {
   outcome: AgentOutcome;
@@ -167,8 +184,42 @@ class InvalidCitationsError extends Error {
 
 interface PreparedCall {
   block: ToolUseBlock;
-  // Null: an unknown tool or an invalid input.
+  // Null: an unknown tool, an invalid input or a refused call.
   valid: { tool: AnyAgentTool; input: unknown; ordinal: number } | null;
+  // The error result of a refused valid call (a second turn-ending call).
+  refused?: string;
+}
+
+// The result of a further valid turn-ending call in one response (US-16a).
+const ONLY_ONE_ENDING_CALL =
+  "Not run: this tool runs only once for one visitor message.";
+
+// Rejects HANDOFF_SETTLE_MS after the signal aborts: a turn-ending call is
+// given that long to settle after its timeout (US-16a).
+function rejectAfterSettle(signal: AbortSignal): {
+  promise: Promise<never>;
+  clear: () => void;
+} {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const start = () => {
+    timer = setTimeout(
+      () => reject(new ToolOutcomeUnknownError("Tool did not settle")),
+      HANDOFF_SETTLE_MS,
+    );
+  };
+  let reject!: (error: Error) => void;
+  const promise = new Promise<never>((_, r) => {
+    reject = r;
+  });
+  if (signal.aborted) start();
+  else signal.addEventListener("abort", start, { once: true });
+  return {
+    promise,
+    clear: () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", start);
+    },
+  };
 }
 
 const StoredCards = z.array(StoredCard);
@@ -352,13 +403,48 @@ export async function runAgent(
     return { block, valid: { tool, input: input.data, ordinal } };
   }
 
-  async function runTool({ block, valid }: PreparedCall): Promise<{
+  // The turn so far, for a turn-ending call (US-16a): cards and citations
+  // only with text, as a saved reply has them.
+  function turnSoFar(
+    block: ToolUseBlock,
+    startedAt: Date,
+    started: number,
+  ): TurnSoFar {
+    const resolved = text
+      ? resolveCitations(stripper.ids, stripper.malformed, sources)
+      : { citations: [], unsourced: false };
+    const earlier = [...toolCalls];
+    return {
+      text,
+      cards: text ? [...cards] : [],
+      citations: resolved.citations,
+      unsourced: resolved.unsourced,
+      records: (result) => [
+        ...earlier,
+        {
+          tool: block.name,
+          input: block.input,
+          result,
+          isError: false,
+          startedAt,
+          durationMs: Math.max(0, Math.round(clock() - started)),
+        },
+      ],
+    };
+  }
+
+  async function runTool({ block, valid, refused }: PreparedCall): Promise<{
     result: ToolResultBlockParam;
     record: ToolCallRecord;
     cards: CardEvent[];
     sources: StoredCitation[];
     // The tool's result note, when this call succeeded with cards.
     note: string | null;
+    // A turn-ending call that succeeded: what it stored, and the turn it
+    // was given (US-16a).
+    ended?: { end: TurnEnd; soFar: TurnSoFar };
+    // A turn-ending call whose outcome is unknown (US-16a).
+    unknown?: true;
   }> {
     const startedAt = elapsedNow();
     const started = clock();
@@ -409,8 +495,9 @@ export async function runAgent(
       };
     };
 
-    if (!valid) return finish(null, TOOL_ERROR.invalidInput);
+    if (!valid) return finish(null, refused ?? TOOL_ERROR.invalidInput);
     const { tool, input, ordinal } = valid;
+    const soFar = tool.endsTurn ? turnSoFar(block, startedAt, started) : null;
 
     const controller = new AbortController();
     const timer = setTimeout(
@@ -420,15 +507,17 @@ export async function runAgent(
     const onTurnAbort = () => controller.abort(turn.signal.reason);
     if (turn.signal.aborted) onTurnAbort();
     turn.signal.addEventListener("abort", onTurnAbort, { once: true });
+    // A turn-ending call is waited for past its abort (US-16a).
+    const settle = soFar ? rejectAfterSettle(controller.signal) : null;
     try {
       const raw = await Promise.race([
         tool.run(input, {
           userId,
           now,
           signal: controller.signal,
-          turn: { ...turnData, ordinal },
+          turn: { ...turnData, ordinal, ...(soFar ? { soFar } : {}) },
         }),
-        rejectOnAbort(controller.signal),
+        settle ? settle.promise : rejectOnAbort(controller.signal),
       ]);
       const output = tool.output.safeParse(raw);
       if (!output.success) {
@@ -449,6 +538,13 @@ export async function runAgent(
         logError("agent.tool", new InvalidCitationsError());
         return finish(null, TOOL_ERROR.failed);
       }
+      // A turn-ending call that succeeded (US-16a).
+      if (soFar && tool.endsTurn) {
+        return {
+          ...finish(output.data, null),
+          ended: { end: tool.endsTurn(output.data), soFar },
+        };
+      }
       // What the model gets and tool_calls stores (US-7a); without the hook,
       // the full output.
       if (tool.forModel) {
@@ -468,14 +564,21 @@ export async function runAgent(
         return finish(null, error.message);
       }
       logError("agent.tool", error);
+      if (soFar && error instanceof ToolOutcomeUnknownError) {
+        return { ...finish(null, TOOL_ERROR.failed), unknown: true as const };
+      }
       return finish(null, TOOL_ERROR.failed);
     } finally {
+      settle?.clear();
       clearTimeout(timer);
       turn.signal.removeEventListener("abort", onTurnAbort);
     }
   }
 
   let fallback: string | null = null;
+  // Set when a turn-ending call succeeded (US-16a).
+  let ended: { end: TurnEnd; soFar: TurnSoFar } | null = null;
+  let unknownOutcome = false;
   try {
     for (let iteration = 1; ; iteration += 1) {
       startPart();
@@ -532,8 +635,23 @@ export async function runAgent(
           emit({ type: "tool_started", tool: block.name });
         }
       }
-      const outcomes = await Promise.all(blocks.map(prepareCall).map(runTool));
-      for (const outcome of outcomes) {
+      const prepared = blocks.map(prepareCall);
+      // The first valid turn-ending call runs alone, after the others; a
+      // further one is refused (US-16a).
+      const endIndex = prepared.findIndex((call) => call.valid?.tool.endsTurn);
+      for (const [index, call] of prepared.entries()) {
+        if (index !== endIndex && call.valid?.tool.endsTurn) {
+          prepared[index] = {
+            block: call.block,
+            valid: null,
+            refused: ONLY_ONE_ENDING_CALL,
+          };
+        }
+      }
+      const outcomes = new Array<Awaited<ReturnType<typeof runTool>>>(
+        blocks.length,
+      );
+      const merge = (outcome: (typeof outcomes)[number]) => {
         toolCalls.push(outcome.record);
         if (!outcome.record.isError) {
           fallbackAfterSuccess ??=
@@ -550,6 +668,29 @@ export async function runAgent(
             sources.set(source.chunkId, source);
           }
         }
+      };
+      const others = await Promise.all(
+        prepared.map((call, index) =>
+          index === endIndex ? null : runTool(call),
+        ),
+      );
+      for (const [index, outcome] of others.entries()) {
+        if (!outcome) continue;
+        outcomes[index] = outcome;
+        merge(outcome);
+      }
+      if (endIndex >= 0) {
+        const outcome = await runTool(prepared[endIndex]);
+        if (outcome.ended) {
+          ended = outcome.ended;
+          break;
+        }
+        if (outcome.unknown) {
+          unknownOutcome = true;
+          break;
+        }
+        outcomes[endIndex] = outcome;
+        merge(outcome);
       }
 
       if (turn.signal.aborted) {
@@ -581,6 +722,26 @@ export async function runAgent(
     clearTimeout(deadline);
     deps.signal?.removeEventListener("abort", onExternalAbort);
   }
+
+  // The turn handed the conversation over (US-16a): it is stored already.
+  if (ended) {
+    const { end, soFar } = ended;
+    if (end.replyId) {
+      for (const card of soFar.cards) emit({ type: "card", ...card });
+      for (const citation of soFar.citations) {
+        emit({ type: "citation", ...citation });
+      }
+      emit({
+        type: "done",
+        messageId: end.replyId,
+        unsourced: soFar.unsourced,
+      });
+    }
+    emit({ type: "notice", text: end.notice });
+    return { outcome: "handoff", messageId: end.noticeId, usage };
+  }
+  // Neither success nor failure can be claimed (US-16a).
+  if (unknownOutcome) return fail();
 
   // An empty reply (only thinking, or nothing after tool results).
   if (!fallback && text.trim() === "") fallback = FALLBACK.generic;

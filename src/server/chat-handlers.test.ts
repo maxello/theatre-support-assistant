@@ -58,7 +58,7 @@ const ASSISTANT_MESSAGE_ID = randomUUID();
 const TEXT = "Which seats are mine for the matinee, please?";
 
 const HANDED_OFF_NOTICE =
-  "I've passed this to our duty manager. They'll reply here shortly.";
+  "I've passed this to our duty manager. Their reply will appear here.";
 const PENDING_BODY = {
   error: "Your previous message is still being answered. Please wait a moment.",
 };
@@ -130,6 +130,8 @@ function makeDeps(
     conversation?: ChatConversation | null;
     duplicate?: boolean;
     reply?: SavedReply | null;
+    // US-16a: the handoff notice lookup; default: the user message, no notice.
+    handoff?: { userMessageId: string; notice: string | null } | null;
     runAgent?: RunAgentFn;
     session?: CurrentSession | null;
     // US-9a: overrides of the permissive fake limits.
@@ -154,6 +156,11 @@ function makeDeps(
       options.duplicate ? null : { messageId: USER_MESSAGE_ID },
     ),
     findReply: vi.fn<ChatData["findReply"]>(async () => options.reply ?? null),
+    findHandoffNotice: vi.fn<ChatData["findHandoffNotice"]>(async () =>
+      options.handoff === undefined
+        ? { userMessageId: USER_MESSAGE_ID, notice: null }
+        : options.handoff,
+    ),
     loadHistory: vi.fn<ChatData["loadHistory"]>(async () =>
       structuredClone(HISTORY),
     ),
@@ -519,7 +526,7 @@ describe("POST /api/chat: the stream", () => {
     );
   });
 
-  it("ends with one notice and no done when the conversation is handed off", async () => {
+  it("ends with one done for the saved user message, and no notice, when the conversation is handed off", async () => {
     const { deps, data, tasks } = makeDeps({
       runAgent: runnerOf([], result("handed_off")),
     });
@@ -528,7 +535,7 @@ describe("POST /api/chat: the stream", () => {
 
     expectStreamHeaders(response);
     expect(await readEvents(response)).toEqual([
-      { type: "notice", text: HANDED_OFF_NOTICE },
+      { type: "done", messageId: USER_MESSAGE_ID, unsourced: false },
     ]);
     await Promise.all(tasks);
     expect(data.insertUserMessage).toHaveBeenCalledOnce();
@@ -659,7 +666,7 @@ describe("POST /api/chat: a repeated clientMessageId", () => {
     expect(runAgent).not.toHaveBeenCalled();
   });
 
-  it("sends the handed-off notice again, without done, in a handed-off conversation with no reply", async () => {
+  it("ends with one done for the saved user message, and no notice again, in a handed-off conversation with no reply", async () => {
     const { deps, runAgent } = makeDeps({
       conversation: { id: CONVERSATION_ID, status: "handed_off" },
       duplicate: true,
@@ -670,7 +677,7 @@ describe("POST /api/chat: a repeated clientMessageId", () => {
 
     expectStreamHeaders(response);
     expect(await readEvents(response)).toEqual([
-      { type: "notice", text: HANDED_OFF_NOTICE },
+      { type: "done", messageId: USER_MESSAGE_ID, unsourced: false },
     ]);
     expect(runAgent).not.toHaveBeenCalled();
   });
@@ -754,6 +761,7 @@ describe("POST /api/chat: cards (US-6a)", () => {
       "get_my_support_tickets",
       "get_my_tickets",
       "get_seat_info",
+      "handoff_to_human",
       "search_events",
       "search_faq",
     ]);
@@ -1346,5 +1354,206 @@ describe("POST /api/chat: no message text in logs (US-10)", () => {
         expect(inspect(call, { depth: 10 })).not.toContain(marker);
       }
     }
+  });
+});
+
+// ---- US-16a: handoff ---------------------------------------------------------
+
+// AC4-AC6 (SPEC §5.3, §6.3; Decision log "US-16 scope" (3), (4); plan R2,
+// R3, correction 1): what the route streams for a handoff turn, a later
+// message in a handed-off conversation and their retries.
+describe("POST /api/chat: handoff (US-16a)", () => {
+  const NOTICE_ID = randomUUID();
+  const HANDOFF_EVENTS: AgentEvent[] = [
+    { type: "tool_started", tool: "handoff_to_human" },
+    { type: "tool_finished", tool: "handoff_to_human", status: "ok" },
+    { type: "notice", text: HANDED_OFF_NOTICE },
+  ];
+  const SAVED: SavedReply = {
+    id: ASSISTANT_MESSAGE_ID,
+    text: "Let me pass this on.",
+    unsourced: false,
+  };
+
+  it("CH1: a handoff turn streams what the core sent, adds nothing and keeps the user message", async () => {
+    const { deps, data, tasks } = makeDeps({
+      runAgent: runnerOf(HANDOFF_EVENTS, result("handoff", NOTICE_ID)),
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual(HANDOFF_EVENTS);
+    await Promise.all(tasks);
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("CH2: a later message: saved, no model, one done for the user message, the lookup asked for this message", async () => {
+    const { deps, data, model, tasks } = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "handed_off" },
+      runAgent: runnerOf([], result("handed_off")),
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expect(await readEvents(response)).toEqual([
+      { type: "done", messageId: USER_MESSAGE_ID, unsourced: false },
+    ]);
+    await Promise.all(tasks);
+    expect(data.findHandoffNotice).toHaveBeenCalledWith({
+      conversationId: CONVERSATION_ID,
+      clientMessageId: CLIENT_MESSAGE_ID,
+    });
+    expect(model.stream).not.toHaveBeenCalled();
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("CH3: a message sent before another tab's handoff gets that notice, live and on retry", async () => {
+    const handoff = {
+      userMessageId: USER_MESSAGE_ID,
+      notice: HANDED_OFF_NOTICE,
+    };
+    const live = makeDeps({
+      runAgent: runnerOf([], result("handed_off")),
+      handoff,
+    });
+    expect(await readEvents(await handleChat(post(body()), live.deps))).toEqual(
+      [{ type: "notice", text: HANDED_OFF_NOTICE }],
+    );
+
+    const retry = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "handed_off" },
+      duplicate: true,
+      reply: null,
+      handoff,
+    });
+    expect(
+      await readEvents(await handleChat(post(body()), retry.deps)),
+    ).toEqual([{ type: "notice", text: HANDED_OFF_NOTICE }]);
+    expect(retry.runAgent).not.toHaveBeenCalled();
+  });
+
+  it("CH4: a retry of the handoff turn replays the notice, with no model and no limit check", async () => {
+    const { deps, runAgent, model, limits } = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "handed_off" },
+      duplicate: true,
+      reply: null,
+      handoff: { userMessageId: USER_MESSAGE_ID, notice: HANDED_OFF_NOTICE },
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual([
+      { type: "notice", text: HANDED_OFF_NOTICE },
+    ]);
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(model.stream).not.toHaveBeenCalled();
+    expect(limits.admitMessage).not.toHaveBeenCalled();
+  });
+
+  it("CH4: a retry of a handoff turn with text replays the reply, done, then the notice", async () => {
+    const { deps } = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "handed_off" },
+      duplicate: true,
+      reply: SAVED,
+      handoff: { userMessageId: USER_MESSAGE_ID, notice: HANDED_OFF_NOTICE },
+    });
+
+    expect(await readEvents(await handleChat(post(body()), deps))).toEqual([
+      { type: "text_delta", text: SAVED.text },
+      { type: "done", messageId: SAVED.id, unsourced: false },
+      { type: "notice", text: HANDED_OFF_NOTICE },
+    ]);
+  });
+
+  it("CH4: the notice is replayed even after the conversation went back to the bot", async () => {
+    const { deps } = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "bot" },
+      duplicate: true,
+      reply: null,
+      handoff: { userMessageId: USER_MESSAGE_ID, notice: HANDED_OFF_NOTICE },
+    });
+
+    expect(await readEvents(await handleChat(post(body()), deps))).toEqual([
+      { type: "notice", text: HANDED_OFF_NOTICE },
+    ]);
+  });
+
+  it("CH5: a repeated id in a conversation that is not handed off, with no reply or notice, still gets 409", async () => {
+    const { deps } = makeDeps({ duplicate: true, reply: null });
+    await expectJsonError(
+      await handleChat(post(body()), deps),
+      409,
+      PENDING_BODY,
+    );
+  });
+
+  it("CH6: after outcome error, a stored notice keeps the user message, so a retry replays it", async () => {
+    const { deps, data, tasks } = makeDeps({
+      runAgent: runnerOf(
+        [{ type: "error", message: "Sorry" }],
+        result("error"),
+      ),
+      handoff: { userMessageId: USER_MESSAGE_ID, notice: HANDED_OFF_NOTICE },
+    });
+
+    await readEvents(await handleChat(post(body()), deps));
+    await Promise.all(tasks);
+
+    expect(data.findHandoffNotice).toHaveBeenCalled();
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("CH6: a turn that throws keeps the user message when a notice is stored", async () => {
+    const runAgent = vi.fn<RunAgentFn>(async () => {
+      throw new Error("crashed");
+    });
+    const { deps, data, tasks } = makeDeps({
+      runAgent,
+      handoff: { userMessageId: USER_MESSAGE_ID, notice: HANDED_OFF_NOTICE },
+    });
+
+    await readEvents(await handleChat(post(body()), deps));
+    await Promise.all(tasks);
+
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("CH7: when the lookup after an error fails, the message stays and only the error's name is logged", async () => {
+    const { deps, data, tasks } = makeDeps({
+      runAgent: runnerOf(
+        [{ type: "error", message: "Sorry" }],
+        result("error"),
+      ),
+    });
+    data.findHandoffNotice.mockRejectedValue(
+      Object.assign(new Error(`lookup failed for "${TEXT}"`), {
+        code: "P1001",
+      }),
+    );
+
+    await readEvents(await handleChat(post(body()), deps));
+    await Promise.all(tasks);
+
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalled();
+    expectNoTextInLogs(TEXT);
+  });
+
+  it("CH8: a later message over a visitor limit gets the 429 and is deleted; the budget is not checked", async () => {
+    const { deps, data, limits, runAgent } = makeDeps({
+      conversation: { id: CONVERSATION_ID, status: "handed_off" },
+      limits: { admitMessage: async () => ({ ok: false, kind: "visitor" }) },
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expect(response.status).toBe(429);
+    expect(limits.admitMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ checkBudget: false }),
+    );
+    expect(data.deleteUserMessage).toHaveBeenCalledWith(USER_MESSAGE_ID);
+    expect(runAgent).not.toHaveBeenCalled();
   });
 });

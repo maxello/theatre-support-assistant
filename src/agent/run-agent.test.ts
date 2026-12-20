@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { AgentEventSchema, type AgentEvent } from "./events";
-import { FALLBACK, TOOL_ERROR } from "./fallbacks";
+import { ERROR_MESSAGE, FALLBACK, TOOL_ERROR } from "./fallbacks";
 import type { HistoryMessage } from "./history";
 import type { ModelRequest } from "./model/types";
 import { createStubModel, type StubModel, type StubStep } from "./model/stub";
@@ -15,6 +15,7 @@ import {
   EFFORT,
   MAX_ITERATIONS,
   MAX_TOKENS,
+  HANDOFF_SETTLE_MS,
   MODEL_ID,
   TOOL_TIMEOUT_MS,
   TURN_DEADLINE_MS,
@@ -22,7 +23,13 @@ import {
 import type { AssistantTurn, ConversationStore } from "./store";
 import { createFaqTools, type FaqHit } from "./tools/faq";
 import {
+  createHandoffTools,
+  HANDOFF_NOTICE,
+  type HandoffData,
+} from "./tools/handoff";
+import {
   defineTool,
+  ToolOutcomeUnknownError,
   ToolResultError,
   toToolDefinitions,
   type AnyAgentTool,
@@ -3078,5 +3085,442 @@ describe("runAgent: already logged support tickets (US-15a preview)", () => {
     expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
       /locked|plum-velvet/,
     );
+  });
+});
+
+// ---- US-16a: handoff_to_human ends the turn --------------------------------
+
+// AC3, AC4 (SPEC §5.3, §6.3; Decision log "US-16 scope"; plan R2, R4, R5):
+// the real handoff_to_human tool on an in-memory HandoffData.
+describe("runAgent: handoff (US-16a)", () => {
+  const NOTICE_ID = "0193a0b2-0000-7000-8000-0000000000f1";
+  const REPLY_ID = "0193a0b2-0000-7000-8000-0000000000f2";
+  const HANDOFF = {
+    reason: "Complaint about an usher",
+    summary: "The visitor says an usher was rude.",
+  };
+  const TICKET = {
+    subject: "Umbrella in the cloakroom",
+    text: "The visitor left an umbrella.",
+    category: "lost_property",
+  };
+  const handoffUse = (id = "tu_h", input: unknown = HANDOFF) =>
+    toolUse(id, "handoff_to_human", input);
+
+  // The data layer: stores and returns the notice (and the reply's id when
+  // there was text), unless `impl` says otherwise.
+  function handoffData(impl?: HandoffData["handOff"]) {
+    const handOff = vi.fn<HandoffData["handOff"]>(
+      impl ??
+        (async (handoff) => ({
+          noticeId: NOTICE_ID,
+          notice: handoff.notice,
+          replyId: handoff.reply ? REPLY_ID : null,
+        })),
+    );
+    return { handOff, tools: createHandoffTools({ handOff }) };
+  }
+
+  const handoffRun = (
+    script: StubStep[],
+    data = handoffData(),
+    extra: AnyAgentTool[] = [echoTool, cardTool, faqTool],
+    options: RunOptions = {},
+  ) =>
+    run(script, { tools: [...data.tools, ...extra], ...options }).then((r) => ({
+      ...r,
+      handOff: data.handOff,
+    }));
+
+  const lastHandoff = (handOff: ReturnType<typeof handoffData>["handOff"]) => {
+    expect(handOff).toHaveBeenCalled();
+    return handOff.mock.calls.at(-1)![0];
+  };
+
+  it("HA1: a successful handoff ends the turn: one model call, the notice, nothing saved by the core", async () => {
+    const r = await handoffRun([reply([handoffUse()], "tool_use")]);
+
+    expect(r.model.requests).toHaveLength(1);
+    expect(r.events).toEqual([
+      { type: "tool_started", tool: "handoff_to_human" },
+      { type: "tool_finished", tool: "handoff_to_human", status: "ok" },
+      { type: "notice", text: HANDOFF_NOTICE },
+    ]);
+    expect(r.fake.saved).toEqual([]);
+    expect(r.result).toMatchObject({
+      outcome: "handoff",
+      messageId: NOTICE_ID,
+    });
+    expect(lastHandoff(r.handOff)).toMatchObject({
+      userId: USER_ID,
+      conversationId: CONVERSATION_ID,
+      originalText: USER_TEXT,
+      reply: null,
+    });
+  });
+
+  it("HA2: the tool calls of the whole turn, earlier iterations included, go with the handoff, in order", async () => {
+    const r = await handoffRun([
+      reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+      reply([handoffUse()], "tool_use"),
+    ]);
+
+    expect(lastHandoff(r.handOff).toolCalls).toEqual([
+      expect.objectContaining({
+        tool: "echo_tool",
+        input: { word: "hi" },
+        result: { echo: "hi" },
+        isError: false,
+      }),
+      expect.objectContaining({
+        tool: "handoff_to_human",
+        input: HANDOFF,
+        result: { handedOff: true },
+        isError: false,
+      }),
+    ]);
+    expect(r.model.requests).toHaveLength(2);
+    expect(r.result.outcome).toBe("handoff");
+  });
+
+  it("HA3: text streamed before the call is kept: text, cards, citations, done for the reply, then the notice", async () => {
+    const ids = [CARD_EVENT_IDS[0]];
+    const r = await handoffRun([
+      reply(
+        [
+          toolUse("tu_1", "card_tool", { ids }),
+          toolUse("tu_2", "search_faq", { query: "Can I return a ticket?" }),
+        ],
+        "tool_use",
+      ),
+      reply(
+        [text(`Let me pass this on. ${cite(RETURNS_ID)}`), handoffUse()],
+        "tool_use",
+      ),
+    ]);
+
+    const passed = lastHandoff(r.handOff);
+    expect(passed.reply).toEqual({
+      text: "Let me pass this on.",
+      cards: [cardOf(CARD_EVENT_IDS[0])],
+      citations: [citationOf(RETURNS_HIT)],
+      unsourced: false,
+    });
+    const tail = r.events.filter(
+      (event) => !["tool_started", "tool_finished"].includes(event.type),
+    );
+    expect(tail).toEqual([
+      { type: "text_delta", text: "Let me pass this on." },
+      { type: "card", ...cardOf(CARD_EVENT_IDS[0]) },
+      { type: "citation", ...citationOf(RETURNS_HIT) },
+      { type: "done", messageId: REPLY_ID, unsourced: false },
+      { type: "notice", text: HANDOFF_NOTICE },
+    ]);
+    expect(r.fake.saved).toEqual([]);
+    expect(r.result).toMatchObject({
+      outcome: "handoff",
+      messageId: NOTICE_ID,
+    });
+  });
+
+  it("HA3: with no text, cards and citations are dropped and only the notice is sent", async () => {
+    const r = await handoffRun([
+      reply(
+        [toolUse("tu_1", "card_tool", { ids: [CARD_EVENT_IDS[0]] })],
+        "tool_use",
+      ),
+      reply([handoffUse()], "tool_use"),
+    ]);
+
+    expect(lastHandoff(r.handOff).reply).toBeNull();
+    expect(
+      r.events.filter((event) =>
+        ["card", "citation", "done", "text_delta"].includes(event.type),
+      ),
+    ).toEqual([]);
+    expect(r.events.at(-1)).toEqual({ type: "notice", text: HANDOFF_NOTICE });
+  });
+
+  it.each([
+    [
+      "a failed write",
+      async (): Promise<null> => {
+        throw Object.assign(new Error("relation conversations is locked"), {
+          code: "P1001",
+        });
+      },
+      TOOL_ERROR.failed,
+    ],
+    ["a missing conversation", async (): Promise<null> => null, undefined],
+  ] as const)(
+    "HA4: after %s the result is an error and the loop goes on; nothing says handed off",
+    async (_label, impl, content) => {
+      const r = await handoffRun(
+        [
+          reply([handoffUse()], "tool_use"),
+          reply([text("I could not pass this on.")]),
+        ],
+        handoffData(impl as HandoffData["handOff"]),
+      );
+
+      expect(r.model.requests).toHaveLength(2);
+      const [result] = lastUserContent(requestAt(r.model, 1)) as Array<{
+        type: string;
+        is_error?: boolean;
+        content?: string;
+      }>;
+      expect(result).toMatchObject({ type: "tool_result", is_error: true });
+      if (content) expect(result.content).toBe(content);
+      expect(r.result.outcome).toBe("reply");
+      expect(savedTurn(r.fake).text).toBe("I could not pass this on.");
+      expect(savedTurn(r.fake).toolCalls).toEqual([
+        expect.objectContaining({ tool: "handoff_to_human", isError: true }),
+      ]);
+      expect(r.events.some((event) => event.type === "notice")).toBe(false);
+      expect(JSON.stringify(r.events)).not.toContain("duty manager");
+    },
+  );
+
+  it("HA5: with create_support_ticket in the same response, the ticket runs first and the handoff last, whatever the block order", async () => {
+    const order: string[] = [];
+    const create = vi.fn<SupportTicketsData["create"]>(async (ticket) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      order.push("ticket");
+      return { category: ticket.category, subject: ticket.subject };
+    });
+    const data = handoffData(async (handoff) => {
+      order.push("handoff");
+      return { noticeId: NOTICE_ID, notice: handoff.notice, replyId: null };
+    });
+    const r = await handoffRun(
+      [
+        reply(
+          [
+            handoffUse("tu_1"),
+            toolUse("tu_2", "create_support_ticket", TICKET),
+          ],
+          "tool_use",
+        ),
+      ],
+      data,
+      createSupportTicketTools({ create }),
+      { history: [{ role: "user", text: USER_TEXT }] },
+    );
+
+    expect(order).toEqual(["ticket", "handoff"]);
+    expect(lastHandoff(r.handOff).toolCalls.map((call) => call.tool)).toEqual([
+      "create_support_ticket",
+      "handoff_to_human",
+    ]);
+    expect(r.result.outcome).toBe("handoff");
+    expect(r.events.at(-1)).toEqual({ type: "notice", text: HANDOFF_NOTICE });
+  });
+
+  it("HA5: a failed support ticket does not stop the handoff, and no ticket text is sent", async () => {
+    const create = vi.fn<SupportTicketsData["create"]>(async () => {
+      throw new Error("insert failed");
+    });
+    const r = await handoffRun(
+      [
+        reply(
+          [
+            toolUse("tu_1", "create_support_ticket", TICKET),
+            handoffUse("tu_2"),
+          ],
+          "tool_use",
+        ),
+      ],
+      handoffData(),
+      createSupportTicketTools({ create }),
+    );
+
+    expect(r.handOff).toHaveBeenCalledOnce();
+    expect(lastHandoff(r.handOff).toolCalls).toEqual([
+      expect.objectContaining({ tool: "create_support_ticket", isError: true }),
+      expect.objectContaining({ tool: "handoff_to_human", isError: false }),
+    ]);
+    expect(streamedText(r.events)).toBe("");
+    expect(r.result.outcome).toBe("handoff");
+  });
+
+  it("HA5: a logged support ticket does not turn the handoff into its fallback", async () => {
+    const create = vi.fn<SupportTicketsData["create"]>(async (ticket) => ({
+      category: ticket.category,
+      subject: ticket.subject,
+    }));
+    const r = await handoffRun(
+      [
+        reply([toolUse("tu_1", "create_support_ticket", TICKET)], "tool_use"),
+        reply([handoffUse()], "tool_use"),
+      ],
+      handoffData(),
+      createSupportTicketTools({ create }),
+    );
+    expect(streamedText(r.events)).toBe("");
+    expect(r.events.at(-1)).toEqual({ type: "notice", text: HANDOFF_NOTICE });
+  });
+
+  it("HA6: two valid handoff calls in one response: only the first runs, the second is an error record", async () => {
+    const r = await handoffRun([
+      reply(
+        [
+          handoffUse("tu_1"),
+          handoffUse("tu_2", { reason: "Second", summary: "Second." }),
+        ],
+        "tool_use",
+      ),
+    ]);
+
+    expect(r.handOff).toHaveBeenCalledOnce();
+    expect(lastHandoff(r.handOff).reason).toBe(HANDOFF.reason);
+    const calls = lastHandoff(r.handOff).toolCalls;
+    expect(calls).toHaveLength(2);
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ input: HANDOFF, isError: false }),
+        expect.objectContaining({
+          input: { reason: "Second", summary: "Second." },
+          isError: true,
+        }),
+      ]),
+    );
+    expect(r.result.outcome).toBe("handoff");
+  });
+
+  it("HA6: an invalid call followed by a valid one: the valid one runs", async () => {
+    const r = await handoffRun([
+      reply(
+        [handoffUse("tu_1", { reason: "", summary: "x" }), handoffUse("tu_2")],
+        "tool_use",
+      ),
+    ]);
+
+    expect(r.handOff).toHaveBeenCalledOnce();
+    expect(lastHandoff(r.handOff).toolCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          input: { reason: "", summary: "x" },
+          isError: true,
+        }),
+        expect.objectContaining({ input: HANDOFF, isError: false }),
+      ]),
+    );
+    expect(r.result.outcome).toBe("handoff");
+  });
+
+  it("HA7: a call that settles after the tool timeout, within the settle time, still hands off; its signal was aborted", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const data = handoffData(
+      (handoff) =>
+        new Promise((resolve) => {
+          signal = handoff.signal;
+          setTimeout(
+            () =>
+              resolve({
+                noticeId: NOTICE_ID,
+                notice: handoff.notice,
+                replyId: null,
+              }),
+            TOOL_TIMEOUT_MS + HANDOFF_SETTLE_MS - 1,
+          );
+        }),
+    );
+    const { model, events, fake, promise } = start(
+      [reply([handoffUse()], "tool_use"), reply([text("never sent")])],
+      { tools: data.tools },
+    );
+
+    await vi.advanceTimersByTimeAsync(TOOL_TIMEOUT_MS);
+    expect(signal?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(HANDOFF_SETTLE_MS);
+    const result = await promise;
+
+    expect(result.outcome).toBe("handoff");
+    expect(model.requests).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: "notice", text: HANDOFF_NOTICE });
+    expect(fake.saved).toEqual([]);
+  });
+
+  it("HA7: a call that never settles ends the turn with the generic error: no further model call, nothing saved, no failure claimed", async () => {
+    vi.useFakeTimers();
+    const data = handoffData(() => new Promise(() => {}));
+    const { model, events, fake, promise } = start(
+      [reply([handoffUse()], "tool_use"), reply([text("never sent")])],
+      { tools: data.tools },
+    );
+
+    await vi.advanceTimersByTimeAsync(TOOL_TIMEOUT_MS + HANDOFF_SETTLE_MS - 1);
+    expect(model.requests).toHaveLength(1);
+    expect(events.some((event) => event.type === "error")).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await promise;
+
+    expect(result).toMatchObject({ outcome: "error", messageId: null });
+    expect(model.requests).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: "error", message: ERROR_MESSAGE });
+    expect(events.some((event) => event.type === "notice")).toBe(false);
+    expect(fake.saved).toEqual([]);
+    expect(HANDOFF_SETTLE_MS).toBe(5_000);
+  });
+
+  it("HA7: an unknown outcome reported by the data layer ends the turn with the generic error", async () => {
+    const r = await handoffRun(
+      [reply([handoffUse()], "tool_use"), reply([text("never sent")])],
+      handoffData(async () => {
+        throw new ToolOutcomeUnknownError("read-back failed");
+      }),
+    );
+
+    expect(r.result.outcome).toBe("error");
+    expect(r.model.requests).toHaveLength(1);
+    expect(r.events.at(-1)).toEqual({ type: "error", message: ERROR_MESSAGE });
+    expect(r.fake.saved).toEqual([]);
+  });
+
+  it("HA7: a handoff that succeeds after the turn deadline still ends with the notice", async () => {
+    vi.useFakeTimers();
+    const data = handoffData(
+      (handoff) =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                noticeId: NOTICE_ID,
+                notice: handoff.notice,
+                replyId: null,
+              }),
+            2_000,
+          ),
+        ),
+    );
+    const { model, events, fake, promise } = start(
+      [
+        {
+          ...reply([handoffUse()], "tool_use"),
+          delayMs: TURN_DEADLINE_MS - 1_000,
+        } as StubStep,
+      ],
+      { tools: data.tools },
+    );
+
+    await vi.advanceTimersByTimeAsync(TURN_DEADLINE_MS + 1_000);
+    const result = await promise;
+
+    expect(result.outcome).toBe("handoff");
+    expect(model.requests).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: "notice", text: HANDOFF_NOTICE });
+    expect(fake.saved).toEqual([]);
+  });
+
+  it("HA8: a handoff asked for in the last allowed model call is not run", async () => {
+    const again = Array.from({ length: MAX_ITERATIONS - 1 }, (_, i) =>
+      reply([toolUse(`tu_e${i}`, "echo_tool", { word: "hi" })], "tool_use"),
+    );
+    const r = await handoffRun([...again, reply([handoffUse()], "tool_use")]);
+
+    expect(r.handOff).not.toHaveBeenCalled();
+    expect(r.result.outcome).toBe("fallback");
+    expect(streamedText(r.events)).toBe(FALLBACK.iterationLimit);
   });
 });

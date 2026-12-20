@@ -6,7 +6,8 @@
 // Reads (US-15b) share one condition: the support tickets of this user and
 // this visitor, from a live conversation or a live seed copy. Templates have
 // no visitor, so they never match; only their number is read, for the login
-// screen.
+// screen. Handoffs (US-16a) are rows of their own type and are never
+// counted or listed as support tickets.
 
 import { createHash } from "node:crypto";
 import type { MySupportTicketsData } from "@/agent/tools/my-support-tickets";
@@ -83,6 +84,7 @@ const ownLiveWhere = (
 ): Prisma.SupportTicketWhereInput => ({
   userId,
   visitorId,
+  type: "ticket",
   OR: [{ conversation: liveConversationWhere(now) }, liveSeedCopyWhere(now)],
 });
 
@@ -137,7 +139,7 @@ export async function countUnresolvedTemplates(
 ): Promise<Map<string, number>> {
   const groups = await db.supportTicket.groupBy({
     by: ["userId"],
-    where: { isSeed: true, ...UNRESOLVED },
+    where: { isSeed: true, type: "ticket", ...UNRESOLVED },
     _count: { _all: true },
   });
   return new Map(groups.map((group) => [group.userId, group._count._all]));

@@ -423,6 +423,8 @@ describe(
           userId: james.id,
           conversationId: null,
           visitorId: null,
+          type: "ticket",
+          reason: null,
           idempotencyKey: null,
           isSeed: true,
           seedSourceId: null,

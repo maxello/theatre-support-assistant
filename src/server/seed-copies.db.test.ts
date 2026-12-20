@@ -103,6 +103,8 @@ describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
       userId: userIds.b,
       conversationId: null,
       visitorId,
+      type: "ticket",
+      reason: null,
       category: "tickets",
       subject: "Refund for a returned ticket",
       summaryEn: template.summaryEn,
