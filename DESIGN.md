@@ -349,6 +349,20 @@ Prototype: the "Citation block (US-11c)" section of the direction 2 artifact, va
 - **Focus:** nothing in the block takes focus.
 - **Reflow:** no horizontal scroll at 320px; long words in a quote wrap (`wrap-anywhere`, as the message text).
 
+### 5.14 Handoff: operator reply, waiting message, demo hint
+
+US-16b; no prototype (SPEC Decision log "US-16b details"). Built only from existing tokens and recipes.
+
+- **Operator reply:** the §5.11 assistant message (left-aligned, no frame, plain text with line breaks kept, `wrap-anywhere`) with the label "Duty manager" in label style. Never pinstripe or gold: it is a person's message, not a card.
+- **Group (waiting message and demo hint):** shown while the conversation is handed off, as the last thing in the message log, after every message (later messages and replies go above it). On the dark log like the §5.13 programme note: no pinstripe, no fill, no gold, a 1px `paper-muted` rule on its left edge only and 14px left padding (`border-l pl-3.5`), parts 12px apart (`space-y-3`). It is not a list item of the messages list.
+  - **Waiting message:** "No one has replied yet. Your messages are saved for the duty manager." in body text, `paper`. Shown until the first operator reply after the latest notice.
+  - **Demo hint:** "Demo: no one is on duty here, so you can answer as the operator yourself." in body text, `paper-muted` (secondary text on the page, `paper-muted` on `curtain` in §8).
+  - **Link-button:** "Open operator panel ↗" as an `a` with the shared `.button-link` class (`globals.css`, the §5.12 "Continue as …" link): framed and sized like a base button, its hover and focus from the base layer; no restyling here. It opens `/operator?ticket=<id>` in a new tab (`target="_blank" rel="noopener noreferrer"`). The arrow is `aria-hidden`; a visually hidden " (opens in a new tab)" completes the accessible name: "Open operator panel (opens in a new tab)". Shown only once the ticket id is known.
+- **Announcements:** a polled reply goes through the reply announcer as "Duty manager: <text>" (several replies in one poll: one announcement, joined by a space). The notice and the waiting message go through `role="status"` (two always-present visually hidden statuses, notice first), never the announcer; the hint is not announced. Nothing is announced on load.
+- **Scroll:** the group is the end of the log, so §5.11's auto-scroll covers it: when it first appears (after a streamed notice) and when its content changes (the button arrives, the waiting message goes), the log scrolls so the group's end is in view. Never on a `text_delta`.
+- **Focus:** only the link takes focus (Tab order: after the log's messages, before the composer).
+- **Reflow:** no horizontal scroll at 320px; the link wraps its text if needed.
+
 ## 6. Base layer (in `globals.css` now)
 
 What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.

@@ -11,9 +11,12 @@ import {
   announcementFor,
   CHAT_ERROR,
   createChatController,
+  handoffGroup,
   isFailed,
   isReplying,
+  lastOperatorId,
   showsChips,
+  WAITING_MESSAGE,
   type ChatDeps,
   type ChatInitial,
   type ChatMe,
@@ -1502,5 +1505,363 @@ describe("citations (US-11c)", () => {
     ).toBe(
       "Reply. From our house rules: Visiting the theatre, Cloakroom. From our house rules: Tickets, Returning a ticket.",
     );
+  });
+});
+
+// US-16b (plan HC1-HC8; answers 4-7, R1, R3, R4; Decision log "US-16b
+// details"): operator replies, the handoff group and the waiting status.
+describe("handoff: operator replies and the waiting group (HC1-HC8)", () => {
+  const NOTICE =
+    "I've passed this to our duty manager. Their reply will appear here.";
+  const TICKET = "0193a6f0-0000-7000-8000-0000000000d1";
+  const OP1 = "0193a6f0-0000-7000-8000-0000000000e1";
+  const OP2 = "0193a6f0-0000-7000-8000-0000000000e2";
+  const OP3 = "0193a6f0-0000-7000-8000-0000000000e3";
+
+  const HANDED_OFF: ChatInitial = {
+    conversationId: CONV,
+    status: "handed_off",
+    handoffTicketId: TICKET,
+    messages: [
+      { id: "m1", role: "user", text: "I want to complain" },
+      { id: "m2", role: "notice", text: NOTICE },
+    ],
+  };
+
+  function setupHandoff(initial: ChatInitial = WITH_CONVERSATION) {
+    const base = setup(initial);
+    const onHandedOff = vi.fn();
+    const onHandOffSend = vi.fn();
+    const chat = createChatController(initial, {
+      ...base.deps,
+      onHandedOff,
+      onHandOffSend,
+    });
+    return { ...base, chat, onHandedOff, onHandOffSend };
+  }
+
+  const poll = (
+    patch: Partial<
+      Parameters<ReturnType<typeof createChatController>["applyPoll"]>[0]
+    > = {},
+  ) => ({
+    status: "handed_off" as const,
+    handoffTicketId: TICKET,
+    messages: [],
+    ...patch,
+  });
+
+  it("HC1: a restored conversation keeps notice and operator rows in order, with its status and ticket id", () => {
+    const { chat } = setupHandoff({
+      ...HANDED_OFF,
+      messages: [
+        ...HANDED_OFF.messages,
+        { id: OP1, role: "operator", text: "Hello, I'm sorry to hear that." },
+        { id: "m4", role: "user", text: "Thank you" },
+      ],
+    });
+    const state = chat.getState();
+    expect(state.entries).toEqual([
+      { kind: "user", key: "m1", text: "I want to complain" },
+      { kind: "notice", key: "m2", text: NOTICE },
+      { kind: "operator", key: OP1, text: "Hello, I'm sorry to hear that." },
+      { kind: "user", key: "m4", text: "Thank you" },
+    ]);
+    expect(state.status).toBe("handed_off");
+    expect(state.handoffTicketId).toBe(TICKET);
+    // An operator reply after the latest notice: no waiting message.
+    expect(handoffGroup(state)).toEqual({ waiting: false, ticketId: TICKET });
+    // Nothing is announced on load.
+    expect(state.noticeText).toBe("");
+    expect(state.waitingText).toBe("");
+    expect(state.announcement).toBe("");
+  });
+
+  it("HC1: with no operator reply after the latest notice the group is waiting", () => {
+    const { chat } = setupHandoff({
+      ...HANDED_OFF,
+      messages: [
+        { id: "m0", role: "notice", text: NOTICE },
+        { id: OP1, role: "operator", text: "First handoff's reply" },
+        ...HANDED_OFF.messages,
+      ],
+    });
+    expect(handoffGroup(chat.getState())).toEqual({
+      waiting: true,
+      ticketId: TICKET,
+    });
+  });
+
+  it("HC1: no group while the status is bot, closed, or not given", () => {
+    for (const status of ["bot", "closed", undefined] as const) {
+      const { chat } = setupHandoff({ ...HANDED_OFF, status });
+      expect(handoffGroup(chat.getState())).toBeNull();
+    }
+    expect(setupHandoff(WITH_CONVERSATION).chat.getState().status).toBe("bot");
+  });
+
+  it("HC2: a streamed notice hands the chat off: the waiting status, the notice status, the group and one onHandedOff", async () => {
+    const { chat, fetch, onHandedOff } = setupHandoff();
+    fetch.mockResolvedValueOnce(
+      eventsResponse([{ type: "notice", text: NOTICE }]),
+    );
+    await chat.send("I want to complain");
+    const state = chat.getState();
+    expect(state.status).toBe("handed_off");
+    expect(state.noticeText).toBe(NOTICE);
+    expect(state.waitingText).toBe(WAITING_MESSAGE);
+    expect(state.announcement).toBe("");
+    expect(handoffGroup(state)).toEqual({ waiting: true, ticketId: null });
+    expect(onHandedOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("HC2: the waiting message is the agreed text", () => {
+    expect(WAITING_MESSAGE).toBe(
+      "No one has replied yet. Your messages are saved for the duty manager.",
+    );
+  });
+
+  it("HC2: a reply with a notice after done also hands off; only the reply is announced", async () => {
+    const { chat, fetch, onHandedOff } = setupHandoff();
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        delta("One moment."),
+        done(),
+        { type: "notice", text: NOTICE },
+      ]),
+    );
+    await chat.send("I want to complain");
+    const state = chat.getState();
+    expect(state.announcement).toBe("One moment.");
+    expect(state.waitingText).toBe(WAITING_MESSAGE);
+    expect(handoffGroup(state)).toEqual({ waiting: true, ticketId: null });
+    expect(onHandedOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("HC3: a poll appends operator replies in order, announces them once, sets the ticket id and clears the waiting status (R4)", async () => {
+    const { chat, fetch } = setupHandoff();
+    fetch.mockResolvedValueOnce(
+      eventsResponse([{ type: "notice", text: NOTICE }]),
+    );
+    await chat.send("I want to complain");
+
+    // A poll with no messages: the ticket id arrives, the waiting status stays.
+    chat.applyPoll(poll());
+    expect(chat.getState().waitingText).toBe(WAITING_MESSAGE);
+    expect(chat.getState().announcement).toBe("");
+    expect(handoffGroup(chat.getState())).toEqual({
+      waiting: true,
+      ticketId: TICKET,
+    });
+
+    chat.applyPoll(
+      poll({
+        messages: [
+          { id: OP1, text: "Hello." },
+          { id: OP2, text: "How can I help?" },
+        ],
+      }),
+    );
+    const state = chat.getState();
+    expect(state.entries.slice(-2)).toEqual([
+      { kind: "operator", key: OP1, text: "Hello." },
+      { kind: "operator", key: OP2, text: "How can I help?" },
+    ]);
+    expect(state.announcement).toBe(
+      "Duty manager: Hello. Duty manager: How can I help?",
+    );
+    expect(state.waitingText).toBe("");
+    expect(state.noticeText).toBe(NOTICE);
+    expect(handoffGroup(state)).toEqual({ waiting: false, ticketId: TICKET });
+  });
+
+  it("HC4: a reply already shown is not added or announced again", () => {
+    const { chat } = setupHandoff(HANDED_OFF);
+    chat.applyPoll(poll({ messages: [{ id: OP1, text: "Hello." }] }));
+    expect(chat.getState().announcement).toBe("Duty manager: Hello.");
+    chat.applyPoll(
+      poll({
+        messages: [
+          { id: OP1, text: "Hello." },
+          { id: OP2, text: "Anything else?" },
+        ],
+      }),
+    );
+    const state = chat.getState();
+    expect(state.entries.filter((e) => e.kind === "operator")).toEqual([
+      { kind: "operator", key: OP1, text: "Hello." },
+      { kind: "operator", key: OP2, text: "Anything else?" },
+    ]);
+    expect(state.announcement).toBe("Duty manager: Anything else?");
+
+    chat.applyPoll(poll({ messages: [{ id: OP2, text: "Anything else?" }] }));
+    expect(chat.getState().entries).toHaveLength(state.entries.length);
+  });
+
+  it("HC5: status bot removes the group and keeps the notice and replies", () => {
+    const { chat } = setupHandoff(HANDED_OFF);
+    chat.applyPoll(poll({ messages: [{ id: OP1, text: "Hello." }] }));
+    chat.applyPoll(poll({ status: "bot", handoffTicketId: null }));
+    const state = chat.getState();
+    expect(state.status).toBe("bot");
+    expect(handoffGroup(state)).toBeNull();
+    expect(state.entries.map((e) => e.kind)).toEqual([
+      "user",
+      "notice",
+      "operator",
+    ]);
+  });
+
+  it("HC5: status bot with new messages appends and announces them, then the group goes (R3)", () => {
+    const { chat } = setupHandoff(HANDED_OFF);
+    chat.applyPoll(
+      poll({
+        status: "bot",
+        handoffTicketId: null,
+        messages: [{ id: OP3, text: "All sorted. Goodbye." }],
+      }),
+    );
+    const state = chat.getState();
+    expect(state.entries.at(-1)).toEqual({
+      kind: "operator",
+      key: OP3,
+      text: "All sorted. Goodbye.",
+    });
+    expect(state.announcement).toBe("Duty manager: All sorted. Goodbye.");
+    expect(handoffGroup(state)).toBeNull();
+  });
+
+  it("HC6: a send while handed off keeps the user entry, adds no assistant entry, keeps the group and calls onHandOffSend", async () => {
+    const { chat, fetch, onHandOffSend, onHandedOff } =
+      setupHandoff(HANDED_OFF);
+    const before = handoffGroup(chat.getState());
+    fetch.mockResolvedValueOnce(
+      eventsResponse([
+        { type: "done", messageId: MESSAGE_ID, unsourced: false },
+      ]),
+    );
+    await chat.send("Is anyone there?");
+    const state = chat.getState();
+    expect(isFailed(state)).toBe(false);
+    expect(state.turn).toBeNull();
+    expect(state.entries.at(-1)).toEqual({
+      kind: "user",
+      key: expect.any(String),
+      text: "Is anyone there?",
+    });
+    expect(state.entries.some((e) => e.kind === "assistant")).toBe(false);
+    expect(before).toEqual({ waiting: true, ticketId: TICKET });
+    expect(handoffGroup(state)).toEqual(before);
+    expect(onHandOffSend).toHaveBeenCalledTimes(1);
+    expect(onHandedOff).not.toHaveBeenCalled();
+  });
+
+  it("HC6: a send in a bot conversation does not call onHandOffSend", async () => {
+    const { chat, fetch, onHandOffSend } = setupHandoff();
+    fetch.mockResolvedValueOnce(eventsResponse([delta("Answer"), done()]));
+    await chat.send("Hello");
+    expect(chat.getState().entries.at(-1)?.kind).toBe("assistant");
+    expect(onHandOffSend).not.toHaveBeenCalled();
+  });
+
+  it("HC7: a limit notice never hands the chat off", async () => {
+    const { chat, fetch, onHandedOff } = setupHandoff();
+    fetch.mockResolvedValueOnce(
+      jsonResponse(429, {
+        notice: {
+          kind: "visitor",
+          text: noticeText("visitor", DEFAULT_LIMITS),
+        },
+      }),
+    );
+    await chat.send("Hello");
+    const state = chat.getState();
+    expect(state.noticeText).toBe(noticeText("visitor", DEFAULT_LIMITS));
+    expect(state.waitingText).toBe("");
+    expect(state.status).toBe("bot");
+    expect(handoffGroup(state)).toBeNull();
+    expect(onHandedOff).not.toHaveBeenCalled();
+  });
+
+  it("HC8: lastOperatorId is the last operator entry's key, or null", () => {
+    expect(lastOperatorId(setupHandoff(HANDED_OFF).chat.getState())).toBeNull();
+    const { chat } = setupHandoff({
+      ...HANDED_OFF,
+      messages: [
+        ...HANDED_OFF.messages,
+        { id: OP1, role: "operator", text: "One" },
+        { id: "m5", role: "user", text: "Ok" },
+      ],
+    });
+    expect(lastOperatorId(chat.getState())).toBe(OP1);
+    chat.applyPoll(poll({ messages: [{ id: OP2, text: "Two" }] }));
+    expect(lastOperatorId(chat.getState())).toBe(OP2);
+  });
+});
+
+// Code review findings 1 and 3 (US-16b).
+describe("handoff: review fixes (HC9, HC10)", () => {
+  const NOTICE =
+    "I've passed this to our duty manager. Their reply will appear here.";
+  const TICKET = "0193a6f0-0000-7000-8000-0000000000d1";
+  const OP1 = "0193a6f0-0000-7000-8000-0000000000e1";
+  const NEW_CONV = "0193a6f0-0000-7000-8000-0000000000c9";
+  const REPLIED: ChatInitial = {
+    conversationId: CONV,
+    status: "handed_off",
+    handoffTicketId: TICKET,
+    messages: [
+      { id: "m1", role: "user", text: "I want to complain" },
+      { id: "m2", role: "notice", text: NOTICE },
+      { id: OP1, role: "operator", text: "Hello, how can I help?" },
+    ],
+  };
+
+  it("HC9: after a 404 and a new conversation the cursor restarts at null; the old reply stays shown", async () => {
+    const { chat, fetch } = setup(REPLIED);
+    expect(lastOperatorId(chat.getState())).toBe(OP1);
+
+    fetch.mockResolvedValueOnce(jsonResponse(404, { error: "Not found" }));
+    await chat.send("Are you still there?");
+    expect(isFailed(chat.getState())).toBe(true);
+    expect(chat.getState().conversationId).toBeNull();
+    expect(lastOperatorId(chat.getState())).toBeNull();
+
+    fetch.mockResolvedValueOnce(
+      eventsResponse([delta("Answer"), done()], NEW_CONV),
+    );
+    await chat.retry();
+    const state = chat.getState();
+    expect(state.conversationId).toBe(NEW_CONV);
+    expect(lastOperatorId(state)).toBeNull();
+    expect(state.entries).toContainEqual({
+      kind: "operator",
+      key: OP1,
+      text: "Hello, how can I help?",
+    });
+  });
+
+  it("HC10: a limit notice after an operator reply does not bring the waiting message back", async () => {
+    const { chat, fetch } = setup(REPLIED);
+    expect(handoffGroup(chat.getState())).toEqual({
+      waiting: false,
+      ticketId: TICKET,
+    });
+    fetch.mockResolvedValueOnce(
+      jsonResponse(429, {
+        notice: {
+          kind: "visitor",
+          text: noticeText("visitor", DEFAULT_LIMITS),
+        },
+      }),
+    );
+    await chat.send("Hello?");
+    const state = chat.getState();
+    // The limit notice is shown, after the reply.
+    expect(state.entries.at(-1)).toMatchObject({
+      kind: "notice",
+      text: noticeText("visitor", DEFAULT_LIMITS),
+    });
+    expect(handoffGroup(state)?.waiting).toBe(false);
   });
 });

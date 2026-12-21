@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
-import { loadLatestConversation } from "./chat-history";
+import { loadHandoffState, loadLatestConversation } from "./chat-history";
 
 // US-5c: the chat page's history loader on theatre_test seeded from a fixed
 // NOW (SPEC §3.4, §8.1; Decision log "Chat page behaviour"; plan D1-D6).
@@ -183,7 +183,7 @@ describe("loadLatestConversation", () => {
   );
 
   it(
-    "D4: leaves out operator and notice rows",
+    "D4: returns user, assistant, notice and operator rows in order (US-16b)",
     async () => {
       const visitor = await newVisitor();
       const conversation = await newConversation(emma, visitor, 10);
@@ -200,6 +200,8 @@ describe("loadLatestConversation", () => {
       expect(history?.messages.map((m) => [m.role, m.text])).toEqual([
         ["user", "Question"],
         ["assistant", "Answer"],
+        ["notice", "A notice"],
+        ["operator", "An operator reply"],
       ]);
     },
     TIMEOUT,
@@ -781,6 +783,111 @@ describe("loadLatestConversation: citations (US-11b)", () => {
       expect(messages[0]).not.toHaveProperty("unsourced");
       expect(messages[2]).not.toHaveProperty("unsourced");
       expect(messages[3]).not.toHaveProperty("unsourced");
+    },
+    TIMEOUT,
+  );
+});
+
+// US-16b AC4 (plan D-H1; Decision log "US-16b details" (7)): the chat page's
+// conversation status and the id of its unresolved handoff.
+describe("loadHandoffState", () => {
+  async function addSupportTicket(
+    conversationId: string,
+    visitorId: string,
+    type: "ticket" | "handoff",
+    status: "open" | "in_progress" | "resolved",
+  ) {
+    const ticket = await getDb().supportTicket.create({
+      data: {
+        userId: emma,
+        conversationId,
+        visitorId,
+        type,
+        reason: type === "handoff" ? "Complaint" : null,
+        category: "other",
+        subject: "Subject",
+        summaryEn: "Summary",
+        originalText: "Original",
+        status,
+        createdAt: at(1),
+      },
+      select: { id: true },
+    });
+    return ticket.id;
+  }
+
+  it(
+    "D-H1: a handed-off conversation gives its open handoff's id",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addSupportTicket(conversation, visitor, "ticket", "open");
+      const handoff = await addSupportTicket(
+        conversation,
+        visitor,
+        "handoff",
+        "open",
+      );
+      await getDb().conversation.update({
+        where: { id: conversation },
+        data: { status: "handed_off" },
+      });
+
+      expect(await loadHandoffState(getDb(), conversation)).toEqual({
+        status: "handed_off",
+        handoffTicketId: handoff,
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "D-H1: after a resolve the status is bot and the id is null",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      const handoff = await addSupportTicket(
+        conversation,
+        visitor,
+        "handoff",
+        "open",
+      );
+      await getDb().conversation.update({
+        where: { id: conversation },
+        data: { status: "handed_off" },
+      });
+      // The same conversation reads as handed off before the resolve.
+      expect(await loadHandoffState(getDb(), conversation)).toEqual({
+        status: "handed_off",
+        handoffTicketId: handoff,
+      });
+
+      await getDb().supportTicket.update({
+        where: { id: handoff },
+        data: { status: "resolved" },
+      });
+      await getDb().conversation.update({
+        where: { id: conversation },
+        data: { status: "bot" },
+      });
+      expect(await loadHandoffState(getDb(), conversation)).toEqual({
+        status: "bot",
+        handoffTicketId: null,
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "D-H1: a conversation that was never handed off is bot with no id",
+    async () => {
+      const visitor = await newVisitor();
+      const conversation = await newConversation(emma, visitor, 10);
+      await addSupportTicket(conversation, visitor, "ticket", "open");
+      expect(await loadHandoffState(getDb(), conversation)).toEqual({
+        status: "bot",
+        handoffTicketId: null,
+      });
     },
     TIMEOUT,
   );

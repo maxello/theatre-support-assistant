@@ -8,7 +8,11 @@
 // - the replying indicator: its own `aria-live="polite"` region;
 // - the reply announcer: visually hidden `aria-live="polite"`, holding the
 //   complete reply after `done`;
-// - errors and notices only through `role="status"`;
+// - errors and notices only through `role="status"`; the waiting message
+//   after a handoff through a second status (US-16b, plan R1);
+// - operator replies as "Duty manager", and while handed off the waiting
+//   message and demo hint after the log's messages; polling runs from here
+//   (US-16b; DESIGN.md §5.14);
 // - a closed chat (spent daily budget, US-9b): the budget notice at the end
 //   of the log, and the textarea and Send disabled and described by it.
 // All text is rendered as React text (escaped), line breaks kept; citation
@@ -27,14 +31,18 @@ import {
   CHAT_ERROR,
   ChatMeSchema,
   createChatController,
+  handoffGroup,
   isFailed,
   isReplying,
+  lastOperatorId,
   showsChips,
   type ChatInitial,
   type ChatMe,
 } from "./chat-controller";
 import { ReplyCitations } from "./citation-block";
 import { ChatNotice } from "./chat-notice";
+import { HandoffGroup } from "./handoff-group";
+import { createHandoffPoller, type HandoffPoller } from "./handoff-poller";
 import { ReplyCards } from "./reply-cards";
 import { ReplyingIndicator } from "./replying-indicator";
 import { useHydrated } from "./sign-in-button";
@@ -112,9 +120,12 @@ export function Chat({
   const now = hydrated ? clientNow : new Date(serverNow);
   const [text, setText] = useState("");
   // One controller per mount; the parent remounts this component for
-  // another persona (key), so the props it captures stay valid.
-  const [controller] = useState(() =>
-    createChatController(
+  // another persona (key), so the props it captures stay valid. The poller
+  // is created after hydration (below) and handed in through setPoller; the
+  // controller's callbacks reach it only when they are called.
+  const [{ controller, setPoller }] = useState(() => {
+    let poller: HandoffPoller | null = null;
+    const controller = createChatController(
       { ...initial, closedNotice },
       {
         fetch: (input, init) => fetch(input, init),
@@ -127,9 +138,19 @@ export function Chat({
         // during the turn stays.
         onRestoreText: (restored) =>
           setText((current) => (current === "" ? restored : current)),
+        // A streamed handoff: poll at once for the ticket id (answer 5).
+        onHandedOff: () => poller?.start({ immediate: true }),
+        // A send while handed off resumes polling.
+        onHandOffSend: () => poller?.nudge(),
       },
-    ),
-  );
+    );
+    return {
+      controller,
+      setPoller: (next: HandoffPoller | null) => {
+        poller = next;
+      },
+    };
+  });
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getState,
@@ -139,6 +160,7 @@ export function Chat({
   const lastRef = useRef<HTMLLIElement>(null);
   const streamRef = useRef<HTMLLIElement>(null);
   const closedRef = useRef<HTMLDivElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
 
   const replying = isReplying(state);
   const closed = state.closed !== null;
@@ -146,6 +168,40 @@ export function Chat({
     replying &&
     state.turn !== null &&
     (state.turn.reply !== "" || state.turn.cards.length > 0);
+
+  // Polling for operator replies (SPEC §5.6): only in the browser, while
+  // the tab is visible; started at once for a handed-off conversation.
+  useEffect(() => {
+    const poller = createHandoffPoller({
+      fetch: (input, init) => fetch(input, init),
+      conversationId: () => controller.getState().conversationId,
+      cursor: () => lastOperatorId(controller.getState()),
+      onResult: (result) => controller.applyPoll(result),
+      timers: {
+        setTimeout: (callback, ms) => window.setTimeout(callback, ms),
+        clearTimeout: (handle) => window.clearTimeout(handle as number),
+      },
+      now: () => Date.now(),
+      visibility: {
+        isVisible: () => document.visibilityState === "visible",
+        subscribe(listener) {
+          document.addEventListener("visibilitychange", listener);
+          return () =>
+            document.removeEventListener("visibilitychange", listener);
+        },
+      },
+    });
+    setPoller(poller);
+    if (controller.getState().status === "handed_off") {
+      poller.start({ immediate: true });
+    }
+    return () => {
+      poller.dispose();
+      setPoller(null);
+    };
+  }, [controller, setPoller]);
+
+  const group = handoffGroup(state);
 
   // On every change of the text, typing and clearing after a send alike.
   useLayoutEffect(() => {
@@ -160,6 +216,18 @@ export function Chat({
   useEffect(() => {
     lastRef.current?.scrollIntoView({ block: "nearest" });
   }, [lastKey]);
+  // The handoff group ends the log (DESIGN.md §5.14): when it appears and
+  // when its content changes (the button arrives, the waiting message
+  // goes), its end is scrolled into view. Runs after the message scroll
+  // above, so a reply and the group's change in one update end at the group.
+  const groupKey = group
+    ? `${group.waiting ? "waiting" : "replied"}|${group.ticketId ?? ""}`
+    : null;
+  useEffect(() => {
+    if (groupKey !== null) {
+      groupRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [groupKey]);
   useEffect(() => {
     if (streaming) streamRef.current?.scrollIntoView({ block: "nearest" });
   }, [streaming]);
@@ -253,6 +321,14 @@ export function Chat({
                   </li>
                 );
               }
+              if (entry.kind === "operator") {
+                return (
+                  <li key={entry.key} ref={ref} className={replyItem(false)}>
+                    <p className={label}>Duty manager</p>
+                    <p className={messageText}>{entry.text}</p>
+                  </li>
+                );
+              }
               if (entry.kind === "user") {
                 return (
                   <li
@@ -299,6 +375,12 @@ export function Chat({
             )}
           </ol>
 
+          {group && (
+            <div ref={groupRef}>
+              <HandoffGroup waiting={group.waiting} ticketId={group.ticketId} />
+            </div>
+          )}
+
           {state.closed !== null && (
             <div ref={closedRef}>
               <ChatNotice id="chat-closed" text={state.closed} focusable />
@@ -333,6 +415,11 @@ export function Chat({
               not the new log entry (SPEC §9.1). */}
           <div role="status" className="sr-only">
             {state.noticeText}
+          </div>
+          {/* The waiting message after a streamed handoff (US-16b, plan
+              R1), read after the notice; cleared by the first reply. */}
+          <div role="status" className="sr-only">
+            {state.waitingText}
           </div>
           {/* One framed slot: the focus ring goes round the slot, not the
               textarea (DESIGN.md §5.11). */}
