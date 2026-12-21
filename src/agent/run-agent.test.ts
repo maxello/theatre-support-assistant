@@ -382,6 +382,7 @@ describe("runAgent: request shape", () => {
     expect(requestAt(r.model, 0).messages).toEqual([
       { role: "user", content: "Hi" },
       { role: "assistant", content: "Good evening." },
+      { role: "assistant", content: "Duty manager: Sam here." },
       { role: "user", content: "Thanks" },
     ]);
   });

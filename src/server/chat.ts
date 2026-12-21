@@ -266,6 +266,23 @@ export function createChatData(db: PrismaClient): ChatData {
       if (conversation?.status !== "handed_off") {
         return { userMessageId: user.id, notice: null };
       }
+      // A message sent while an earlier handoff was unresolved never takes a
+      // later handoff's notice (US-17a AC7): the handoff it was sent during
+      // began before it and was not resolved before it.
+      const sentDuringHandoff = await db.supportTicket.count({
+        where: {
+          conversationId,
+          type: "handoff",
+          createdAt: { lte: user.createdAt },
+          OR: [
+            { status: { not: "resolved" } },
+            { resolvedAt: { gt: user.createdAt } },
+          ],
+        },
+      });
+      if (sentDuringHandoff > 0) {
+        return { userMessageId: user.id, notice: null };
+      }
       const later = await db.message.findFirst({
         where: { conversationId, role: "notice", ...after },
         orderBy: IN_ORDER,

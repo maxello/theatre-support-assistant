@@ -369,7 +369,10 @@ describe("planSeed: support ticket templates", () => {
   it("one open refund request of persona B, the same for any now, with no dates", () => {
     for (const now of FIXED_NOWS) {
       const { supportTickets } = planSeed(now);
-      expect(supportTickets).toEqual([
+      const james = supportTickets.filter(
+        (t) => t.id === "5eed0000-0000-4000-8000-000000000001",
+      );
+      expect(james).toEqual([
         {
           id: "5eed0000-0000-4000-8000-000000000001",
           userKey: "b",
@@ -380,10 +383,68 @@ describe("planSeed: support ticket templates", () => {
             "The customer returned one ticket and asks when the refund will arrive. He has not received it yet.",
           originalText:
             "Hello, I returned my ticket and I haven't seen the refund yet. When will it arrive?",
+          copyAgeHours: 24,
         },
       ]);
-      const [{ subject, summaryEn, originalText }] = supportTickets;
+      const [{ subject, summaryEn, originalText }] = james;
       expect(`${subject} ${summaryEn} ${originalText}`).not.toMatch(/\d/);
+    }
+  });
+});
+
+// US-17a AC2 (Decision log "US-17 scope" (6); plan SP1, Q7): three samples
+// owned by the filler user, copied on an operator sign-in only.
+describe("planSeed: operator queue samples (US-17a)", () => {
+  const SAMPLE_IDS = [
+    "5eed0000-0000-4000-8000-000000000002",
+    "5eed0000-0000-4000-8000-000000000003",
+    "5eed0000-0000-4000-8000-000000000004",
+  ];
+
+  it("SP1: three filler templates, one per status, mixed categories, relative wording only", () => {
+    for (const now of FIXED_NOWS) {
+      const { supportTickets } = planSeed(now);
+      expect(supportTickets.map((t) => t.id).sort()).toEqual([
+        "5eed0000-0000-4000-8000-000000000001",
+        ...SAMPLE_IDS,
+      ]);
+      const samples = SAMPLE_IDS.map((id) =>
+        supportTickets.find((t) => t.id === id)!,
+      );
+      expect(samples.map((t) => t.userKey)).toEqual([
+        "filler",
+        "filler",
+        "filler",
+      ]);
+      expect(samples.map((t) => t.status)).toEqual([
+        "open",
+        "in_progress",
+        "resolved",
+      ]);
+      expect(samples.map((t) => t.category)).toEqual([
+        "lost_property",
+        "accessibility",
+        "complaint",
+      ]);
+      expect(samples.map((t) => t.copyAgeHours)).toEqual([3, 30, 50]);
+      expect(samples.map((t) => t.operatorKey)).toEqual([
+        undefined,
+        "operator",
+        "operator",
+      ]);
+      expect(samples.map((t) => t.resolvedAgoHours)).toEqual([
+        undefined,
+        undefined,
+        26,
+      ]);
+      expect(samples[2].subject).toBe(
+        "Noise from the foyer during the second act",
+      );
+      for (const { subject, summaryEn, originalText } of samples) {
+        expect(`${subject} ${summaryEn} ${originalText}`).not.toMatch(/\d/);
+        expect(summaryEn).not.toBe("");
+        expect(originalText).not.toBe("");
+      }
     }
   });
 });

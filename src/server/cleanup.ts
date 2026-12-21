@@ -62,15 +62,26 @@ export const expiredSeedCopyWhere = (now: Date) => ({
 });
 
 // Every expired copy of a seed support ticket, for all visitors; returns the
-// count.
+// count. One statement whose sub-SELECT locks the copies in id order, the
+// order signIn locks them in (seed-copies.ts), so the two never deadlock
+// (US-17a). PostgreSQL 17 docs: a locking clause in a sub-SELECT locks "the
+// rows ... returned to the outer query by the sub-query" (SELECT, "The
+// Locking Clause"); under READ COMMITTED a row updated meanwhile has "the
+// WHERE clause ... re-evaluated to see if the updated version of the row
+// still matches" (§13.2.1), so a copy a sign-in just refreshed is skipped.
 export async function deleteExpiredSeedCopies(
   db: PrismaClient,
   now: Date,
 ): Promise<number> {
-  const { count } = await db.supportTicket.deleteMany({
-    where: expiredSeedCopyWhere(now),
-  });
-  return count;
+  return db.$executeRaw`
+    DELETE FROM support_tickets
+    WHERE id IN (
+      SELECT id FROM support_tickets
+      WHERE seed_source_id IS NOT NULL
+        AND last_active_at <= ${conversationExpiry(now)}
+      ORDER BY id
+      FOR UPDATE
+    )`;
 }
 
 export interface LazyCleanupSummary {
