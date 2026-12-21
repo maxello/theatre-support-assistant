@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-17 (operator panel), directly after US-16b (until then nobody can answer a handoff on production). Before its prompt settle the US-17 notes under US-16a and US-16b: operator replies and the model's history, the `summary_en` relative-time rule, `?ticket=` with auto demo-login and queue scope.
+**Next task:** US-17a (operator APIs, `feat/us-17a-operator-api`; Decision log "US-17 scope"), then the operator panel prototype artifact (tech-lead session), then US-17b (panel UI). Until 17a is merged nobody can answer a handoff on production.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -28,7 +28,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection, done 2026-12-18; 14b: Ollama embedder and comparison, done 2026-12-18; 14c: cloud provider, production on hybrid, done 2026-12-20) | 4 | done | 2026-12-20 |
 | US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human (16a: table changes, `handoff_to_human`, prompt, stored notice; 16b: polling, operator replies, waiting message, demo hint, done 2026-12-21) | 5 | done | 2026-12-21 |
-| US-17 | Operator panel | 5 | todo | |
+| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule; prototype artifact; 17b: panel UI, `?ticket=` auto demo-login) | 5 | in progress | |
 | US-18 | Guided full-flow demo | 5 | todo | |
 | US-19 | Manual eval runner and report | 6 | todo | |
 | US-20 | Portfolio README | 7 | todo | |
