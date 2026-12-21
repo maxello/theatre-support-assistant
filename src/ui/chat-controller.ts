@@ -18,6 +18,7 @@
 
 import { z } from "zod";
 import type { CardEvent, StoredCitation } from "@/agent/events";
+import type { PollResponse } from "@/server/conversation-messages-schema";
 import { readChatEvents } from "./chat-ndjson";
 import { readLimitNotice, type LimitNotice } from "./limit-notice";
 import { spokenSectionPath } from "./section-path";
@@ -33,7 +34,9 @@ export type ChatEntry =
       cards?: CardEvent[];
       citations?: StoredCitation[];
     }
-  | { kind: "notice"; key: string; text: string };
+  | { kind: "notice"; key: string; text: string }
+  // An operator reply (US-16b), shown as "Duty manager".
+  | { kind: "operator"; key: string; text: string };
 
 export interface ChatTurn {
   clientMessageId: string;
@@ -60,17 +63,25 @@ export interface ChatState {
   noticeText: string;
   // The budget notice while the chat is closed (US-9b), else null.
   closed: string | null;
+  // The conversation's status and its unresolved handoff (US-16b).
+  status: "bot" | "handed_off" | "closed";
+  handoffTicketId: string | null;
+  // Text for the waiting-message status (US-16b, plan R1, R4).
+  waitingText: string;
 }
 
 export interface ChatInitial {
   conversationId: string | null;
   messages: {
     id: string;
-    role: "user" | "assistant";
+    role: "user" | "assistant" | "notice" | "operator";
     text: string;
     cards?: CardEvent[];
     citations?: StoredCitation[];
   }[];
+  // The conversation's status and unresolved handoff (US-16b); absent = bot.
+  status?: "bot" | "handed_off" | "closed";
+  handoffTicketId?: string | null;
   // The budget notice when the chat opens closed (US-9b).
   closedNotice?: string | null;
 }
@@ -95,6 +106,10 @@ export interface ChatDeps {
   onPersonaSwitched: (displayName: string) => void;
   // Puts a turn's text back in the composer after a limit hit (US-9b).
   onRestoreText?: (text: string) => void;
+  // A streamed handoff notice ended the turn (US-16b): start polling.
+  onHandedOff?: () => void;
+  // A send in a handed-off conversation ended (US-16b): resume polling.
+  onHandOffSend?: () => void;
 }
 
 export interface ChatController {
@@ -102,6 +117,8 @@ export interface ChatController {
   subscribe(listener: () => void): () => void;
   send(text: string): Promise<void>;
   retry(): Promise<void>;
+  // A poll result (US-16b).
+  applyPoll(result: PollResponse): void;
 }
 
 export const isReplying = (state: ChatState) =>
@@ -113,6 +130,45 @@ export const isFailed = (state: ChatState) => state.turn?.status === "failed";
 // and the chat is open.
 export const showsChips = (state: ChatState) =>
   state.entries.length === 0 && state.turn === null && state.closed === null;
+
+export const WAITING_MESSAGE =
+  "No one has replied yet. Your messages are saved for the duty manager.";
+
+// The group under the log while the conversation is handed off (US-16b;
+// Decision log "US-16b details" (2)): `waiting` until the first operator
+// reply after the latest notice; the ticket id once it is known. Null
+// otherwise.
+export function handoffGroup(
+  state: ChatState,
+): { waiting: boolean; ticketId: string | null } | null {
+  if (state.status !== "handed_off") return null;
+  return {
+    waiting: !repliedSinceNotice(state.entries),
+    ticketId: state.handoffTicketId,
+  };
+}
+
+// An operator entry after the latest notice entry.
+function repliedSinceNotice(entries: readonly ChatEntry[]): boolean {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].kind === "operator") return true;
+    if (entries[i].kind === "notice") return false;
+  }
+  return false;
+}
+
+// The polling cursor: the key of the last operator entry, or null (US-16b).
+export function lastOperatorId(state: ChatState): string | null {
+  for (let i = state.entries.length - 1; i >= 0; i--) {
+    const entry = state.entries[i];
+    if (entry.kind === "operator") return entry.key;
+  }
+  return null;
+}
+
+// One announcement for the replies of one poll, in order (plan answer 7).
+const operatorAnnouncement = (texts: readonly string[]) =>
+  texts.map((text) => `Duty manager: ${text}`).join(" ");
 
 const counted = (n: number, one: string, many: string) =>
   n === 1 ? `1 ${one}` : `${n} ${many}`;
@@ -179,20 +235,23 @@ export function createChatController(
 ): ChatController {
   let state: ChatState = {
     conversationId: initial.conversationId,
-    entries: initial.messages.map((m) =>
-      m.role === "user"
-        ? { kind: "user", key: m.id, text: m.text }
-        : assistantEntry(
+    entries: initial.messages.map((m): ChatEntry =>
+      m.role === "assistant"
+        ? assistantEntry(
             m.id,
             m.text,
             [...(m.cards ?? [])],
             [...(m.citations ?? [])],
-          ),
+          )
+        : { kind: m.role, key: m.id, text: m.text },
     ),
     turn: null,
     announcement: "",
     noticeText: "",
     closed: initial.closedNotice ?? null,
+    status: initial.status ?? "bot",
+    handoffTicketId: initial.handoffTicketId ?? null,
+    waitingText: "",
   };
   const listeners = new Set<() => void>();
 
@@ -362,12 +421,21 @@ export function createChatController(
           )
         : "";
       const notices = added.filter((e) => e.kind === "notice");
+      // A streamed notice is a handoff (limit notices come as a 429): the
+      // chat is handed off and polls for the ticket id at once (US-16b).
+      const handedOff = notices.length > 0;
+      const wasHandedOff = state.status === "handed_off";
       set({
         entries: [...state.entries, ...added],
         turn: null,
         announcement: announced,
         noticeText: notices.map((e) => e.text).join(" "),
+        ...(handedOff
+          ? { status: "handed_off" as const, waitingText: WAITING_MESSAGE }
+          : {}),
       });
+      if (handedOff) deps.onHandedOff?.();
+      else if (wasHandedOff) deps.onHandOffSend?.();
     } catch {
       fail();
     }
@@ -403,8 +471,33 @@ export function createChatController(
         turn,
         announcement: "",
         noticeText: "",
+        waitingText: "",
       });
       await runTurn(turn);
+    },
+    // A poll result (US-16b): new operator replies (by id, never twice) are
+    // added and announced, then the status and the ticket id are taken;
+    // the waiting status is cleared once a reply follows the latest notice
+    // (plan R3, R4).
+    applyPoll(result) {
+      const known = new Set(state.entries.map((e) => e.key));
+      const fresh: ChatEntry[] = [];
+      for (const message of result.messages) {
+        if (known.has(message.id)) continue;
+        known.add(message.id);
+        fresh.push({ kind: "operator", key: message.id, text: message.text });
+      }
+      const entries =
+        fresh.length > 0 ? [...state.entries, ...fresh] : state.entries;
+      set({
+        entries,
+        status: result.status,
+        handoffTicketId: result.handoffTicketId,
+        ...(fresh.length > 0
+          ? { announcement: operatorAnnouncement(fresh.map((e) => e.text)) }
+          : {}),
+        ...(repliedSinceNotice(entries) ? { waitingText: "" } : {}),
+      });
     },
     async retry() {
       if (!isFailed(state) || !state.turn) return;
@@ -415,7 +508,7 @@ export function createChatController(
         cards: [],
         citations: [],
       };
-      set({ turn, announcement: "", noticeText: "" });
+      set({ turn, announcement: "", noticeText: "", waitingText: "" });
       await runTurn(turn);
     },
   };

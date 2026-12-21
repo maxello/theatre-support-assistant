@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { loadLatestConversation } from "@/server/chat-history";
+import {
+  loadHandoffState,
+  loadLatestConversation,
+} from "@/server/chat-history";
 import { loadChatLimits } from "@/server/limits/chat-limits";
 import { getSession } from "@/server/session";
 import { ChatScreen } from "@/ui/chat-screen";
@@ -21,6 +24,10 @@ export default async function ChatPage() {
     visitorId: session.visitorId,
     now,
   });
+  // The status and the unresolved handoff's ticket id (US-16b).
+  const handoff = history
+    ? await loadHandoffState(getDb(), history.conversationId)
+    : null;
   const limits = await loadChatLimits(getDb(), { now });
 
   return (
@@ -44,7 +51,11 @@ export default async function ChatPage() {
         <h1 className="sr-only">Chat with the box office</h1>
         <ChatScreen
           persona={session.personaKey ?? ""}
-          initial={history ?? { conversationId: null, messages: [] }}
+          initial={
+            history && handoff
+              ? { ...history, ...handoff }
+              : { conversationId: null, messages: [] }
+          }
           now={now.toISOString()}
           maxMessageChars={limits.maxMessageChars}
           closedNotice={limits.closedNotice}

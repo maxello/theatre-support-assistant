@@ -140,6 +140,15 @@ export const STUB_FAQ_TRIGGER = "What are the house rules on returns?";
 export const STUB_FAQ_QUERY = "Can I return a ticket I cannot use?";
 export const STUB_FAQ_REPLY = "Here is what the house rules say about returns.";
 
+// The e2e handoff trigger and its fixed English input (US-16b; plan
+// answer 2): the trigger gets a handoff_to_human call with no text, so 16b's
+// e2e reaches the notice over the real loop, tool and database.
+export const STUB_HANDOFF_TRIGGER = "I'd like to talk to a person.";
+export const STUB_HANDOFF_INPUT = {
+  reason: "Visitor asked for a person",
+  summary: "The visitor asked to talk to a person.",
+} as const;
+
 const STUB_REPLY_CHUNKS = [
   "This is a test reply ",
   "from the stub ",
@@ -193,6 +202,7 @@ type Step =
   | "search"
   | "tickets"
   | "faq"
+  | "handoff"
   | "fixed";
 
 // The name of the last tool the assistant called in this message, if any.
@@ -226,6 +236,7 @@ function stepOf(request: ModelRequest): Step {
   if (text === STUB_TRIGGER.toLowerCase()) return "search";
   if (text === STUB_TICKETS_TRIGGER.toLowerCase()) return "tickets";
   if (text === STUB_FAQ_TRIGGER.toLowerCase()) return "faq";
+  if (text === STUB_HANDOFF_TRIGGER.toLowerCase()) return "handoff";
   return "fixed";
 }
 
@@ -273,7 +284,8 @@ function stubMessage(
 
 // Unscripted stub for e2e (CHAT_MODEL=stub): no state. The playbill trigger
 // gets a search_events call, the tickets trigger a get_my_tickets call, the
-// house-rules trigger a search_faq call (US-11b), a tool result the lead-in
+// house-rules trigger a search_faq call (US-11b), the handoff trigger a
+// handoff_to_human call with no text (US-16b), a tool result the lead-in
 // or reply for the tool called (after search_faq, a citation marker on the
 // first result, split across two deltas), and every other message the
 // same fixed reply in three chunks, on any number of requests.
@@ -320,6 +332,21 @@ export function createFixedStubModel(): ChatModel {
               id: "toolu_stub_faq",
               name: "search_faq",
               input: { query: STUB_FAQ_QUERY },
+            },
+          ],
+          "tool_use",
+        );
+      }
+      if (step === "handoff") {
+        // No text: a successful handoff ends the turn in the core (US-16a).
+        return stubMessage(
+          request,
+          [
+            {
+              type: "tool_use",
+              id: "toolu_stub_handoff",
+              name: "handoff_to_human",
+              input: { ...STUB_HANDOFF_INPUT },
             },
           ],
           "tool_use",

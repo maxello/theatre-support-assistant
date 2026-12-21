@@ -53,6 +53,21 @@ export function addUsage(env: NodeJS.ProcessEnv, sql: string): void {
   });
 }
 
+// Runs SQL on the test database, for e2e specs that write rows no API
+// writes yet: an operator reply or a resolved handoff (US-16b, plan answer
+// 3). The caller builds the SQL from constants and checked UUIDs only.
+// Guards the exact env object the child process receives.
+export function runTestSql(env: NodeJS.ProcessEnv, sql: string): void {
+  const childEnv = { ...env };
+  assertTestDatabaseUrls(childEnv);
+
+  execFileSync(process.execPath, [prismaCli(), "db", "execute", "--stdin"], {
+    env: childEnv,
+    input: sql,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+}
+
 // Tag of the rows created by the DB tests: hall keys and user display names
 // start with it (schema.db.test.ts `us3a-<run>-`, seed/apply.db.test.ts
 // `us3a-seed-<id>`).

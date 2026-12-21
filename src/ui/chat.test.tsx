@@ -200,3 +200,85 @@ describe("Citations (US-11c)", () => {
     expect(html).toMatch(/<div id="chat-announcer"[^>]*><\/div>/);
   });
 });
+
+// US-16b AC4-AC6, AC9, AC11 (plan HG1, HG4; answers 4, 6, R1): restored
+// notice and operator rows, the handoff group at the end of the log and the
+// two status regions, empty on load.
+
+const TICKET = "0193a6f0-0000-7000-8000-0000000000d1";
+const NOTICE = "I have passed this to our duty manager.";
+const WAITING =
+  "No one has replied yet. Your messages are saved for the duty manager.";
+const HANDED_OFF: ChatInitial = {
+  conversationId: HISTORY.conversationId,
+  status: "handed_off",
+  handoffTicketId: TICKET,
+  messages: [
+    { id: "m1", role: "user", text: "I want to complain" },
+    { id: "m2", role: "notice", text: NOTICE },
+    { id: "m3", role: "user", text: "Is anyone there?" },
+  ],
+};
+
+describe("Handoff in the chat (US-16b)", () => {
+  it("HG1: an operator reply is labelled Duty manager, plain text with line breaks kept, escaped", () => {
+    const html = render({
+      initial: {
+        ...HANDED_OFF,
+        messages: [
+          ...HANDED_OFF.messages,
+          {
+            id: "0193a6f0-0000-7000-8000-0000000000e1",
+            role: "operator",
+            text: "Hello <b>there</b>\nSecond line",
+          },
+        ],
+      },
+    });
+    expect(html).toContain("Duty manager");
+    const item = tag(
+      html,
+      /<li[^>]*>(?:(?!<\/li>)[\s\S])*Duty manager(?:(?!<\/li>)[\s\S])*<\/li>/,
+    );
+    expect(item).toMatch(/>Duty manager</);
+    expect(item).toContain("whitespace-pre-wrap");
+    expect(item).toContain("Hello &lt;b&gt;there&lt;/b&gt;\nSecond line");
+    expect(item).not.toContain("<b>");
+    expect(item).not.toContain("Box office");
+  });
+
+  it("HG4: a restored handoff shows the notice, and the group last in the log after every message", () => {
+    const html = render({ initial: HANDED_OFF });
+    expect(html).toContain(">Notice<");
+    expect(html).toContain(NOTICE);
+    const lastMessage = html.indexOf("Is anyone there?");
+    const listEnd = html.indexOf("</ol>");
+    const waiting = html.indexOf(WAITING);
+    const link = html.indexOf(`href="/operator?ticket=${TICKET}"`);
+    expect(lastMessage).toBeGreaterThan(-1);
+    expect(listEnd).toBeGreaterThan(lastMessage);
+    expect(waiting).toBeGreaterThan(listEnd);
+    expect(link).toBeGreaterThan(waiting);
+    // The group is in the log section, before the composer band.
+    expect(link).toBeLessThan(html.indexOf("</section>"));
+  });
+
+  it("HG4: a conversation back with the bot shows no group", () => {
+    const html = render({ initial: { ...HANDED_OFF, status: "bot" } });
+    expect(html).toContain(NOTICE);
+    expect(html).not.toContain(WAITING);
+    expect(html).not.toContain("/operator?ticket=");
+    // The same markup with the handoff status does show the group.
+    expect(render({ initial: HANDED_OFF })).toContain(WAITING);
+  });
+
+  it("HG4: the notice and waiting statuses are both on the page and empty on load", () => {
+    const html = render({ initial: HANDED_OFF });
+    const statuses = [
+      ...html.matchAll(/<div role="status" class="sr-only">([^<]*)<\/div>/g),
+    ];
+    expect(statuses).toHaveLength(2);
+    expect(statuses.map((match) => match[1])).toEqual(["", ""]);
+    expect(html).toMatch(/<div id="chat-announcer"[^>]*><\/div>/);
+  });
+});

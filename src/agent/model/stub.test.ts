@@ -10,6 +10,12 @@ import {
   type PlaybillEventRow,
 } from "../tools/playbill";
 import { createFaqTools } from "../tools/faq";
+import {
+  createHandoffTools,
+  HANDOFF_NOTICE,
+  HandoffInput,
+  type HandoffData,
+} from "../tools/handoff";
 import type { ChatModel, ModelRequest } from "./types";
 import {
   createFixedStubModel,
@@ -17,6 +23,8 @@ import {
   STUB_FAQ_QUERY,
   STUB_FAQ_REPLY,
   STUB_FAQ_TRIGGER,
+  STUB_HANDOFF_INPUT,
+  STUB_HANDOFF_TRIGGER,
   STUB_LEAD_IN,
   STUB_REPLY,
   STUB_TICKETS_LEAD_IN,
@@ -874,5 +882,110 @@ describe("createFixedStubModel: the house-rules trigger (US-11b)", () => {
       messageId,
       unsourced: false,
     });
+  });
+});
+
+// US-16b (plan SH1, SH2; answer 2): the handoff trigger gets one
+// handoff_to_human call with the fixed English input and no text, so e2e
+// reaches the notice over the real loop and tool.
+describe("createFixedStubModel: the handoff trigger", () => {
+  const handoffRequest = (
+    text: string = STUB_HANDOFF_TRIGGER,
+  ): ModelRequest => ({
+    model: "claude-haiku-5-5",
+    max_tokens: 10,
+    system: buildSystem(new Date("2027-01-13T12:00:00Z")),
+    messages: [{ role: "user", content: text }],
+  });
+
+  it("SH1: the trigger is the agreed sentence", () => {
+    expect(STUB_HANDOFF_TRIGGER).toBe("I'd like to talk to a person.");
+  });
+
+  it("SH1: the trigger gets one handoff_to_human call with the fixed input and no text", async () => {
+    const deltas: string[] = [];
+    const message = await createFixedStubModel().stream(handoffRequest(), {
+      signal: new AbortController().signal,
+      onTextDelta: (text) => deltas.push(text),
+    });
+    expect(deltas).toEqual([]);
+    expect(message.stop_reason).toBe("tool_use");
+    expect(message.content).toEqual([
+      expect.objectContaining({
+        type: "tool_use",
+        name: "handoff_to_human",
+        input: STUB_HANDOFF_INPUT,
+      }),
+    ]);
+    expect(HandoffInput.safeParse(STUB_HANDOFF_INPUT).success).toBe(true);
+    expect(STUB_HANDOFF_INPUT).toEqual({
+      reason: "Visitor asked for a person",
+      summary: "The visitor asked to talk to a person.",
+    });
+  });
+
+  it("SH1: matches the trigger after trimming, in any case", async () => {
+    const message = await createFixedStubModel().stream(
+      handoffRequest("  I'D LIKE TO TALK TO A PERSON.  "),
+      { signal: new AbortController().signal, onTextDelta: noop },
+    );
+    expect(message.stop_reason).toBe("tool_use");
+  });
+
+  it("SH2: through runAgent the turn ends after the call with the notice and one model call", async () => {
+    const conversationId = randomUUID();
+    const noticeId = randomUUID();
+    const requests: ModelRequest[] = [];
+    const fixed = createFixedStubModel();
+    const model: ChatModel = {
+      stream(request, options) {
+        requests.push(request);
+        return fixed.stream(request, options);
+      },
+    };
+    const handOff = vi.fn<HandoffData["handOff"]>(async (handoff) => ({
+      noticeId,
+      notice: handoff.notice,
+      replyId: null,
+    }));
+    const store: ConversationStore = {
+      async findConversation(id) {
+        return { id, status: "bot" };
+      },
+      async listLoggedSupportTickets() {
+        return [];
+      },
+      async saveAssistantTurn() {
+        throw new Error("Nothing is saved by the core after a handoff");
+      },
+    };
+    const events: AgentEvent[] = [];
+
+    const result = await runAgent(
+      {
+        userId: randomUUID(),
+        conversationId,
+        messages: [{ role: "user", text: STUB_HANDOFF_TRIGGER }],
+        now: new Date("2027-01-13T12:00:00Z"),
+        model,
+      },
+      {
+        store,
+        tools: createHandoffTools({ handOff }),
+        emit: (event) => events.push(event),
+      },
+    );
+
+    expect(requests).toHaveLength(1);
+    expect(result).toMatchObject({ outcome: "handoff", messageId: noticeId });
+    expect(handOff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reason: STUB_HANDOFF_INPUT.reason,
+        summaryEn: STUB_HANDOFF_INPUT.summary,
+        reply: null,
+      }),
+    );
+    expect(events.at(-1)).toEqual({ type: "notice", text: HANDOFF_NOTICE });
+    expect(events.some((event) => event.type === "text_delta")).toBe(false);
   });
 });
