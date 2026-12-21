@@ -117,12 +117,18 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
     const url =
       `/api/conversations/${encodeURIComponent(id)}/messages` +
       (cursor ? `?after=${encodeURIComponent(cursor)}` : "");
+    // A response is stale when start() began a new generation (review 2) or
+    // the chat moved to another conversation, or none after a 404, while it
+    // was in flight (review 1). A stale one is dropped whatever its status,
+    // so a 404 of a conversation the chat has left never stops polling.
+    const stale = () => polledIn !== generation || deps.conversationId() !== id;
     let response: Response;
     try {
       response = await deps.fetch(url, { cache: "no-store" });
     } catch {
-      return "error";
+      return stale() ? "stale" : "error";
     }
+    if (stale()) return "stale";
     if (response.status === 401 || response.status === 404) return "final";
     if (!response.ok) return "error";
     let result: PollResult;
@@ -134,10 +140,8 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
       return "error";
     }
     if (disposed) return "final";
-    if (polledIn !== generation) return "stale";
-    // The chat moved to another conversation (or none, after a 404) while
-    // this poll was in flight: its result is not for the chat (review 1).
-    if (deps.conversationId() !== id) return "stale";
+    // Reading the body is another wait: check again.
+    if (stale()) return "stale";
 
     const key = `${result.status}|${result.handoffTicketId ?? ""}`;
     if (result.messages.length > 0 || (lastKey !== null && key !== lastKey)) {

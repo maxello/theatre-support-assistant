@@ -592,3 +592,52 @@ describe("handoff poller: a late result for another conversation (review 1)", ()
     poller.dispose();
   });
 });
+
+// Tech lead follow-up to review 1 and 2: a stale response is dropped
+// whatever its status.
+describe("handoff poller: a stale 404 (review follow-up)", () => {
+  it("HP13: a 404 for A in flight after the chat moved to B and start() ran keeps polling, and the next poll is for B", async () => {
+    const B = "0193a6f0-0000-7000-8000-0000000000c2";
+    let current: string | null = CONV;
+    let release!: (response: Response) => void;
+    let n = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      n++ === 0
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : json(200, result()),
+    );
+    const onResult = vi.fn<HandoffPollerDeps["onResult"]>();
+    const poller = createHandoffPoller({
+      fetch,
+      conversationId: () => current,
+      cursor: () => null,
+      onResult,
+      timers: {
+        setTimeout: (callback, ms) => setTimeout(callback, ms),
+        clearTimeout: (handle) =>
+          clearTimeout(handle as ReturnType<typeof setTimeout>),
+      },
+      now: () => Date.now(),
+      visibility: fakeVisibility(),
+    });
+    poller.start({ immediate: true });
+    await advance(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // A expired: the chat moved to B, and B was handed off.
+    current = B;
+    poller.start({ immediate: true });
+    release(json(404, { error: "Not found" }));
+    await advance(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(String(fetch.mock.calls[1][0])).toBe(
+      `/api/conversations/${B}/messages`,
+    );
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(result());
+    await advance(POLL_INTERVAL_MS);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    poller.dispose();
+  });
+});
