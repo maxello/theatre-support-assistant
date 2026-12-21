@@ -461,3 +461,134 @@ describe("handoff poller: dispose (HP9)", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+// Code review finding 1: the cursor belongs to the conversation being
+// polled.
+describe("handoff poller: cursor per conversation (review 1)", () => {
+  it("HP10: a poll of conversation B after A never sends A's cursor", async () => {
+    const B = "0193a6f0-0000-7000-8000-0000000000c2";
+    let current = CONV;
+    let n = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      json(
+        200,
+        n++ === 0 ? result({ messages: [{ id: OP1, text: "One" }] }) : result(),
+      ),
+    );
+    const poller = createHandoffPoller({
+      fetch,
+      conversationId: () => current,
+      cursor: () => null,
+      onResult: () => {},
+      timers: {
+        setTimeout: (callback, ms) => setTimeout(callback, ms),
+        clearTimeout: (handle) =>
+          clearTimeout(handle as ReturnType<typeof setTimeout>),
+      },
+      now: () => Date.now(),
+      visibility: fakeVisibility(),
+    });
+    poller.start({ immediate: true });
+    await advance(0);
+    await advance(POLL_INTERVAL_MS);
+    expect(String(fetch.mock.calls[1][0])).toBe(
+      `/api/conversations/${CONV}/messages?after=${OP1}`,
+    );
+
+    current = B;
+    await advance(POLL_INTERVAL_MS);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(String(fetch.mock.calls[2][0])).toBe(
+      `/api/conversations/${B}/messages`,
+    );
+    poller.dispose();
+  });
+});
+
+// Code review finding 2: a response of a poll started before a new handoff
+// (start()) is dropped, and a poll of the new generation follows at once.
+describe("handoff poller: generations (review 2)", () => {
+  it("HP11: a stale bot after start() for a new handoff is dropped; the next poll runs at once and is applied", async () => {
+    let release!: (response: Response) => void;
+    let n = 0;
+    const fresh = result({ messages: [{ id: OP1, text: "Hello" }] });
+    const { poller, fetch, onResult } = setup({
+      respond: () =>
+        n++ === 0
+          ? new Promise<Response>((resolve) => {
+              release = resolve;
+            })
+          : json(200, fresh),
+    });
+    poller.start({ immediate: true });
+    await advance(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // A new handoff while the first poll is in flight.
+    poller.start({ immediate: true });
+    await advance(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    release(json(200, result({ status: "bot", handoffTicketId: null })));
+    await advance(0);
+    expect(onResult).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: "bot" }),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(fresh);
+
+    // Still polling at the interval.
+    await advance(POLL_INTERVAL_MS);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    poller.dispose();
+  });
+});
+
+// Code review finding 1, the late-result guard: a response for a
+// conversation the chat has left is dropped.
+describe("handoff poller: a late result for another conversation (review 1)", () => {
+  it("HP12: a late result for A after the chat moved to B is dropped; the next poll is for B at once, without A's cursor", async () => {
+    const B = "0193a6f0-0000-7000-8000-0000000000c2";
+    let current = CONV;
+    let release!: (response: Response) => void;
+    let n = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      n++ === 0
+        ? new Promise<Response>((resolve) => {
+            release = resolve;
+          })
+        : json(200, result()),
+    );
+    const onResult = vi.fn<HandoffPollerDeps["onResult"]>();
+    const poller = createHandoffPoller({
+      fetch,
+      conversationId: () => current,
+      cursor: () => null,
+      onResult,
+      timers: {
+        setTimeout: (callback, ms) => setTimeout(callback, ms),
+        clearTimeout: (handle) =>
+          clearTimeout(handle as ReturnType<typeof setTimeout>),
+      },
+      now: () => Date.now(),
+      visibility: fakeVisibility(),
+    });
+    poller.start({ immediate: true });
+    await advance(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toContain(CONV);
+
+    current = B;
+    release(json(200, result({ messages: [{ id: OP1, text: "For A" }] })));
+    await advance(0);
+    expect(onResult).not.toHaveBeenCalledWith(
+      expect.objectContaining({ messages: [{ id: OP1, text: "For A" }] }),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(String(fetch.mock.calls[1][0])).toBe(
+      `/api/conversations/${B}/messages`,
+    );
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(result());
+    poller.dispose();
+  });
+});

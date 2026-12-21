@@ -1798,3 +1798,70 @@ describe("handoff: operator replies and the waiting group (HC1-HC8)", () => {
     expect(lastOperatorId(chat.getState())).toBe(OP2);
   });
 });
+
+// Code review findings 1 and 3 (US-16b).
+describe("handoff: review fixes (HC9, HC10)", () => {
+  const NOTICE =
+    "I've passed this to our duty manager. Their reply will appear here.";
+  const TICKET = "0193a6f0-0000-7000-8000-0000000000d1";
+  const OP1 = "0193a6f0-0000-7000-8000-0000000000e1";
+  const NEW_CONV = "0193a6f0-0000-7000-8000-0000000000c9";
+  const REPLIED: ChatInitial = {
+    conversationId: CONV,
+    status: "handed_off",
+    handoffTicketId: TICKET,
+    messages: [
+      { id: "m1", role: "user", text: "I want to complain" },
+      { id: "m2", role: "notice", text: NOTICE },
+      { id: OP1, role: "operator", text: "Hello, how can I help?" },
+    ],
+  };
+
+  it("HC9: after a 404 and a new conversation the cursor restarts at null; the old reply stays shown", async () => {
+    const { chat, fetch } = setup(REPLIED);
+    expect(lastOperatorId(chat.getState())).toBe(OP1);
+
+    fetch.mockResolvedValueOnce(jsonResponse(404, { error: "Not found" }));
+    await chat.send("Are you still there?");
+    expect(isFailed(chat.getState())).toBe(true);
+    expect(chat.getState().conversationId).toBeNull();
+    expect(lastOperatorId(chat.getState())).toBeNull();
+
+    fetch.mockResolvedValueOnce(
+      eventsResponse([delta("Answer"), done()], NEW_CONV),
+    );
+    await chat.retry();
+    const state = chat.getState();
+    expect(state.conversationId).toBe(NEW_CONV);
+    expect(lastOperatorId(state)).toBeNull();
+    expect(state.entries).toContainEqual({
+      kind: "operator",
+      key: OP1,
+      text: "Hello, how can I help?",
+    });
+  });
+
+  it("HC10: a limit notice after an operator reply does not bring the waiting message back", async () => {
+    const { chat, fetch } = setup(REPLIED);
+    expect(handoffGroup(chat.getState())).toEqual({
+      waiting: false,
+      ticketId: TICKET,
+    });
+    fetch.mockResolvedValueOnce(
+      jsonResponse(429, {
+        notice: {
+          kind: "visitor",
+          text: noticeText("visitor", DEFAULT_LIMITS),
+        },
+      }),
+    );
+    await chat.send("Hello?");
+    const state = chat.getState();
+    // The limit notice is shown, after the reply.
+    expect(state.entries.at(-1)).toMatchObject({
+      kind: "notice",
+      text: noticeText("visitor", DEFAULT_LIMITS),
+    });
+    expect(handoffGroup(state)?.waiting).toBe(false);
+  });
+});

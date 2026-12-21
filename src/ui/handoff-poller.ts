@@ -11,7 +11,8 @@
 //   an invalid body keeps it going and counts toward the idle time.
 // - The tab becoming visible again resumes it after the idle stop, and a
 //   send (nudge) resumes it after any stop; both restart the idle window.
-// - The cursor is the last operator message received (or the initial one).
+// - The cursor is the last operator message received (or the chat's), for
+//   the conversation being polled only.
 
 import {
   PollResponse,
@@ -53,7 +54,7 @@ export interface HandoffPoller {
   dispose(): void;
 }
 
-type Outcome = "result" | "final" | "error";
+type Outcome = "result" | "final" | "error" | "stale";
 
 export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
   const intervalMs = deps.intervalMs ?? POLL_INTERVAL_MS;
@@ -67,8 +68,14 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
   let timer: unknown = null;
   let lastChange = 0;
   let lastKey: string | null = null;
+  // The last operator message received, for the conversation it came from.
   let lastSeen: string | null = null;
+  let polledFor: string | null = null;
   let unsubscribe: (() => void) | null = null;
+  // Bumped by start() (a new handoff): a response of an older generation is
+  // dropped, so a `bot` read before the new handoff never stops it (review
+  // 2). A nudge keeps the generation: a send does not change the status.
+  let generation = 0;
 
   const clear = () => {
     if (timer !== null) deps.timers.clearTimeout(timer);
@@ -99,7 +106,13 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
     lastChange = deps.now();
   };
 
-  async function pollOnce(id: string): Promise<Outcome> {
+  async function pollOnce(id: string, polledIn: number): Promise<Outcome> {
+    // A cursor never crosses conversations (review 1).
+    if (id !== polledFor) {
+      polledFor = id;
+      lastSeen = null;
+      lastKey = null;
+    }
     const cursor = lastSeen ?? deps.cursor();
     const url =
       `/api/conversations/${encodeURIComponent(id)}/messages` +
@@ -121,6 +134,10 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
       return "error";
     }
     if (disposed) return "final";
+    if (polledIn !== generation) return "stale";
+    // The chat moved to another conversation (or none, after a 404) while
+    // this poll was in flight: its result is not for the chat (review 1).
+    if (deps.conversationId() !== id) return "stale";
 
     const key = `${result.status}|${result.handoffTicketId ?? ""}`;
     if (result.messages.length > 0 || (lastKey !== null && key !== lastKey)) {
@@ -142,11 +159,16 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
     inFlight = true;
     let outcome: Outcome;
     try {
-      outcome = await pollOnce(id);
+      outcome = await pollOnce(id, generation);
     } finally {
       inFlight = false;
     }
     if (disposed || !active) return;
+    if (outcome === "stale") {
+      // A poll of the new generation at once.
+      schedule(0);
+      return;
+    }
     if (outcome === "final") {
       stop("final");
       return;
@@ -177,9 +199,12 @@ export function createHandoffPoller(deps: HandoffPollerDeps): HandoffPoller {
     start({ immediate }) {
       if (disposed) return;
       subscribe();
-      // Already polling: a second start changes nothing.
-      if (active && (timer !== null || inFlight)) return;
+      generation += 1;
       resume();
+      // A poll in flight belongs to the old generation: it is dropped when it
+      // ends and the next follows at once. Otherwise (re)schedule, so a
+      // second start never doubles the polls.
+      if (inFlight) return;
       schedule(immediate ? 0 : intervalMs);
     },
     nudge() {

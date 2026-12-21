@@ -68,6 +68,10 @@ export interface ChatState {
   handoffTicketId: string | null;
   // Text for the waiting-message status (US-16b, plan R1, R4).
   waitingText: string;
+  // The polling cursor: the last operator reply of the current
+  // conversation, or null. It restarts at null when the conversation
+  // changes; replies of an earlier conversation stay shown (review 1).
+  operatorCursor: string | null;
 }
 
 export interface ChatInitial {
@@ -148,20 +152,29 @@ export function handoffGroup(
   };
 }
 
-// An operator entry after the latest notice entry.
+// A limit notice entry (US-9b) has the key "<clientMessageId>:limit"; every
+// other notice is a handoff notice, a restored one included (review 3).
+const isHandoffNotice = (entry: ChatEntry) =>
+  entry.kind === "notice" && !entry.key.endsWith(":limit");
+
+// An operator entry after the latest handoff notice entry.
 function repliedSinceNotice(entries: readonly ChatEntry[]): boolean {
   for (let i = entries.length - 1; i >= 0; i--) {
     if (entries[i].kind === "operator") return true;
-    if (entries[i].kind === "notice") return false;
+    if (isHandoffNotice(entries[i])) return false;
   }
   return false;
 }
 
-// The polling cursor: the key of the last operator entry, or null (US-16b).
+// The polling cursor of the current conversation (US-16b; review 1).
 export function lastOperatorId(state: ChatState): string | null {
-  for (let i = state.entries.length - 1; i >= 0; i--) {
-    const entry = state.entries[i];
-    if (entry.kind === "operator") return entry.key;
+  return state.operatorCursor;
+}
+
+// The last operator message of restored history, or null.
+function lastOperatorOf(messages: ChatInitial["messages"]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "operator") return messages[i].id;
   }
   return null;
 }
@@ -252,6 +265,7 @@ export function createChatController(
     status: initial.status ?? "bot",
     handoffTicketId: initial.handoffTicketId ?? null,
     waitingText: "",
+    operatorCursor: lastOperatorOf(initial.messages),
   };
   const listeners = new Set<() => void>();
 
@@ -337,7 +351,7 @@ export function createChatController(
       if (response.status === 404) {
         if (!(await samePersona(turn))) return;
         // Same persona, the conversation is gone: start a new one on retry.
-        set({ conversationId: null });
+        set({ conversationId: null, operatorCursor: null });
         fail();
         return;
       }
@@ -357,7 +371,9 @@ export function createChatController(
       const header = ConversationId.safeParse(
         response.headers.get("X-Conversation-Id"),
       );
-      if (header.success) set({ conversationId: header.data });
+      if (header.success && header.data !== state.conversationId) {
+        set({ conversationId: header.data, operatorCursor: null });
+      }
 
       // Entries of this turn, in event order, added once the stream ends.
       const added: ChatEntry[] = [];
@@ -493,6 +509,7 @@ export function createChatController(
         entries,
         status: result.status,
         handoffTicketId: result.handoffTicketId,
+        operatorCursor: result.messages.at(-1)?.id ?? state.operatorCursor,
         ...(fresh.length > 0
           ? { announcement: operatorAnnouncement(fresh.map((e) => e.text)) }
           : {}),
