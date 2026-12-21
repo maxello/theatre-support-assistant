@@ -9,12 +9,14 @@ import { createPrismaStore } from "@/agent/store";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
 import { createChatData } from "./chat";
+import { loadLatestConversation } from "./chat-history";
 import {
   createChatDeps,
   handleChat,
   type ChatDeps,
   type RunAgentFn,
 } from "./chat-handlers";
+import { handleGetConversationMessages } from "./conversation-messages-handlers";
 import { signIn, type PersonaChoice } from "./session";
 
 // US-5b: POST /api/chat through the real wiring (session cookies, Prisma
@@ -877,6 +879,244 @@ describe("conversation expiry (US-10)", () => {
           where: { id: james.demo_visitor_id },
         }),
       ).toBe(1);
+    },
+    TIMEOUT,
+  );
+});
+
+// ---- US-17a ----------------------------------------------------------------
+
+// Rows of one conversation of Emma, inserted directly at NOW + offset
+// minutes, with its handoffs (plan N1, N2, C1-C3). The conversation is live
+// for the whole file: its activity is after every tick.
+async function handoffHistory(
+  rows: Array<
+    | {
+        role: "user" | "assistant" | "notice" | "operator";
+        at: number;
+        clientMessageId?: string;
+        text?: string;
+      }
+    | {
+        handoff: "open" | "resolved";
+        at: number;
+        resolvedAt?: number;
+      }
+  >,
+  status: "bot" | "handed_off",
+) {
+  const emma = await signInAs("a");
+  const userId = await userIdOf("a");
+  const conversation = await createConversation(
+    userId,
+    emma.demo_visitor_id,
+    new Date(NOW.getTime() + 600 * MINUTE),
+  );
+  await getDb().conversation.update({
+    where: { id: conversation.id },
+    data: { status },
+  });
+  const ids: Record<string, string> = {};
+  const atMinute = (m: number) => new Date(NOW.getTime() + m * MINUTE);
+  for (const row of rows) {
+    if ("handoff" in row) {
+      await getDb().supportTicket.create({
+        data: {
+          userId,
+          conversationId: conversation.id,
+          visitorId: emma.demo_visitor_id,
+          type: "handoff",
+          reason: "Complaint",
+          category: "other",
+          subject: "Complaint",
+          summaryEn: "A complaint.",
+          originalText: "A complaint.",
+          status: row.handoff,
+          resolvedAt:
+            row.resolvedAt === undefined ? null : atMinute(row.resolvedAt),
+          createdAt: atMinute(row.at),
+        },
+      });
+      continue;
+    }
+    const message = await getDb().message.create({
+      data: {
+        conversationId: conversation.id,
+        clientMessageId: row.clientMessageId ?? null,
+        role: row.role,
+        text: row.text ?? `${row.role} at ${row.at}`,
+        createdAt: atMinute(row.at),
+      },
+    });
+    ids[row.text ?? `${row.role}@${row.at}`] = message.id;
+  }
+  return { jar: emma, conversationId: conversation.id, ids };
+}
+
+describe("findHandoffNotice after a resolve (US-17a AC7)", () => {
+  it(
+    "N1: a message sent during an earlier handoff does not replay a later handoff's notice",
+    async () => {
+      const m = randomUUID();
+      const { jar, conversationId, ids } = await handoffHistory(
+        [
+          { role: "user", at: 101, clientMessageId: randomUUID() },
+          { handoff: "resolved", at: 101.5, resolvedAt: 105 },
+          { role: "notice", at: 102, text: "First notice" },
+          { role: "user", at: 103, clientMessageId: m, text: "During H1" },
+          { role: "operator", at: 104, clientMessageId: randomUUID() },
+          { role: "user", at: 106, clientMessageId: randomUUID() },
+          { role: "assistant", at: 107 },
+          { role: "user", at: 108, clientMessageId: randomUUID() },
+          { handoff: "open", at: 108.5 },
+          { role: "notice", at: 109, text: "Second notice" },
+        ],
+        "handed_off",
+      );
+
+      expect(
+        await createChatData(getDb()).findHandoffNotice({
+          conversationId,
+          clientMessageId: m,
+        }),
+      ).toEqual({ userMessageId: ids["During H1"], notice: null });
+
+      const retry = await send(jar, {
+        conversationId,
+        clientMessageId: m,
+        text: "During H1",
+      });
+      expect(retry.response.status).toBe(200);
+      expect(retry.events).toEqual([
+        { type: "done", messageId: ids["During H1"], unsourced: false },
+      ]);
+      expect(retry.runAgent).not.toHaveBeenCalled();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "N2: a message sent after a resolve, with no reply, still gets the next handoff's notice (two tabs)",
+    async () => {
+      const m = randomUUID();
+      const { conversationId, ids } = await handoffHistory(
+        [
+          { role: "user", at: 101, clientMessageId: randomUUID() },
+          { handoff: "resolved", at: 101.5, resolvedAt: 103 },
+          { role: "notice", at: 102, text: "First notice" },
+          { role: "user", at: 104, clientMessageId: m, text: "After H1" },
+          { role: "user", at: 105, clientMessageId: randomUUID() },
+          { handoff: "open", at: 105.5 },
+          { role: "notice", at: 106, text: "Second notice" },
+        ],
+        "handed_off",
+      );
+
+      expect(
+        await createChatData(getDb()).findHandoffNotice({
+          conversationId,
+          clientMessageId: m,
+        }),
+      ).toEqual({ userMessageId: ids["After H1"], notice: "Second notice" });
+    },
+    TIMEOUT,
+  );
+});
+
+describe("operator rows and customer client ids (US-17a, plan C1-C3)", () => {
+  it(
+    "C1: neither the poll nor the page load returns an operator row's client id",
+    async () => {
+      const operatorClientId = randomUUID();
+      const { jar, conversationId } = await handoffHistory(
+        [
+          { role: "user", at: 101, clientMessageId: randomUUID() },
+          { handoff: "open", at: 101.5 },
+          { role: "notice", at: 102 },
+          {
+            role: "operator",
+            at: 103,
+            clientMessageId: operatorClientId,
+            text: "Sam here.",
+          },
+        ],
+        "handed_off",
+      );
+
+      const poll = await handleGetConversationMessages(
+        request(`/api/conversations/${conversationId}/messages`, jar),
+        conversationId,
+        { db: getDb(), now: tick() },
+      );
+      const raw = await poll.text();
+      expect(poll.status).toBe(200);
+      expect(raw).not.toContain(operatorClientId);
+      expect(raw).not.toContain("clientMessageId");
+
+      const page = await loadLatestConversation(getDb(), {
+        userId: await userIdOf("a"),
+        visitorId: jar.demo_visitor_id,
+        now: tick(),
+      });
+      expect(page?.conversationId).toBe(conversationId);
+      const json = JSON.stringify(page);
+      expect(json).toContain("Sam here.");
+      expect(json).not.toContain(operatorClientId);
+      expect(json).not.toContain("clientMessageId");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "C2: findReply and findHandoffNotice match only user rows",
+    async () => {
+      const operatorClientId = randomUUID();
+      const { conversationId } = await handoffHistory(
+        [
+          { role: "user", at: 101, clientMessageId: randomUUID() },
+          { handoff: "open", at: 101.5 },
+          { role: "notice", at: 102 },
+          { role: "operator", at: 103, clientMessageId: operatorClientId },
+          { role: "assistant", at: 104 },
+        ],
+        "handed_off",
+      );
+      const data = createChatData(getDb());
+      const ids = { conversationId, clientMessageId: operatorClientId };
+
+      expect(await data.findReply(ids)).toBeNull();
+      expect(await data.findHandoffNotice(ids)).toBeNull();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "C3: a customer message with an operator row's client id gets 409 and no operator text",
+    async () => {
+      const operatorClientId = randomUUID();
+      const { jar, conversationId } = await handoffHistory(
+        [
+          { role: "user", at: 101, clientMessageId: randomUUID() },
+          { role: "assistant", at: 102 },
+          {
+            role: "operator",
+            at: 103,
+            clientMessageId: operatorClientId,
+            text: "Operator words.",
+          },
+        ],
+        "bot",
+      );
+
+      const result = await send(jar, {
+        conversationId,
+        clientMessageId: operatorClientId,
+      });
+
+      expect(result.response.status).toBe(409);
+      expect(JSON.parse(result.raw)).toEqual(PENDING_BODY);
+      expect(result.raw).not.toContain("Operator words.");
+      expect(result.runAgent).not.toHaveBeenCalled();
     },
     TIMEOUT,
   );

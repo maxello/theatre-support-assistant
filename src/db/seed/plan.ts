@@ -54,6 +54,14 @@ export interface PlanSupportTicket {
   subject: string;
   summaryEn: string;
   originalText: string;
+  // A copy looks created this many hours before the sign-in that made it
+  // (US-15b: 24; US-17a samples their own).
+  copyAgeHours: number;
+  // Resolved samples only: a copy looks resolved this many hours before its
+  // sign-in (US-17a); the template itself once at creation.
+  resolvedAgoHours?: number;
+  // The operator who acted on an in_progress or resolved sample (US-17a).
+  operatorKey?: "operator";
 }
 
 export interface SeedPlan {
@@ -81,9 +89,11 @@ export const USERS: PlanUser[] = [
   },
 ];
 
-// US-15b (Decision log "US-15b details", "US-15b plan decisions"). No dates
-// in the texts. Never reuse or change an id: it finds the row on a reseed.
-const SUPPORT_TICKETS: PlanSupportTicket[] = [
+// US-15b (Decision log "US-15b details", "US-15b plan decisions") and the
+// operator queue samples of US-17a (Decision log "US-17 scope" (6)), owned by
+// the filler user and copied on an operator sign-in only. No dates in the
+// texts. Never reuse or change an id: it finds the row on a reseed.
+export const SUPPORT_TICKETS: readonly PlanSupportTicket[] = [
   {
     id: "5eed0000-0000-4000-8000-000000000001",
     userKey: "b",
@@ -94,6 +104,46 @@ const SUPPORT_TICKETS: PlanSupportTicket[] = [
       "The customer returned one ticket and asks when the refund will arrive. He has not received it yet.",
     originalText:
       "Hello, I returned my ticket and I haven't seen the refund yet. When will it arrive?",
+    copyAgeHours: 24,
+  },
+  {
+    id: "5eed0000-0000-4000-8000-000000000002",
+    userKey: "filler",
+    category: "lost_property",
+    status: "open",
+    subject: "Scarf left in the balcony",
+    summaryEn:
+      "The customer left a green wool scarf under a seat in the balcony after last night's performance and asks whether it was handed in.",
+    originalText:
+      "Hi, I think I left my green scarf under my seat in the balcony last night. Has anyone handed it in?",
+    copyAgeHours: 3,
+  },
+  {
+    id: "5eed0000-0000-4000-8000-000000000003",
+    userKey: "filler",
+    category: "accessibility",
+    status: "in_progress",
+    subject: "Step-free access for a visit next week",
+    summaryEn:
+      "The customer uses a wheelchair and is coming to a performance next week. They ask about step-free access from the entrance and whether a companion can sit beside the wheelchair space.",
+    originalText:
+      "Hello, I use a wheelchair and I'm coming to a show next week. Is the entrance step-free, and can my friend sit next to me?",
+    copyAgeHours: 30,
+    operatorKey: "operator",
+  },
+  {
+    id: "5eed0000-0000-4000-8000-000000000004",
+    userKey: "filler",
+    category: "complaint",
+    status: "resolved",
+    subject: "Noise from the foyer during the second act",
+    summaryEn:
+      "The customer says noise from the foyer could be heard in the Main Hall during the second act of last week's performance and asks the theatre to look into it.",
+    originalText:
+      "The noise from the foyer during the second act last week was really distracting. Please do something about it.",
+    copyAgeHours: 50,
+    resolvedAgoHours: 26,
+    operatorKey: "operator",
   },
 ];
 

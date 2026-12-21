@@ -411,16 +411,25 @@ describe(
 
     it("creates the planned template for persona B, with no visitor or conversation", async () => {
       await applySeed(getDb(), NOW1);
-      const james = await getDb().user.findUniqueOrThrow({
-        where: { personaKey: "b" },
-      });
+      const userId = async (personaKey: string) =>
+        (await getDb().user.findUniqueOrThrow({ where: { personaKey } })).id;
+      const owners = {
+        b: await userId("b"),
+        filler: await userId("filler"),
+      } as Record<string, string>;
+      const operatorId = await userId("operator");
       const planned = planSeed(NOW1).supportTickets;
-      expect(planned).toHaveLength(1);
+      expect(planned).toHaveLength(4);
       expect(await templates()).toEqual(
         planned.map((template) => ({
           ...template,
           userKey: undefined,
-          userId: james.id,
+          copyAgeHours: undefined,
+          resolvedAgoHours: undefined,
+          operatorKey: undefined,
+          userId: owners[template.userKey],
+          operatorId: template.operatorKey ? operatorId : null,
+          resolvedAt: template.resolvedAgoHours ? expect.any(Date) : null,
           conversationId: null,
           visitorId: null,
           type: "ticket",
@@ -442,7 +451,7 @@ describe(
         where: { seedSourceId: planned.id },
       });
       await getDb().supportTicket.deleteMany({ where: { id: planned.id } });
-      expect(await templates()).toEqual([]);
+      expect((await templates()).map((t) => t.id)).not.toContain(planned.id);
 
       const summary = await applySeed(getDb(), NOW1);
 
@@ -452,14 +461,14 @@ describe(
         deleted: 0,
       });
       const created = await templates();
-      expect(created).toHaveLength(1);
+      expect(created).toHaveLength(planSeed(NOW1).supportTickets.length);
       expect(created[0]).toMatchObject({ id: planned.id, createdAt: NOW1 });
     });
 
     it("a reseed at a later now changes nothing: the id and the creation time stay", async () => {
       await applySeed(getDb(), NOW1);
       const before = await templates();
-      expect(before).toHaveLength(1);
+      expect(before).toHaveLength(planSeed(NOW1).supportTickets.length);
 
       const summary = await applySeed(getDb(), NOW2);
 
@@ -474,7 +483,8 @@ describe(
     it("restores a changed template in place and leaves copies and chat tickets alone", async () => {
       const db = getDb();
       await applySeed(db, NOW1);
-      const [template] = await templates();
+      const all = await templates();
+      const [template] = all;
       expect(template).toBeDefined();
       const visitorId = randomUUID();
       await db.demoVisitor.create({
@@ -528,7 +538,7 @@ describe(
           updated: 1,
           deleted: 0,
         });
-        expect(await templates()).toEqual([template]);
+        expect(await templates()).toEqual(all);
         expect(await visitorRows()).toEqual(before);
       } finally {
         await db.demoVisitor.delete({ where: { id: visitorId } });

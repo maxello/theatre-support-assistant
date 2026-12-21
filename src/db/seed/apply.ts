@@ -32,6 +32,7 @@ export interface SeedSummary {
 const SEED_LOCK_KEY = 7_302_551;
 
 const TRANSACTION = { maxWait: 10_000, timeout: 30_000 };
+const HOUR_MS = 60 * 60 * 1000;
 
 type Tx = Prisma.TransactionClient;
 
@@ -359,11 +360,29 @@ async function applySupportTickets(
   const existing = await tx.supportTicket.findMany({
     where: { id: { in: plan.supportTickets.map((t) => t.id) } },
   });
-  for (const { id, userKey, ...content } of plan.supportTickets) {
-    const data = { ...content, userId: userIds.get(userKey)!, isSeed: true };
+  for (const template of plan.supportTickets) {
+    const { id, userKey, operatorKey, resolvedAgoHours } = template;
+    const data = {
+      category: template.category,
+      status: template.status,
+      subject: template.subject,
+      summaryEn: template.summaryEn,
+      originalText: template.originalText,
+      userId: userIds.get(userKey)!,
+      operatorId: operatorKey ? userIds.get(operatorKey)! : null,
+      isSeed: true,
+    };
     const row = existing.find((t) => t.id === id);
     if (!row) {
-      await tx.supportTicket.create({ data: { id, ...data, createdAt: now } });
+      // `resolved_at`, like `created_at`, is set once and never compared
+      // (US-17a); templates are never read.
+      const resolvedAt =
+        resolvedAgoHours === undefined
+          ? null
+          : new Date(now.getTime() - resolvedAgoHours * HOUR_MS);
+      await tx.supportTicket.create({
+        data: { id, ...data, resolvedAt, createdAt: now },
+      });
       summary.created++;
       continue;
     }
@@ -374,6 +393,7 @@ async function applySupportTickets(
       summaryEn: row.summaryEn,
       originalText: row.originalText,
       userId: row.userId,
+      operatorId: row.operatorId,
       isSeed: row.isSeed,
     };
     if (!isDeepStrictEqual(current, data)) {

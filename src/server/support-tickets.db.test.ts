@@ -120,6 +120,8 @@ describe("support ticket data layer", { timeout: TIMEOUT }, () => {
         isSeed: false,
         seedSourceId: null,
         lastActiveAt: null,
+        operatorId: null,
+        resolvedAt: null,
         createdAt: NOW,
       },
     ]);

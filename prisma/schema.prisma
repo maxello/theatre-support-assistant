@@ -86,10 +86,12 @@ model User {
   displayName String  @map("display_name")
   personaKey  String? @unique @map("persona_key")
 
-  eventTickets   EventTicket[]
-  sessions       Session[]
-  conversations  Conversation[]
-  supportTickets SupportTicket[]
+  eventTickets    EventTicket[]
+  sessions        Session[]
+  conversations   Conversation[]
+  supportTickets  SupportTicket[] @relation("TicketOwner")
+  // Support tickets this operator acted on (US-17a).
+  operatedTickets SupportTicket[] @relation("TicketOperator")
 
   @@map("users")
 }
@@ -300,9 +302,14 @@ model SupportTicket {
   seedSourceId   String?               @map("seed_source_id") @db.Uuid
   // Seed copies only.
   lastActiveAt   DateTime?             @map("last_active_at") @db.Timestamptz(3)
+  // The operator who last acted on it (US-17a).
+  operatorId     String?               @map("operator_id") @db.Uuid
+  // Set by a resolve (US-17a); a resolved seed sample has one too.
+  resolvedAt     DateTime?             @map("resolved_at") @db.Timestamptz(3)
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user         User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user         User            @relation("TicketOwner", fields: [userId], references: [id], onDelete: Restrict)
+  operator     User?           @relation("TicketOperator", fields: [operatorId], references: [id], onDelete: Restrict)
   conversation Conversation?   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   visitor      DemoVisitor?    @relation(fields: [visitorId], references: [id], onDelete: Cascade)
   seedSource   SupportTicket?  @relation("SeedCopies", fields: [seedSourceId], references: [id], onDelete: Restrict)
@@ -314,6 +321,7 @@ model SupportTicket {
   @@index([userId])
   @@index([conversationId])
   @@index([visitorId])
+  @@index([operatorId])
   @@map("support_tickets")
 }
 

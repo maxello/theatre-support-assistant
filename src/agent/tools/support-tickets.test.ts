@@ -227,3 +227,14 @@ describe("create_support_ticket description (US-16a)", () => {
     );
   });
 });
+
+// US-17a AC6b (Decision log "US-17 scope" (8)).
+describe("create_support_ticket description (US-17a)", () => {
+  it("T1: subject and text keep the visitor's relative time words, never dates", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    const text = (definition.description ?? "").toLowerCase();
+    expect(text).toContain("keep the visitor's own relative time words");
+    expect(text).toContain("never turn them into dates");
+    expect(text).not.toMatch(/\b20\d{2}\b|\b\d{4}-\d{2}-\d{2}\b/);
+  });
+});

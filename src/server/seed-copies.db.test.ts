@@ -26,7 +26,7 @@ const TAG = "us15b-copies-";
 type Jar = Record<string, string>;
 
 const visitorsSeen = new Set<string>();
-const userIds = {} as Record<"a" | "b" | "c", string>;
+const userIds = {} as Record<"a" | "b" | "c" | "filler" | "operator", string>;
 
 // Copies first: they hold a restricting reference to their template.
 async function deleteTaggedTemplates() {
@@ -40,7 +40,7 @@ beforeAll(async () => {
   const db = getDb();
   await deleteTaggedTemplates();
   await applySeed(db, NOW);
-  for (const key of ["a", "b", "c"] as const) {
+  for (const key of ["a", "b", "c", "filler", "operator"] as const) {
     userIds[key] = (
       await db.user.findUniqueOrThrow({ where: { personaKey: key } })
     ).id;
@@ -89,11 +89,21 @@ async function onlyCopy(visitorId: string) {
   return copies[0];
 }
 
+// James's copy, among the operator queue samples (US-17a).
+const JAMES_TEMPLATE = "5eed0000-0000-4000-8000-000000000001";
+async function jamesCopy(visitorId: string) {
+  const copies = (await copiesOf(visitorId)).filter(
+    (copy) => copy.seedSourceId === JAMES_TEMPLATE,
+  );
+  expect(copies).toHaveLength(1);
+  return copies[0];
+}
+
 describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
   it("SC1: James's sign-in copies his template for this visitor, one day old", async () => {
     const before = await templates();
-    expect(before).toHaveLength(1);
-    const [template] = before;
+    expect(before).toHaveLength(4);
+    const template = before.find((t) => t.id === JAMES_TEMPLATE)!;
 
     const visitorId = await login({}, "b");
 
@@ -114,6 +124,8 @@ describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
       isSeed: false,
       seedSourceId: template.id,
       lastActiveAt: NOW,
+      operatorId: null,
+      resolvedAt: null,
       createdAt: at(-DAY),
     });
     expect(copy.id).not.toBe(template.id);
@@ -123,11 +135,11 @@ describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
   it("SC2: the operator's sign-in makes James's copy for the same visitor; James's sign-in keeps it", async () => {
     const jar: Jar = {};
     const visitorId = await login(jar, "operator");
-    const first = await onlyCopy(visitorId);
+    const first = await jamesCopy(visitorId);
     expect(first).toMatchObject({ userId: userIds.b, visitorId });
 
     expect(await login(jar, "b", at(MINUTE))).toBe(visitorId);
-    expect(await onlyCopy(visitorId)).toEqual({
+    expect(await jamesCopy(visitorId)).toEqual({
       ...first,
       lastActiveAt: at(MINUTE),
     });
@@ -150,7 +162,7 @@ describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
 
     // Live again for an hour from the refresh.
     await login(jar, "operator", at(2 * HOUR - 2));
-    expect((await onlyCopy(visitorId)).id).toBe(first.id);
+    expect((await jamesCopy(visitorId)).id).toBe(first.id);
   });
 
   it.each(["b", "operator"] as const)(
@@ -166,7 +178,7 @@ describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
 
       await login(jar, persona, at(HOUR));
 
-      const fresh = await onlyCopy(visitorId);
+      const fresh = await jamesCopy(visitorId);
       expect(fresh.id).not.toBe(first.id);
       expect(fresh).toEqual({
         ...first,
@@ -190,7 +202,7 @@ describe("copies at sign-in (US-15b AC3)", { timeout: TIMEOUT }, () => {
 
       for (const now of [NOW, at(HOUR)]) {
         await Promise.all(personas.map((p) => login({ ...jar }, p, now)));
-        expect((await onlyCopy(visitorId)).lastActiveAt).toEqual(now);
+        expect((await jamesCopy(visitorId)).lastActiveAt).toEqual(now);
       }
     },
   );
@@ -250,7 +262,10 @@ describe("several templates (US-15b AC3)", { timeout: TIMEOUT }, () => {
   it("SC9: the operator's sign-in copies every template, each for its own persona", async () => {
     const jar: Jar = {};
     const expected = [
+      ["Noise from the foyer during the second act", userIds.filler],
       ["Refund for a returned ticket", userIds.b],
+      ["Scarf left in the balcony", userIds.filler],
+      ["Step-free access for a visit next week", userIds.filler],
       [`${TAG}a`, userIds.a],
       [`${TAG}b`, userIds.b],
       [`${TAG}c`, userIds.c],
@@ -275,7 +290,10 @@ describe("several templates (US-15b AC3)", { timeout: TIMEOUT }, () => {
     expect(
       (await copiesOf(visitorId)).map((c) => [c.userId, c.lastActiveAt]),
     ).toEqual([
+      [userIds.filler, NOW],
       [userIds.b, at(MINUTE)],
+      [userIds.filler, NOW],
+      [userIds.filler, NOW],
       [userIds.a, NOW],
       [userIds.b, at(MINUTE)],
       [userIds.c, NOW],
@@ -333,9 +351,9 @@ describe("expiry of copies (US-15b AC4)", { timeout: TIMEOUT }, () => {
         await login({}, "operator", at(-2 * HOUR)),
       ];
       const live = await login({}, "b", at(-HOUR + 1));
-      for (const visitorId of [...expired, live]) await onlyCopy(visitorId);
+      for (const visitorId of [...expired, live]) await jamesCopy(visitorId);
       const before = await templates();
-      expect(before).toHaveLength(1);
+      expect(before).toHaveLength(4);
 
       await cleanup(getDb(), NOW);
 
@@ -360,5 +378,102 @@ describe("expiry of copies (US-15b AC4)", { timeout: TIMEOUT }, () => {
 
     expect(summary.supportTicketCopies).toBe(expected);
     expect(await getDb().demoVisitor.count({ where: { id: stale } })).toBe(0);
+  });
+});
+
+// US-17a AC2 (Decision log "US-17 scope" (6); plan SC10-SC12, named SC12-SC14
+// here because this file already has an SC10 and an SC11).
+describe("operator queue samples (US-17a AC2)", { timeout: TIMEOUT }, () => {
+  const SAMPLES = {
+    scarf: "5eed0000-0000-4000-8000-000000000002",
+    access: "5eed0000-0000-4000-8000-000000000003",
+    noise: "5eed0000-0000-4000-8000-000000000004",
+  };
+
+  it("SC12: an operator sign-in copies all four templates with their own ages, operator and resolve time", async () => {
+    const visitorId = await login({}, "operator");
+    const copies = await copiesOf(visitorId);
+    const bySource = (id: string) =>
+      copies.find((copy) => copy.seedSourceId === id);
+
+    expect(copies).toHaveLength(4);
+    expect(bySource(JAMES_TEMPLATE)).toMatchObject({
+      userId: userIds.b,
+      status: "open",
+      operatorId: null,
+      resolvedAt: null,
+      createdAt: at(-DAY),
+      lastActiveAt: NOW,
+    });
+    expect(bySource(SAMPLES.scarf)).toMatchObject({
+      userId: userIds.filler,
+      category: "lost_property",
+      status: "open",
+      operatorId: null,
+      resolvedAt: null,
+      createdAt: at(-3 * HOUR),
+      lastActiveAt: NOW,
+    });
+    expect(bySource(SAMPLES.access)).toMatchObject({
+      userId: userIds.filler,
+      category: "accessibility",
+      status: "in_progress",
+      operatorId: userIds.operator,
+      resolvedAt: null,
+      createdAt: at(-30 * HOUR),
+      lastActiveAt: NOW,
+    });
+    expect(bySource(SAMPLES.noise)).toMatchObject({
+      userId: userIds.filler,
+      category: "complaint",
+      status: "resolved",
+      operatorId: userIds.operator,
+      resolvedAt: at(-26 * HOUR),
+      createdAt: at(-50 * HOUR),
+      lastActiveAt: NOW,
+    });
+  });
+
+  it.each(["a", "b", "c"] as const)(
+    "SC13: a sign-in as %s copies no filler sample",
+    async (persona) => {
+      const copies = await copiesOf(await login({}, persona));
+      expect(copies.map((copy) => copy.seedSourceId)).toEqual(
+        persona === "b" ? [JAMES_TEMPLATE] : [],
+      );
+    },
+  );
+
+  it("SC14: James's login line and get_my_support_tickets are unchanged after an operator sign-in", async () => {
+    const jar: Jar = {};
+    const visitorId = await login(jar, "b");
+    await login(jar, "operator", at(MINUTE));
+    const { id: conversationId } = await getDb().conversation.create({
+      data: {
+        userId: userIds.b,
+        visitorId,
+        createdAt: NOW,
+        lastActiveAt: at(MINUTE),
+      },
+    });
+
+    const mine = await createMySupportTicketsData(getDb()).listMine({
+      conversationId,
+      userId: userIds.b,
+      now: at(2 * MINUTE),
+      limit: 6,
+    });
+    const cards = await loadPersonaCards(getDb(), at(2 * MINUTE), {
+      userId: userIds.b,
+      visitorId,
+    });
+
+    expect(mine?.total).toBe(1);
+    expect(mine?.supportTickets.map((t) => t.subject)).toEqual([
+      "Refund for a returned ticket",
+    ]);
+    expect(cards.find((c) => c.personaKey === "b")?.stub.extraLines).toEqual([
+      "Also 1 open support ticket",
+    ]);
   });
 });

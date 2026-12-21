@@ -260,3 +260,14 @@ describe("handoff_to_human run", () => {
     expect(tool.fallbackAfterSuccess).toBeUndefined();
   });
 });
+
+// US-17a AC6b (Decision log "US-17 scope" (8)).
+describe("handoff_to_human description (US-17a)", () => {
+  it("T2: reason and summary keep the visitor's relative time words, never dates", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    const text = (definition.description ?? "").toLowerCase();
+    expect(text).toContain("keep the visitor's own relative time words");
+    expect(text).toContain("never turn them into dates");
+    expect(text).not.toMatch(/\b20\d{2}\b|\b\d{4}-\d{2}-\d{2}\b/);
+  });
+});
