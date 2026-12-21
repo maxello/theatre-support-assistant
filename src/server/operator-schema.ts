@@ -122,6 +122,7 @@ export const OPERATOR_CONFLICT_CODES = [
   "reply_not_allowed",
   "ticket_resolved",
   "invalid_transition",
+  "reply_limit",
 ] as const;
 
 export const OperatorError = z.strictObject({

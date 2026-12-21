@@ -909,6 +909,60 @@ describe("replyToHandoff (US-17a AC3, AC4)", { timeout: TIMEOUT }, () => {
     expect(JSON.parse(bodies[0])).toEqual({ error: "Not found" });
     expect(await snapshot(ids)).toEqual(before);
   });
+
+  // US-17a review, security finding 1: every operator reply reaches the
+  // model's history, so a conversation takes at most 10.
+  it("R7: the 10th reply succeeds, the 11th is 409 reply_limit with no writes, a replay after the cap is 200", async () => {
+    const { jar, visitorId } = await operatorVisitor();
+    const { conversationId, ticketId } = await handoff(visitorId, "a");
+    const ids = Array.from({ length: 10 }, () => randomUUID());
+
+    for (const [index, clientMessageId] of ids.entries()) {
+      expect(
+        (await reply(ticketId, visitorId, { clientMessageId })).kind,
+        `reply ${index + 1}`,
+      ).toBe("created");
+    }
+    expect(await operatorRows(conversationId)).toHaveLength(10);
+    const before = await snapshot([ticketId]);
+
+    expect(await reply(ticketId, visitorId)).toEqual({
+      kind: "conflict",
+      code: "reply_limit",
+    });
+    const response = await handleOperatorReply(
+      request(`/api/operator/tickets/${ticketId}/reply`, jar, {
+        method: "POST",
+        body: JSON.stringify({
+          clientMessageId: randomUUID(),
+          text: "One more.",
+        }),
+      }),
+      ticketId,
+      { db, now: NOW },
+    );
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({
+      error: expect.any(String),
+      code: "reply_limit",
+    });
+    expect(await snapshot([ticketId])).toEqual(before);
+
+    expect(
+      (await reply(ticketId, visitorId, { clientMessageId: ids[9] })).kind,
+    ).toBe("replayed");
+    const replay = await handleOperatorReply(
+      request(`/api/operator/tickets/${ticketId}/reply`, jar, {
+        method: "POST",
+        body: JSON.stringify({ clientMessageId: ids[0], text: "Any text." }),
+      }),
+      ticketId,
+      { db, now: NOW },
+    );
+    expect(replay.status).toBe(200);
+    expect(await snapshot([ticketId])).toEqual(before);
+  });
 });
 
 // ---- status --------------------------------------------------------------

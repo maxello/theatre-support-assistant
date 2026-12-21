@@ -54,6 +54,7 @@ const CONFLICT_TEXT = {
     "Only an open handoff with a live conversation takes a reply.",
   ticket_resolved: "This ticket is resolved.",
   invalid_transition: "A ticket's status can only move forward.",
+  reply_limit: "This conversation has reached the limit of operator replies.",
 } as const;
 const conflict = (code: keyof typeof CONFLICT_TEXT) =>
   json({ error: CONFLICT_TEXT[code], code }, 409);

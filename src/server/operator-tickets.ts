@@ -82,7 +82,10 @@ export type ReplyResult =
       ticket: { status: TicketStatus; operatorName: string | null };
     }
   | { kind: "not_found" }
-  | { kind: "conflict"; code: "reply_not_allowed" | "ticket_resolved" }
+  | {
+      kind: "conflict";
+      code: "reply_not_allowed" | "ticket_resolved" | "reply_limit";
+    }
   | { kind: "client_id_taken" };
 
 export type StatusResult =
@@ -98,6 +101,10 @@ export type StatusResult =
   | { kind: "conflict"; code: "invalid_transition" };
 
 const NOT_FOUND = { kind: "not_found" } as const;
+
+// Every operator reply reaches the model's history (US-17a AC5), so one
+// conversation takes at most this many (US-17a review, security finding 1).
+export const OPERATOR_REPLIES_PER_CONVERSATION = 10;
 const TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
 // Forward moves only; `resolved` is final (Decision log "US-17 scope" (5)).
@@ -303,6 +310,14 @@ async function replyOnce(
     }
     if (ticket.status === "resolved") {
       return { kind: "conflict", code: "ticket_resolved" } as const;
+    }
+    // Counted under the conversation lock, so concurrent replies cannot
+    // pass the cap.
+    const replies = await tx.message.count({
+      where: { conversationId, role: "operator" },
+    });
+    if (replies >= OPERATOR_REPLIES_PER_CONVERSATION) {
+      return { kind: "conflict", code: "reply_limit" } as const;
     }
 
     const message = await tx.message.create({
