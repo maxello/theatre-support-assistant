@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** the operator panel prototype artifact (tech-lead session; Decision log "US-17 scope" (2)), then US-17b (panel UI, `?ticket=` auto demo-login). US-17a is done; until 17b a handoff can be answered only through the operator API (browser console).
+**Next task:** US-17b (panel UI, `?ticket=` auto demo-login), branch `feat/us-17b-operator-panel`. The prototype is done (2026-12-22; Decision log "Operator panel look", "US-17b details"; DESIGN.md §5.15). Until 17b a handoff can be answered only through the operator API (browser console).
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -28,7 +28,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection, done 2026-12-18; 14b: Ollama embedder and comparison, done 2026-12-18; 14c: cloud provider, production on hybrid, done 2026-12-20) | 4 | done | 2026-12-20 |
 | US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human (16a: table changes, `handoff_to_human`, prompt, stored notice; 16b: polling, operator replies, waiting message, demo hint, done 2026-12-21) | 5 | done | 2026-12-21 |
-| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact; 17b: panel UI, `?ticket=` auto demo-login) | 5 | in progress | |
+| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login) | 5 | in progress | |
 | US-18 | Guided full-flow demo | 5 | todo | |
 | US-19 | Manual eval runner and report | 6 | todo | |
 | US-20 | Portfolio README | 7 | todo | |
@@ -371,7 +371,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - [x] A reply: "Duty manager" in the chat within ~4 s; a resolve: the hint and button go. Done (user, 2026-12-21).
     - [x] After the resolve, "What did the duty manager say?" retells the reply and says it sees only that reply; "So will I get a refund for that?" gives the general refund rule with its quote, decides nothing and offers a support ticket. Done (user, 2026-12-21).
   - Post-merge checks:
-    - [ ] The production build log: `add_operator_actions` applied, the seed and the reindex passed.
+    - [x] The production build log: `add_operator_actions` applied, the seed (supportTickets 3) and the reindex (12 checks) passed. Done (user, 2026-12-21).
   - For 17b: the tech-lead session builds the panel prototype first; the queue, view, reply and status responses are in `operator-schema.ts`; 409 codes `reply_not_allowed`, `ticket_resolved`, `invalid_transition`, `reply_limit`; no polling, a "Refresh" control; `?ticket=` auto demo-login through `POST /api/demo-login`; the seat map's `expectMapClosed` relies on the seat map being the page's only `<dialog>` (scope it if the panel adds one on a page with the map).
   - Chore to propose after US-17: `test:db` setup failures against Neon ("Unable to start a transaction in the given time" in a `beforeAll`, a websocket close, `prisma db execute` exiting 1 with no output) happened three times in this story and passed on rerun each time; not measured.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).

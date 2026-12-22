@@ -42,6 +42,7 @@ Fonts load through `next/font/google` in [`src/app/layout.tsx`](src/app/layout.t
 | Script | Great Vibes 400 | Only fixed, short English UI words ("Admit one", "Now showing", "Good evening"). Never titles, user text, model text or anything from data |
 | Label | Inter 600, upper case, tracking 0.14em | Small labels above values and on bands ("MAIN HALL", "TOMORROW · CURTAIN UP", "ROW") |
 | Body | Inter 400/600; 700 only for bold in citation quotes (§5.13) | Running text, values, chat messages, buttons |
+| Code | System monospace stack (`ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`), `small` | Only the tool-call JSON in the operator panel (§5.15); no font is downloaded |
 
 - **One weight only.** Prata and Great Vibes ship a single weight (400). `font-synthesis: none` is set on `html`, so the browser never fakes bold or italic. Never set `font-weight` above 400 on Prata or Great Vibes text.
 - **Figures.** Prata's figures are lining by default (all digits at cap height on the baseline) but proportional: it has no `tnum` (and no `lnum` feature, which it doesn't need). Large single numbers (a time, a seat) are set in Prata. Numbers that must line up in columns (tables, seat details, the legend) are set in Inter with `font-variant-numeric: lining-nums tabular-nums`. Prata's figure one has a flag and no foot serif, close to a lower-case l; keep times large enough that this reads as a digit.
@@ -363,6 +364,35 @@ US-16b; no prototype (SPEC Decision log "US-16b details"). Built only from exist
 - **Focus:** only the link takes focus (Tab order: after the log's messages, before the composer).
 - **Reflow:** no horizontal scroll at 320px; the link wraps its text if needed.
 
+### 5.15 Operator panel
+
+Prototype: the "Operator panel (US-17)" section of the direction 2 artifact, variant A (two panes), with tool calls folded under each message and a confirm step on resolve (SPEC Decision log "Operator panel look", "US-17b details"). Variant B (a queue table above the ticket) and a separate tool-call log were rejected. Built from existing tokens and recipes; no new tokens.
+
+- **Page:** a full-height column like the chat (§5.11): header band, demo banner, then the panes. From `lg` (1024px) the panes sit side by side and fill the rest of the window (`h-dvh`, the panes `min-h-0`); below `lg` the page scrolls as a whole and shows one view at a time (queue, or ticket).
+- **Header band:** the §5.11 header recipe (`.surface`, one row of holes along its bottom edge). Left: "Operator" in label style (`paper-muted`) above "Sam Reed" (the session's display name) in Prata `heading`. Right: "Refresh" (base button) and "Sign out" (the §5.12 text-style button, `aria-label="Sign out (operator)"`). Under them, the full row width, a `role="status"` line in `small` `paper`: empty until a refresh, then "Updated at HH:MM".
+- **Demo banner:** below the band, always shown: "Demo view: you see sample tickets and the ones you created in this browser. A real operator would see the full queue." in `small` `paper`, on the page, with a 1px `paper-muted` rule on its left edge and 12px left padding (the §5.12 disclaimer recipe).
+- **Queue pane** (left, 320px from `lg`):
+  - Heading "Queue" (`h2`, label style, `paper-muted`) with the count "· N of M" in `small` normal case.
+  - Filters: two native `select`s with visible labels, "Status" (All, Open, In progress, Resolved) and "Type" (All, Handoffs, Support tickets); `curtain` fill, 1px `paper-muted` border (`paper` on hover), 16px text, min-height 44px, 12px left and 40px right padding. The native arrow is removed (`appearance: none`); in its place an inline `aria-hidden` SVG chevron, 12 × 8px, 1.5px stroke in `paper-muted` (`currentColor`), 14px from the right edge, vertically centred, `pointer-events: none`, in a `relative` wrapper around the `select`. The control stays a native `select` (keyboard and the phone's own picker). The heading and the filters stay put; **only the list scrolls** (`overflow-y-auto`, `overscroll-contain`), with 4px padding so the focus ring is not clipped. No pagination.
+  - List: a `ul`; each row is one `button` (base frame, hover from the base layer), full width, left-aligned, 12px × 14px padding, 6px between three lines: the status tag, type and category (`small`, `paper-muted`); the subject in Prata `body`; the customer name and the opened time (`small`, `paper-muted`). The open ticket's row has `aria-current="true"` and a gold border with a 1px gold outline inset 4px (the §5.12 signed-in outline, inside the frame). 10px between rows.
+  - Empty: "No tickets match these filters." in `paper-muted`.
+- **Status tag:** the word in label style inside a 1px frame in its own colour: "Open" gold, "In progress" `paper`, "Resolved" `paper-muted` with a dashed frame. The word carries the meaning; colour only repeats it.
+- **Ticket pane** (right; from `lg` it scrolls on its own, with the scrollbar at the pane's right edge and 18px between the scrollbar and the content):
+  - On a phone, first a "Queue" text-style button (§5.12 sign-out look) with an `aria-hidden` "←".
+  - The status tag, type and category line; "Reason" (handoff) or "Subject" (support ticket) in label style; the title in Prata `title` (`h2`, `tabindex="-1"` for focus moves, no visible focus ring on that programmatic focus).
+  - Facts: a `dl` in two columns: "Customer", "Opened" (relative words), "Operator" ("Not taken yet" when none), "Chat" ("Waiting for staff", "With the assistant", or "None" for a seed copy); `dt` in label style `paper-muted`, `dd` Inter 600.
+  - Actions: "Mark in progress" (only while open) and "Resolve", base buttons. "Resolve" swaps the row in place for the sentence "Resolve this handoff? The conversation goes back to the assistant, and a resolved ticket cannot be reopened." (for a support ticket: "Resolve this ticket? A resolved ticket cannot be reopened.") with "Resolve" (base button) and "Cancel" (text-style button). A resolved ticket shows "Resolved <relative time> by <operator>." (plus " The conversation is back with the assistant." for a handoff) with a 1px dashed `paper-muted` rule on its left edge, and no actions.
+  - "Summary" (label) with `summaryEn`, then "Customer's words" (label) with `originalText` as a `blockquote` with a 1px `paper-muted` left rule and 14px left padding.
+  - "Conversation" (label-style `h3`): the messages in stored order, 18px apart, each with 12px left padding and a left rule that marks the speaker together with its label: "Customer" 1px `paper-muted`, "Box office" no rule, "Duty manager" 1px gold, "Notice to the customer" 1px dashed `paper-muted`. The label line is "<label> · HH:MM" in label style `paper-muted`; the text is body `paper`, line breaks kept, `wrap-anywhere`. A seed copy shows "No conversation: a seed sample, not logged from a chat." instead.
+  - Under an assistant message: its citations as the §5.13 programme note (10px above it, the path in Prata `body`, the quote in `small`), then for an unsourced reply the note "Unsourced: this reply states a rule with no house-rule quote behind it." in `small` inside a 1px dashed `paper-muted` frame.
+  - **Tool calls:** under the message they belong to (the notice for a handoff turn), a native `details`, closed by default. Its `summary` (min-height 44px, `small`, underlined, gold on hover) reads "1 tool call: search_faq" or "2 tool calls: search_faq, create_support_ticket", plus an "Error" tag if one failed. Open, each call shows its name (Inter 600), "<duration> ms · HH:MM:SS" (`small`, `paper-muted`), an "Error" tag when it failed (label style in a 3px double `paper` frame), then "Input" and "Output" (or "Error") labels over `pre` blocks: the JSON pretty-printed with 2 spaces, Code face (§3) at `small`, `pre-wrap` and `wrap-anywhere`, 12px left padding with a 1px `paper-muted` left rule. No fill and no pinstripe.
+  - **Reply box** (only on an unresolved handoff with a live conversation): "Reply to <customer>" as a label-style `h3` holding the `label`; the §5.11 message slot (one framed field, "Send" inside, the focus ring round the slot), placeholder "Write as the duty manager", `maxlength` 1000; under it, `small` `paper-muted`, tied by `aria-describedby`: "N of 1000 characters · N of 10 replies". Elsewhere: "Replies go to handoffs only." in `paper-muted` with a 1px dashed `paper-muted` left rule.
+  - **Return hint:** after a sent reply, above the reply box: a `.surface` block (16px × 18px padding), `role="status"`, with "Reply sent. Switch back to the customer tab to see it." in Prata at `body` size and a "Back to chat" link with the shared `.button-link` class (to `/chat`, same tab).
+  - **Errors** (a failed reply or action): the §5.10 error recipe (double frame) with the wording from SPEC Decision log "US-17b details" (4), `role="status"`, above the field; the draft stays.
+  - **Not found:** "Ticket not found" as the title, then "It may have expired, or it was created in another browser."
+- **Focus:** Tab order follows the DOM: header, filters, rows, then the ticket pane. Focus moves only as in SPEC Decision log "US-17b details" (7). Every action is at least 44px tall.
+- **Reflow:** no horizontal scroll at 320px; subjects, messages and JSON wrap.
+
 ## 6. Base layer (in `globals.css` now)
 
 What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.
@@ -405,8 +435,8 @@ WCAG 2 contrast, asserted by [`src/ui/design-tokens.test.ts`](src/ui/design-toke
 | paper | crimson | Focus ring on cards | non-text | 9.17 |
 | paper | crimson-deep | Focus ring, narrow stripe | non-text | 11.42 |
 | paper | curtain | Focus ring on the page | non-text | 15.64 |
-| gold | curtain | Script word on the login page | text | 8.52 |
-| gold | curtain | Signed-in outline and marker dot, operator card | non-text | 8.52 |
+| gold | curtain | Script word on the login page; "Open" status tag (§5.15) | text | 8.52 |
+| gold | curtain | Signed-in outline and marker dot, operator card; open queue row outline, "Duty manager" rule (§5.15) | non-text | 8.52 |
 | paper-muted | curtain | Operator card frame and rule; frames and rules on the page | non-text | 9.82 |
 
 The last three rows come with the login screen (§5.12); US-21b adds them to the test's pair list.
