@@ -6,6 +6,7 @@
 // its own status, and the hint is not announced.
 
 import { WAITING_MESSAGE } from "./chat-controller";
+import { HintGroup } from "./hint-group";
 
 export const DEMO_HINT =
   "Demo: no one is on duty here, so you can answer as the operator yourself.";
@@ -19,7 +20,7 @@ interface HandoffGroupProps {
 
 export function HandoffGroup({ waiting, ticketId }: HandoffGroupProps) {
   return (
-    <div className="max-w-2xl space-y-3 self-start border-l border-paper-muted pl-3.5">
+    <HintGroup>
       {waiting && <p className="wrap-anywhere">{WAITING_MESSAGE}</p>}
       <p className="text-paper-muted">{DEMO_HINT}</p>
       {ticketId !== null && (
@@ -36,6 +37,6 @@ export function HandoffGroup({ waiting, ticketId }: HandoffGroupProps) {
           </a>
         </div>
       )}
-    </div>
+    </HintGroup>
   );
 }

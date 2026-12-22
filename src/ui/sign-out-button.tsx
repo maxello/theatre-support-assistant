@@ -45,20 +45,56 @@ export function useSignOut(role: SignOutRole, onSignedOut?: () => void) {
   return { disabled: !hydrated || busy, failed, signOut };
 }
 
-interface SignOutButtonProps {
-  role: SignOutRole;
+interface SignOutButtonViewProps {
   label: string;
+  // An accessible name that begins with the visible text, such as "Sign out
+  // (operator)" (WCAG 2.5.3).
+  ariaLabel?: string;
+  disabled: boolean;
+  failed: boolean;
+  onSignOut: () => void;
 }
 
-export function SignOutButton({ role, label }: SignOutButtonProps) {
-  const { disabled, failed, signOut } = useSignOut(role);
-
+// The button and its alert without the request: the operator header
+// renders it with the panel's sign-out state (a static render in tests).
+export function SignOutButtonView({
+  label,
+  ariaLabel,
+  disabled,
+  failed,
+  onSignOut,
+}: SignOutButtonViewProps) {
   return (
     <>
-      <button type="button" disabled={disabled} onClick={signOut}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onClick={onSignOut}
+      >
         {label}
       </button>
       {failed && <p role="alert">Something went wrong. Please try again.</p>}
     </>
+  );
+}
+
+interface SignOutButtonProps {
+  role: SignOutRole;
+  label: string;
+  ariaLabel?: string;
+}
+
+export function SignOutButton({ role, label, ariaLabel }: SignOutButtonProps) {
+  const { disabled, failed, signOut } = useSignOut(role);
+
+  return (
+    <SignOutButtonView
+      label={label}
+      ariaLabel={ariaLabel}
+      disabled={disabled}
+      failed={failed}
+      onSignOut={signOut}
+    />
   );
 }
