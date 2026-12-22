@@ -842,3 +842,138 @@ test("US-17b: the panel works from the keyboard", async ({ context }) => {
   await expect(statusWith(panel, HINT)).toBeVisible();
   await expect(replyField(panel)).toBeFocused();
 });
+
+// US-17b review (plan file, "Review fixes"): Refresh reloads the open
+// ticket, the hint goes with another ticket, stale responses are dropped,
+// and a failed open keeps the draft and its clientMessageId.
+
+test("US-17b: Refresh reloads the open ticket's conversation", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  const later = "Is anyone there?";
+  const messages = conversationLog(panel).getByRole("listitem");
+  await expect(messages).toHaveCount(2);
+
+  await chat.bringToFront();
+  await chat
+    .getByRole("textbox", { name: "Your message", exact: true })
+    .fill(later);
+  await chat.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(chatLog(chat).filter({ hasText: later })).toBeVisible();
+
+  await panel.bringToFront();
+  await expect(messages.filter({ hasText: later })).toHaveCount(0);
+  await refreshButton(panel).click();
+  await expect(statusWith(panel, "Updated at")).toBeVisible();
+  await expect(messages.filter({ hasText: later })).toHaveCount(1);
+  await expect(messages.last()).toContainText(/^Customer · \d\d:\d\d/);
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+});
+
+test("US-17b: the return hint goes when another ticket is opened", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await replyField(panel).fill("We are looking into it.");
+  await sendButton(panel).click();
+  await expect(statusWith(panel, HINT)).toBeVisible();
+
+  await rowFor(panel, SEED_ROWS[0].subject).click();
+  await expect(title(panel)).toHaveText(SEED_ROWS[0].subject);
+  await expect(statusWith(panel, HINT)).toHaveCount(0);
+  await rowFor(panel, HANDOFF_SUBJECT).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(
+    conversationLog(panel)
+      .getByRole("listitem")
+      .filter({ hasText: "We are looking into it." }),
+  ).toHaveCount(1);
+  await expect(statusWith(panel, HINT)).toHaveCount(0);
+});
+
+test("US-17b: a reply that finishes after another ticket was opened does not replace it", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const replyUrl = "**/api/operator/tickets/*/reply";
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await panel.route(replyUrl, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const text = "A reply on a slow network.";
+  await replyField(panel).fill(text);
+  await sendButton(panel).click();
+
+  const other = SEED_ROWS[0].subject;
+  await rowFor(panel, other).click();
+  await expect(title(panel)).toHaveText(other);
+  const otherId = ticketIdFromUrl(panel);
+  expect(otherId).not.toBe(ticketId);
+
+  const replied = panel.waitForResponse((response) =>
+    response.url().endsWith("/reply"),
+  );
+  release();
+  expect((await replied).status()).toBe(201);
+  // Let the panel handle the response before the checks.
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("In progress");
+
+  await expect(title(panel)).toHaveText(other);
+  expect(ticketIdFromUrl(panel)).toBe(otherId);
+  await expect(rowFor(panel, other)).toHaveAttribute("aria-current", "true");
+  await expect(statusWith(panel, HINT)).toHaveCount(0);
+  await expect(replyField(panel)).toHaveCount(0);
+
+  // The reply was stored: it is there when the handoff is opened again.
+  await rowFor(panel, HANDOFF_SUBJECT).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(
+    conversationLog(panel).getByRole("listitem").filter({ hasText: text }),
+  ).toHaveCount(1);
+});
+
+test("US-17b: a failed open keeps the current draft and its clientMessageId", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const replyUrl = "**/api/operator/tickets/*/reply";
+  const draft = "Reply after two failures.";
+  const ids: string[] = [];
+  let replyFails = true;
+  await panel.route(replyUrl, async (route) => {
+    ids.push(route.request().postDataJSON().clientMessageId);
+    if (replyFails) await route.fulfill({ status: 503, json: { error: "x" } });
+    else await route.continue();
+  });
+  await replyField(panel).fill(draft);
+  await sendButton(panel).click();
+  await expect(statusWith(panel, CHAT_ERROR)).toBeVisible();
+  await expect(replyField(panel)).toHaveValue(draft);
+
+  await panel.route("**/api/operator/tickets/*", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 503, json: { error: "x" } })
+      : route.continue(),
+  );
+  await rowFor(panel, SEED_ROWS[0].subject).click();
+  await expect(
+    pane(panel).getByRole("button", { name: "Try again", exact: true }),
+  ).toBeVisible();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(replyField(panel)).toHaveValue(draft);
+  await panel.unroute("**/api/operator/tickets/*");
+
+  replyFails = false;
+  await sendButton(panel).click();
+  await expect(
+    conversationLog(panel).getByRole("listitem").filter({ hasText: draft }),
+  ).toHaveCount(1);
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toMatch(UUID);
+  expect(ids[1]).toBe(ids[0]);
+});

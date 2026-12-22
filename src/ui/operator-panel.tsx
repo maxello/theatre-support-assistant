@@ -155,14 +155,19 @@ export function OperatorPanel({
     setLoading(false);
     if (handleUnauthorized(result)) return false;
     setNow(new Date().toISOString());
-    if (fresh) {
+    // The ticket's own state is reset only once the new ticket (or its
+    // not-found view) replaces the old one: a failed open keeps the current
+    // ticket's draft and clientMessageId (review, security finding 1).
+    const resetTicketState = () => {
+      if (!fresh) return;
       setConfirming(false);
       setActionError(null);
       setReplyError(null);
       setReplySent(false);
       setDraft(newDraft(crypto.randomUUID()));
-    }
+    };
     if (result.kind === "not_found") {
+      resetTicketState();
       showNotFound();
       return true;
     }
@@ -172,6 +177,7 @@ export function OperatorPanel({
       setLoadFailedFor(id);
       return false;
     }
+    resetTicketState();
     setPane({ kind: "view", view: parsed.data });
     return true;
   }
