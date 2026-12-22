@@ -42,7 +42,7 @@ Fonts load through `next/font/google` in [`src/app/layout.tsx`](src/app/layout.t
 | Script | Great Vibes 400 | Only fixed, short English UI words ("Admit one", "Now showing", "Good evening"). Never titles, user text, model text or anything from data |
 | Label | Inter 600, upper case, tracking 0.14em | Small labels above values and on bands ("MAIN HALL", "TOMORROW · CURTAIN UP", "ROW") |
 | Body | Inter 400/600; 700 only for bold in citation quotes (§5.13) | Running text, values, chat messages, buttons |
-| Code | System monospace stack (`ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`), `small` | Only the tool-call JSON in the operator panel (§5.15); no font is downloaded |
+| Code | Tailwind's default `font-mono` (a system monospace stack: `ui-monospace`, SFMono-Regular, Menlo, Monaco, Consolas, …), `small` | Only the tool-call JSON in the operator panel (§5.15); no font is downloaded |
 
 - **One weight only.** Prata and Great Vibes ship a single weight (400). `font-synthesis: none` is set on `html`, so the browser never fakes bold or italic. Never set `font-weight` above 400 on Prata or Great Vibes text.
 - **Figures.** Prata's figures are lining by default (all digits at cap height on the baseline) but proportional: it has no `tnum` (and no `lnum` feature, which it doesn't need). Large single numbers (a time, a seat) are set in Prata. Numbers that must line up in columns (tables, seat details, the legend) are set in Inter with `font-variant-numeric: lining-nums tabular-nums`. Prata's figure one has a flag and no foot serif, close to a lower-case l; keep times large enough that this reads as a digit.
