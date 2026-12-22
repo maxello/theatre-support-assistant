@@ -8,7 +8,7 @@
 // the routes' own schemas; anything unexpected is the generic error.
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   QueueResponse,
   ReplyResponse,
@@ -97,7 +97,20 @@ export function OperatorPanel({
     status: "all",
     type: "all",
   });
-  const [pane, setPane] = useState(initialTicket);
+  const [pane, setPaneState] = useState(initialTicket);
+  // The id of the ticket the pane shows (also a not-found one), read after
+  // an await: a reply, status or reload result for another ticket is not
+  // applied to the pane (review, code finding 1).
+  const paneTicket = useRef<string | null>(
+    initialTicket.kind === "view" ? initialTicket.view.ticket.id : null,
+  );
+  // Counts opens, so an open answered after a later one drops itself.
+  const openCount = useRef(0);
+  const setPane = (state: TicketPaneState, forId: string | null) => {
+    paneTicket.current = forId;
+    setPaneState(state);
+  };
+  const showsTicket = (id: string) => paneTicket.current === id;
   // The ticket in the URL (also a missing or foreign one), or null.
   const [ticketId, setTicketId] = useState<string | null>(() =>
     initialTicket.kind === "view" ? initialTicket.view.ticket.id : null,
@@ -138,8 +151,8 @@ export function OperatorPanel({
     return true;
   }
 
-  function showNotFound() {
-    setPane({ kind: "not_found" });
+  function showNotFound(id: string) {
+    setPane({ kind: "not_found" }, id);
     setConfirming(false);
     setActionError(null);
     setReplyError(null);
@@ -147,11 +160,18 @@ export function OperatorPanel({
   }
 
   // GET the ticket view. `fresh`: a newly opened ticket (resets the
-  // ticket's own state); otherwise the same ticket again.
-  async function loadTicket(id: string, fresh: boolean): Promise<boolean> {
+  // ticket's own state); otherwise the same ticket again. `current` says,
+  // after the response, whether it is still wanted; a dropped response
+  // changes nothing and returns false.
+  async function loadTicket(
+    id: string,
+    fresh: boolean,
+    current: () => boolean,
+  ): Promise<boolean> {
     setLoading(true);
     setLoadFailedFor(null);
     const result = await request(ticketUrl(id));
+    if (!current()) return false;
     setLoading(false);
     if (handleUnauthorized(result)) return false;
     setNow(new Date().toISOString());
@@ -168,7 +188,7 @@ export function OperatorPanel({
     };
     if (result.kind === "not_found") {
       resetTicketState();
-      showNotFound();
+      showNotFound(id);
       return true;
     }
     const parsed =
@@ -178,7 +198,7 @@ export function OperatorPanel({
       return false;
     }
     resetTicketState();
-    setPane({ kind: "view", view: parsed.data });
+    setPane({ kind: "view", view: parsed.data }, id);
     return true;
   }
 
@@ -191,7 +211,8 @@ export function OperatorPanel({
       return;
     }
     const wide = isWide();
-    const ok = await loadTicket(id, true);
+    const count = ++openCount.current;
+    const ok = await loadTicket(id, true, () => count === openCount.current);
     if (!ok) return;
     setTicketId(id);
     window.history.replaceState(
@@ -224,7 +245,16 @@ export function OperatorPanel({
       return;
     }
     setQueue(parsed.data.tickets);
-    if (ticketId !== null) await loadTicket(ticketId, false);
+    if (ticketId !== null) {
+      const id = ticketId;
+      const count = openCount.current;
+      // Dropped if another ticket was opened (or is opening) meanwhile.
+      await loadTicket(
+        id,
+        false,
+        () => showsTicket(id) && count === openCount.current,
+      );
+    }
     setRefreshing(false);
     setUpdatedAt(new Date().toISOString());
   }
@@ -237,13 +267,18 @@ export function OperatorPanel({
     const result = await request(`${ticketUrl(id)}/status`, { status });
     setActionBusy(false);
     if (handleUnauthorized(result)) return;
+    const parsed =
+      result.kind === "ok" ? StatusResponse.safeParse(result.body) : null;
+    // The queue row is keyed by id: it takes the result in any case.
+    if (parsed?.success) {
+      setQueue((rows) => applyStatusToQueue(rows, id, parsed.data.ticket));
+    }
+    if (!showsTicket(id)) return;
     if (result.kind === "not_found") {
-      showNotFound();
+      showNotFound(id);
       setFocusId(OPERATOR_FOCUS_IDS.title);
       return;
     }
-    const parsed =
-      result.kind === "ok" ? StatusResponse.safeParse(result.body) : null;
     if (!parsed?.success) {
       setActionError(
         operatorErrorText(result.kind === "ok" ? { kind: "failed" } : result),
@@ -258,19 +293,30 @@ export function OperatorPanel({
     }
     const { ticket } = parsed.data;
     setNow(new Date().toISOString());
-    setQueue((rows) => applyStatusToQueue(rows, id, ticket));
     setConfirming(false);
     if (status === "resolved") {
       setReplySent(false);
       // Server data, not derived (plan answer 8).
-      await loadTicket(id, false);
-      setFocusId(OPERATOR_FOCUS_IDS.title);
+      const count = openCount.current;
+      const ok = await loadTicket(
+        id,
+        false,
+        () => showsTicket(id) && count === openCount.current,
+      );
+      if (ok) setFocusId(OPERATOR_FOCUS_IDS.title);
       return;
     }
-    setPane({
-      kind: "view",
-      view: { ...openView, ticket: { ...openView.ticket, ...ticket } },
-    });
+    setPaneState((current) =>
+      current.kind === "view" && current.view.ticket.id === id
+        ? {
+            kind: "view",
+            view: {
+              ...current.view,
+              ticket: { ...current.view.ticket, ...ticket },
+            },
+          }
+        : current,
+    );
     setFocusId(OPERATOR_FOCUS_IDS.resolve);
   }
 
@@ -285,13 +331,19 @@ export function OperatorPanel({
     });
     setSending(false);
     if (handleUnauthorized(result)) return;
+    const parsed =
+      result.kind === "ok" ? ReplyResponse.safeParse(result.body) : null;
+    // The queue row is keyed by id: it takes the result in any case.
+    if (parsed?.success) {
+      setQueue((rows) => applyStatusToQueue(rows, id, parsed.data.ticket));
+    }
+    // Another ticket is open: its pane, hint, draft and focus stay.
+    if (!showsTicket(id)) return;
     if (result.kind === "not_found") {
-      showNotFound();
+      showNotFound(id);
       setFocusId(OPERATOR_FOCUS_IDS.title);
       return;
     }
-    const parsed =
-      result.kind === "ok" ? ReplyResponse.safeParse(result.body) : null;
     if (!parsed?.success) {
       // The draft and its id stay for a retry (plan answer 12).
       setReplyError(
@@ -301,8 +353,11 @@ export function OperatorPanel({
       return;
     }
     setNow(new Date().toISOString());
-    setPane({ kind: "view", view: applyReply(openView, parsed.data) });
-    setQueue((rows) => applyStatusToQueue(rows, id, parsed.data.ticket));
+    setPaneState((current) =>
+      current.kind === "view" && current.view.ticket.id === id
+        ? { kind: "view", view: applyReply(current.view, parsed.data) }
+        : current,
+    );
     setDraft(newDraft(crypto.randomUUID()));
     setReplySent(true);
     setFocusId(OPERATOR_FOCUS_IDS.reply);
