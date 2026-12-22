@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4; agreed after US-17), then US-18 (guided full-flow demo). US-17 is done (17b PR pending its preview checks).
+**Next task:** US-17b preview fixes on `feat/us-17b-operator-panel` (PR #55; Decision log "US-17b preview fixes"), then US-17c (operator panel polling), `fix/summary-language`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -28,7 +28,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection, done 2026-12-18; 14b: Ollama embedder and comparison, done 2026-12-18; 14c: cloud provider, production on hybrid, done 2026-12-20) | 4 | done | 2026-12-20 |
 | US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human (16a: table changes, `handoff_to_human`, prompt, stored notice; 16b: polling, operator replies, waiting message, demo hint, done 2026-12-21) | 5 | done | 2026-12-21 |
-| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-22) | 5 | done | 2026-12-22 |
+| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, preview fixes in progress; 17c: polling, next) | 5 | in progress | |
 | US-18 | Guided full-flow demo | 5 | todo | |
 | US-19 | Manual eval runner and report | 6 | todo | |
 | US-20 | Portfolio README | 7 | todo | |
@@ -364,11 +364,18 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Review: code-reviewer one medium (a reply, status or reload result written to the pane after another ticket was opened; fixed in `fe2c6e6` with the shown ticket's id in a ref and an open counter) and two low test gaps (Refresh reloading the open ticket, the hint going on another open; tests added); security-reviewer one low (a failed open reset the draft and its `clientMessageId`; fixed in `27a4fb1`) and the missing CSP (SPEC §8.4), moved to `chore/security-headers`.
   - JSON in tool calls uses Tailwind's default `font-mono` (DESIGN.md §3 aligned).
   - Checks on `fe2c6e6`: lint, typecheck, format check, `npm test` 1777/1777 (tech lead and implementer); `test:db` 481/481 and e2e (operator-panel, persona-login, chat, handoff) 67 passed (implementer).
-  - Preview checks (real model; user, on the PR preview):
-    - [ ] The full loop in two tabs: Emma complains, "Open operator panel ↗" signs in and opens that ticket, a reply shows in the chat, a resolve removes the waiting message and the hint.
-    - [ ] The same loop in one tab on a phone through "Back to chat".
-    - [ ] About 768px: queue and ticket are two views; from 1024px two panes, the queue list and the ticket scroll on their own.
-    - [ ] The tool calls show the real `search_faq` and `handoff_to_human` calls with durations.
+  - Preview checks, round 1 (real model; user, PR #55, 2026-12-23):
+    - [x] The full loop in two tabs works; findings below.
+    - [x] Ticket view: citations, folded real tool calls with durations.
+    - [x] One tab on a phone through "Back to chat".
+    - [x] About 768px: queue and ticket are two views.
+    - [x] From 1024px the queue list scrolls on its own; the ticket pane's own scroll rejected (below).
+    - [x] The look per DESIGN.md §5.15 (tags, chevrons, open-row outline, 44px targets).
+    - [x] A resolved seed sample; 10 of 10 replies disables the composer with the note.
+    - [ ] A failed refresh: the error looked part of the header band (fix below).
+    - Findings, all in Decision log "US-17b preview fixes": the panel looked like another site (header paddings, sign-out style, reply field, return hint, error, the conversation in its own style); Enter did not send; a sent reply pushed the field out of view (the pane's own scroll); a double scrollbar on `/chat`; the handoff summary called Ukrainian "Russian" (separate fix); the operator wants polling (US-17c).
+  - Preview checks, round 2 (after the fixes): every item of round 1 again, plus: the header stays at the top and short content does not scroll; Enter sends and Shift+Enter adds a line; after a send the field and the new reply stay in view; the chat and the panel look like one app (header, sign-out, composer, messages, notice, citations, hint, error); one scrollbar on `/chat`.
+  - Post-merge (production): a foreign ticket (`?ticket=` of another browser, in a private window) signs in and shows "Ticket not found" (moved from the preview, which needs a Vercel login).
 - US-17a (done 2026-12-21, branch `feat/us-17a-operator-api`, PR #54, `aa8edb4`, `77de905`, `3218a10`): migration `add_operator_actions` (additive: `operator_id` FK Restrict with an index, `resolved_at`); three seed samples on the filler user (scarf `open`, step-free access `in_progress`, foyer noise `resolved`; the last two by Sam Reed), copied on an operator sign-in only, with a copy age per template; data layer `src/server/operator-tickets.ts` (`inScopeWhere`, `listQueue`, `loadTicketView`, `replyToHandoff`, `changeStatus`; conversation locked before ticket, scope rechecked under the locks), schemas `src/server/operator-schema.ts` (client-safe, strict), handlers `src/server/operator-handlers.ts`, routes under `src/app/api/operator/tickets/`; `toModelMessages` sends operator rows as "Duty manager: " assistant text and drops notices; prompt rules for staff replies and relative time words (also in both tool descriptions); `findHandoffNotice` fallback only for a message sent while no handoff was unresolved (`resolved_at`); copies locked in id order in sign-in and both cleanups. Decision log "US-17 scope", "US-17a plan decisions", "US-17a review". Notes:
   - Approved test edits: `run-agent.test.ts` (the labelled operator turn); `plan.test.ts` (B's template by id, `copyAgeHours`); `apply.db.test.ts` (four templates, new keys, `:454` "not toContain" instead of `[]`); `seed-copies.db.test.ts` (`userIds` with filler and operator, "James's copy" instead of the only copy, SC5, SC9, SC11); full-row assertions in `handoffs.db.test.ts` and `support-tickets.db.test.ts`; the US-17a P1 assertion after the review.
   - Red-test review added: another visitor's seed copy in the out-of-scope cases (V3, R6, S7, Q2), and `resolvedAt` in the ticket view.
