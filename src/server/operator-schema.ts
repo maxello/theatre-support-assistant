@@ -8,6 +8,10 @@ import { z } from "zod";
 export const TICKET_STATUSES = ["open", "in_progress", "resolved"] as const;
 export const TICKET_TYPES = ["ticket", "handoff"] as const;
 export const OPERATOR_REPLY_MAX_CHARS = 1000;
+// Every operator reply reaches the model's history (US-17a AC5), so one
+// conversation takes at most this many (US-17a review, security finding 1).
+// Here, not in operator-tickets.ts, so the panel can import it (US-17b).
+export const OPERATOR_REPLIES_PER_CONVERSATION = 10;
 
 const Status = z.enum(TICKET_STATUSES);
 const Type = z.enum(TICKET_TYPES);

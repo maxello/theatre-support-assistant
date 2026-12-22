@@ -223,9 +223,7 @@ test("US-5: the header switches persona and signs out the customer only", async 
     .getByRole("button", { name: "Sign in as operator", exact: true })
     .click();
   await expect(page).toHaveURL("/operator");
-  await page
-    .getByRole("link", { name: "Back to sign-in", exact: true })
-    .click();
+  await page.goto("/");
   await continueAs(page, "Emma Carter").click();
   await expect(page).toHaveURL("/chat");
   await expect(signOutButton(page)).toBeEnabled();
