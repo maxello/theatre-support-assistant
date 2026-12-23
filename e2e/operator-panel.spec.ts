@@ -2075,3 +2075,40 @@ const frameLines = (el: Element) => {
   };
 };
 const FRAME_INSIDE = { border: "solid 1px", outline: "solid 1px", reach: -4 };
+
+// Below lg the composer looks like the chat's: a band across the window and
+// the slot 16px from its edges; from lg the band fills the ticket column.
+test("US-17b: below lg the reply composer spans the window with its slot where the chat's is; from lg it fills the ticket column", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  // No role: the forms have no accessible name.
+  const slot = composer(panel).locator("form");
+  const chatSlot = chat.locator("form").filter({
+    has: chat.getByRole("textbox", { name: "Your message", exact: true }),
+  });
+  const fits = () =>
+    document.documentElement.scrollWidth <=
+    document.documentElement.clientWidth;
+  for (const width of [360, 768, 1023]) {
+    await panel.setViewportSize({ width, height: 740 });
+    await chat.setViewportSize({ width, height: 740 });
+    expect(await edges(composer(panel)), `${width}px: the band`).toEqual({
+      left: 0,
+      right: width,
+    });
+    expect(await edges(slot), `${width}px: the slot`).toEqual(
+      await edges(chatSlot),
+    );
+    expect(await panel.evaluate(fits), `${width}px: no sideways scroll`).toBe(
+      true,
+    );
+  }
+
+  await panel.setViewportSize({ width: 1024, height: 740 });
+  await expect(queue(panel)).toBeVisible();
+  expect(await edges(composer(panel)), "1024px: the band").toEqual(
+    await edges(pane(panel)),
+  );
+  expect(await panel.evaluate(fits), "1024px: no sideways scroll").toBe(true);
+});

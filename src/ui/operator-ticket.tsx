@@ -199,7 +199,9 @@ function Reply({
   return (
     <Composer
       ref={composerRef}
-      className="sticky bottom-0 z-10 mt-auto"
+      // Below lg the band spans the window, as in the chat: the negative
+      // margins cancel the side padding of main.
+      className="sticky bottom-0 z-10 mt-auto max-lg:-mx-4"
       wide
       inputId={OPERATOR_FOCUS_IDS.reply}
       inputRef={inputRef}
