@@ -276,6 +276,13 @@ describe("ticket head and facts", () => {
     expect(back).toMatch(/class="[^"]*\blg:hidden\b/);
     expect(back).toMatch(/class="[^"]*\btext-button\b/);
   });
+
+  // US-17b preview fixes (round 2), U5.
+  it("keeps the 'Queue' back button at the start of its line", () => {
+    const back = all(renderView(view()), "button")[0];
+    expect(text(back)).toBe("Queue");
+    expect(back).toMatch(/class="[^"]*\bself-start\b/);
+  });
 });
 
 describe("status actions", () => {
@@ -391,6 +398,35 @@ describe("conversation", () => {
       "From our house rules Tickets · Returning a ticket You can return a ticket up to 48 hours before.",
     );
     expect(figure).toMatch(/<strong[^>]*>48 hours<\/strong>/);
+  });
+
+  // US-17b preview fixes (round 2), U1 (DESIGN.md §5.15 "Conversation").
+  it("shows the conversation as the customer saw it: the customer on the right, staff on the left, the notice on the pinstripe", () => {
+    const items = conversationItems(renderView(view()));
+    const open = (li: string | undefined) =>
+      (li ?? "").match(/^<li\b[^>]*>/)?.[0] ?? "";
+    for (const customer of [items[0], items[3]]) {
+      expect(open(customer)).toMatch(/class="[^"]*\bself-end\b/);
+      expect(open(customer)).toMatch(/class="[^"]*\bborder-r\b/);
+      expect(open(customer)).toMatch(/class="[^"]*\btext-right\b/);
+    }
+    for (const staff of [items[1], items[2], items[5]]) {
+      expect(open(staff)).toMatch(/class="[^"]*\bself-start\b/);
+      expect(open(staff)).not.toMatch(/\bborder-l\b/);
+    }
+    const notice = items[4] ?? "";
+    expect(text(notice)).toMatch(/^Notice to the customer · 10:54 /);
+    expect(notice).toMatch(/class="[^"]*\bsurface\b/);
+    expect(notice).toMatch(/class="holes\b/);
+    expect(open(notice)).not.toMatch(/\bborder-l\b/);
+  });
+
+  // US-17b preview fixes (round 2), U2: the chat's citation block, unchanged.
+  it("shows citations at the chat's size", () => {
+    const reply = conversationItems(renderView(view()))[1];
+    const quote = all(all(reply, "figure")[0], "blockquote")[0] ?? "";
+    expect(quote).toMatch(/class="[^"]*\btext-body\b/);
+    expect(quote).not.toMatch(/\btext-small\b/);
   });
 
   it("marks only an unsourced reply with the note", () => {
@@ -550,6 +586,34 @@ describe("reply box", () => {
     expect(text(html)).not.toContain("Replies go to handoffs only.");
   });
 
+  // US-17b preview fixes (round 2), U3 (DESIGN.md §5.15 "Composer").
+  it("sits in the chat's composer band, pinned to the bottom of the window, with a reply error inside the band", () => {
+    const sentence = "Something went wrong on our side. Please try again.";
+    const html = renderView(view(), {
+      draft: "My reply",
+      replyError: sentence,
+    });
+    const field = html.indexOf("<textarea");
+    // The last pinstripe band that opens before the field is the composer.
+    const bands = [
+      ...html
+        .slice(0, field)
+        .matchAll(/<div\b[^>]*class="([^"]*\bsurface\b[^"]*)"[^>]*>/g),
+    ];
+    const band = bands.at(-1);
+    const classes = (band?.[1] ?? "").split(/\s+/);
+    expect(classes).toContain("sticky");
+    expect(classes).toContain("bottom-0");
+    const bandAt = band?.index ?? -1;
+    // Holes on its top edge.
+    expect(html.slice(bandAt)).toMatch(
+      /^<div\b[^>]*>\s*<div aria-hidden="true" class="holes"/,
+    );
+    const error = html.indexOf(sentence);
+    expect(error).toBeGreaterThan(bandAt);
+    expect(error).toBeLessThan(field);
+  });
+
   it("shows a reply error as a status above the field; the draft stays", () => {
     const sentence = "Something went wrong on our side. Please try again.";
     const html = renderView(view(), {
@@ -563,17 +627,22 @@ describe("reply box", () => {
     expect(textarea(html)).toContain(">My reply</textarea>");
   });
 
-  it("shows the return hint as a status above the box, with 'Back to chat' to /chat", () => {
+  // US-17b preview fixes (round 2), U4: the chat's hint group at the end of
+  // the conversation (was a pinstripe block above the box).
+  it("shows the return hint as a status hint group after the conversation, with 'Back to chat' to /chat", () => {
     const html = renderView(view(), { replySent: true });
     const hint = "Reply sent. Switch back to the customer tab to see it.";
     const at = html.indexOf(hint);
     expect(at).toBeGreaterThan(-1);
+    expect(at).toBeGreaterThan(html.lastIndexOf("</ol>"));
     expect(at).toBeLessThan(html.indexOf("<textarea"));
     const block =
       html.match(
         /<div\b[^>]*role="status"[^>]*>(?:(?!<\/div>)[\s\S])*Reply sent[\s\S]*?<\/div>/,
       )?.[0] ?? "";
-    expect(block).toMatch(/class="[^"]*\bsurface\b/);
+    expect(block).toMatch(/class="[^"]*\bborder-l\b/);
+    expect(block).not.toMatch(/\bsurface\b/);
+    expect(block).not.toMatch(/\bfont-display\b/);
     expect(block).toMatch(
       /<a\b[^>]*href="\/chat"[^>]*class="[^"]*\bbutton-link\b[^"]*"[^>]*>Back to chat<\/a>|<a\b[^>]*class="[^"]*\bbutton-link\b[^"]*"[^>]*href="\/chat"[^>]*>Back to chat<\/a>/,
     );

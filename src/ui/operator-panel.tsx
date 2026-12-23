@@ -8,13 +8,15 @@
 // the routes' own schemas; anything unexpected is the generic error.
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   QueueResponse,
   ReplyResponse,
   StatusResponse,
   TicketViewResponse,
 } from "@/server/operator-schema";
+import { CHAT_ERROR } from "./chat-controller";
+import { ErrorFrame } from "./error-frame";
 import { OperatorHeader } from "./operator-header";
 import {
   applyReply,
@@ -47,7 +49,33 @@ export interface OperatorPanelProps {
 }
 
 const BANNER =
-  "Demo view: you see sample tickets and the ones you created in this browser. A real operator would see the full queue.";
+  "Demo view: you see sample tickets and the ones you created in this browser. A real operator would see the full queue. Conversations are shown as the customer sees them.";
+
+// The page scrolls natively under the sticky header band and above the
+// sticky composer (DESIGN.md §5.15): the band's height is the page's top
+// scroll padding and the sticky queue column's top (--operator-band), the
+// composer's the bottom scroll padding, so a focused or scrolled-to element
+// is never under either. Measured, since the band wraps on narrow screens.
+function syncScrollPadding(
+  band: HTMLElement | null,
+  composer: HTMLElement | null,
+) {
+  const root = document.documentElement.style;
+  // Fractional heights: the sticky top is exact; the paddings round up, so
+  // nothing scrolled into view ends a fraction of a pixel under a band.
+  const bandHeight = band?.getBoundingClientRect().height ?? 0;
+  const composerHeight = composer?.getBoundingClientRect().height ?? 0;
+  root.setProperty("--operator-band", `${bandHeight}px`);
+  root.scrollPaddingTop = `${Math.ceil(bandHeight)}px`;
+  root.scrollPaddingBottom = `${Math.ceil(composerHeight)}px`;
+}
+
+function clearScrollPadding() {
+  const root = document.documentElement.style;
+  root.removeProperty("--operator-band");
+  root.scrollPaddingTop = "";
+  root.scrollPaddingBottom = "";
+}
 
 // The wide layout's breakpoint (Decision log "US-17b details" (8)).
 const WIDE = "(min-width: 1024px)";
@@ -135,12 +163,63 @@ export function OperatorPanel({
   const [replySent, setReplySent] = useState(false);
   // An element to focus after the next render (by id). Each request is a
   // new object, so asking for the same element again focuses it again.
-  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
+  // `scrollTo`: an element scrolled into view (its end) after the focus
+  // moves without scrolling (after a send: the hint above the composer).
+  const [focusRequest, setFocusRequest] = useState<{
+    id: string;
+    scrollTo?: string;
+  } | null>(null);
   const setFocusId = (id: string) => setFocusRequest({ id });
 
   useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.id)?.focus();
+    if (!focusRequest) return;
+    const target = document.getElementById(focusRequest.id);
+    if (focusRequest.scrollTo === undefined) {
+      target?.focus();
+      return;
+    }
+    target?.focus({ preventScroll: true });
+    document
+      .getElementById(focusRequest.scrollTo)
+      ?.scrollIntoView({ block: "end" });
   }, [focusRequest]);
+
+  // The band and the composer, observed for the scroll padding. One
+  // observer for the panel's life; the composer comes and goes with the
+  // open ticket (its callback ref).
+  const bandRef = useRef<HTMLElement>(null);
+  const composerEl = useRef<HTMLElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const observer = useCallback(
+    () =>
+      (observerRef.current ??= new ResizeObserver(() =>
+        syncScrollPadding(bandRef.current, composerEl.current),
+      )),
+    [],
+  );
+  useEffect(() => {
+    const band = bandRef.current;
+    if (band) observer().observe(band);
+    syncScrollPadding(band, composerEl.current);
+    return () => {
+      if (band) observer().unobserve(band);
+      clearScrollPadding();
+    };
+  }, [observer]);
+  const composerRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      composerEl.current = element;
+      observer().observe(element);
+      syncScrollPadding(bandRef.current, element);
+      return () => {
+        observer().unobserve(element);
+        if (composerEl.current === element) composerEl.current = null;
+        syncScrollPadding(bandRef.current, composerEl.current);
+      };
+    },
+    [observer],
+  );
 
   const openView = pane.kind === "view" ? pane.view : null;
   const openRowId = openView?.ticket.id ?? null;
@@ -360,29 +439,44 @@ export function OperatorPanel({
     );
     setDraft(newDraft(crypto.randomUUID()));
     setReplySent(true);
-    setFocusId(OPERATOR_FOCUS_IDS.reply);
+    setFocusRequest({
+      id: OPERATOR_FOCUS_IDS.reply,
+      scrollTo: OPERATOR_FOCUS_IDS.hint,
+    });
   }
 
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh">
+    <div className="flex min-h-dvh flex-col">
       <OperatorHeader
+        ref={bandRef}
         displayName={displayName}
         updatedAt={updatedAt}
         refreshing={refreshing}
-        refreshFailed={refreshFailed}
         onRefresh={refresh}
         signOutDisabled={signOut.disabled}
         signOutFailed={signOut.failed}
         onSignOut={signOut.signOut}
       />
-      <main className="flex min-h-0 flex-1 flex-col px-4 pt-4 pb-6 lg:px-6">
+      <main className="flex flex-1 flex-col px-4 pt-4 lg:px-6">
         <h1 className="sr-only">Operator panel</h1>
+        {/* A failed refresh: on the page below the band, above the banner
+            (DESIGN.md §5.15). */}
+        {refreshFailed && (
+          <div className="mb-4">
+            <ErrorFrame
+              role="status"
+              text={CHAT_ERROR}
+              onRetry={refresh}
+              retryDisabled={refreshing}
+            />
+          </div>
+        )}
         <p className="border-l border-paper-muted pl-3 text-small text-paper">
           {BANNER}
         </p>
-        <div className="mt-5 flex min-h-0 flex-1 flex-col gap-8 lg:flex-row">
+        <div className="mt-5 flex flex-1 flex-col gap-8 lg:flex-row">
           <div
-            className={`lg:flex lg:min-h-0 ${view === "queue" ? "flex flex-col" : "hidden"}`}
+            className={`operator-queue lg:flex lg:flex-col lg:self-start ${view === "queue" ? "flex flex-col pb-6 lg:pb-0" : "hidden"}`}
           >
             <OperatorQueue
               items={queue}
@@ -394,7 +488,7 @@ export function OperatorPanel({
             />
           </div>
           <div
-            className={`min-w-0 flex-1 lg:flex lg:min-h-0 ${view === "ticket" ? "flex flex-col" : "hidden"}`}
+            className={`min-w-0 flex-1 lg:flex lg:flex-col ${view === "ticket" ? "flex flex-col" : "hidden"}`}
           >
             <OperatorTicketPane
               state={pane}
@@ -426,6 +520,7 @@ export function OperatorPanel({
               replyError={replyError}
               replySent={replySent}
               onSend={() => void send()}
+              composerRef={composerRef}
             />
           </div>
         </div>

@@ -1,11 +1,17 @@
-// The operator's ticket pane (US-17b; DESIGN.md §5.15 "Ticket pane"):
-// the ticket with its facts, actions, summary, conversation and reply box,
-// or the not-found, empty and load-error views. Presentational: the panel
-// passes state and handlers. Focus targets have fixed ids
-// (OPERATOR_FOCUS_IDS) for the panel's focus moves.
+// The operator's ticket pane (US-17b; DESIGN.md §5.15 "Ticket column"):
+// the ticket with its facts, actions, summary, conversation, return hint
+// and composer, or the not-found, empty and load-error views. The pane
+// flows with the page (no scroll of its own); the composer is the chat's,
+// pinned to the bottom of the window (Decision log "US-17b preview fixes").
+// Presentational: the panel passes state and handlers. Focus targets have
+// fixed ids (OPERATOR_FOCUS_IDS) for the panel's focus moves.
 
 import Link from "next/link";
+import { useRef, type Ref } from "react";
 import { CHAT_ERROR } from "./chat-controller";
+import { Composer } from "./composer";
+import { ErrorFrame } from "./error-frame";
+import { HintGroup } from "./hint-group";
 import { OperatorConversation } from "./operator-conversation";
 import {
   REPLY_LIMIT_TEXT,
@@ -31,6 +37,8 @@ export const OPERATOR_FOCUS_IDS = {
   markInProgress: "operator-mark-in-progress",
   confirmResolve: "operator-resolve-confirm",
   send: "operator-reply-send",
+  // Scrolled into view (above the composer) after a send.
+  hint: "operator-reply-hint",
 } as const;
 
 const COUNTER_ID = "operator-reply-counter";
@@ -58,45 +66,20 @@ export interface OperatorTicketPaneProps {
   onResolve: () => void;
   onConfirmResolve: () => void;
   onCancelResolve: () => void;
-  // The reply box.
+  // The composer.
   draft: string;
   onDraftChange: (text: string) => void;
   sending: boolean;
   replyError: string | null;
   replySent: boolean;
   onSend: () => void;
+  // The composer band, measured by the panel for its scroll padding.
+  composerRef?: Ref<HTMLDivElement>;
 }
 
 const label = "text-label text-paper-muted uppercase";
 // The title takes focus only from code (tabindex -1), with no ring.
 const titleClass = "wrap-anywhere focus:outline-none";
-
-// The §5.10 error recipe: a double frame, a plain sentence in Inter 600 and,
-// when the request can be repeated, "Try again". A status, so it is read
-// out.
-export function ErrorFrame({
-  text,
-  onRetry,
-  retryDisabled = false,
-}: {
-  text: string;
-  onRetry?: () => void;
-  retryDisabled?: boolean;
-}) {
-  return (
-    <div
-      role="status"
-      className="flex flex-col items-start gap-3 border border-paper-muted p-4 outline-1 outline-offset-3 outline-paper-muted"
-    >
-      <p className="font-semibold">{text}</p>
-      {onRetry && (
-        <button type="button" disabled={retryDisabled} onClick={onRetry}>
-          Try again
-        </button>
-      )}
-    </div>
-  );
-}
 
 function Actions({
   view,
@@ -129,7 +112,7 @@ function Actions({
   }
   return (
     <div className="mt-5 space-y-3">
-      {actionError !== null && <ErrorFrame text={actionError} />}
+      {actionError !== null && <ErrorFrame role="status" text={actionError} />}
       {confirming ? (
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
           <p className="w-full">{confirmText(ticket.type)}</p>
@@ -177,6 +160,9 @@ function Actions({
   );
 }
 
+// The chat's composer, only on an unresolved handoff with a live
+// conversation; pinned to the bottom of the window (sticky in the article,
+// which fills the column).
 function Reply({
   view,
   maxReplies,
@@ -184,8 +170,8 @@ function Reply({
   onDraftChange,
   sending,
   replyError,
-  replySent,
   onSend,
+  composerRef,
 }: Pick<
   OperatorTicketPaneProps,
   | "maxReplies"
@@ -193,75 +179,56 @@ function Reply({
   | "onDraftChange"
   | "sending"
   | "replyError"
-  | "replySent"
   | "onSend"
+  | "composerRef"
 > & { view: TicketView }) {
-  if (view.ticket.status === "resolved") return null;
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const box = replyBox(view, maxReplies);
-  if (!box.shown) {
-    return (
-      <p className="mt-6 border-l border-dashed border-paper-muted pl-3 text-paper-muted">
-        Replies go to handoffs only.
-      </p>
-    );
-  }
   const canSend = !box.atLimit && !sending && draft.trim() !== "";
   return (
-    <form
-      className="mt-6"
-      onSubmit={(event) => {
-        event.preventDefault();
+    <Composer
+      ref={composerRef}
+      className="sticky bottom-0 z-10 mt-auto"
+      wide
+      inputId={OPERATOR_FOCUS_IDS.reply}
+      inputRef={inputRef}
+      label={`Reply to ${view.ticket.customerName}`}
+      labelVisible
+      labelHeading
+      placeholder="Write as the duty manager"
+      maxLength={1000}
+      value={draft}
+      onChange={onDraftChange}
+      onSubmit={() => {
         if (canSend) onSend();
       }}
-    >
-      {replySent && (
-        <div role="status" className="surface mb-4 space-y-3 px-4.5 py-4">
-          <p className="font-display text-body">
-            Reply sent. Switch back to the customer tab to see it.
+      inputDisabled={box.atLimit}
+      sendDisabled={!canSend}
+      describedBy={COUNTER_ID}
+      sendId={OPERATOR_FOCUS_IDS.send}
+      beforeSlot={
+        replyError !== null && (
+          <div className="mt-2.5">
+            <ErrorFrame role="status" text={replyError} />
+          </div>
+        )
+      }
+      afterSlot={
+        <>
+          <p id={COUNTER_ID} className="mt-2 text-small text-paper-muted">
+            {counterText(draft.length, box.replies, maxReplies)}
           </p>
-          <Link href="/chat" className="button-link">
-            Back to chat
-          </Link>
-        </div>
-      )}
-      <h3 className={label}>
-        <label htmlFor={OPERATOR_FOCUS_IDS.reply}>
-          {`Reply to ${view.ticket.customerName}`}
-        </label>
-      </h3>
-      {replyError !== null && (
-        <div className="mt-2.5">
-          <ErrorFrame text={replyError} />
-        </div>
-      )}
-      <div className="mt-2.5 flex items-end gap-2 border border-paper-muted bg-curtain py-1.5 pr-1.5 pl-3 has-[textarea:disabled]:border-dashed has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-3 has-[textarea:focus-visible]:outline-paper">
-        <textarea
-          id={OPERATOR_FOCUS_IDS.reply}
-          rows={3}
-          maxLength={1000}
-          placeholder="Write as the duty manager"
-          aria-describedby={COUNTER_ID}
-          value={draft}
-          disabled={box.atLimit}
-          onChange={(event) => onDraftChange(event.target.value)}
-          className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-body text-paper placeholder:text-paper-muted focus-visible:outline-none disabled:cursor-not-allowed"
-        />
-        <button type="submit" id={OPERATOR_FOCUS_IDS.send} disabled={!canSend}>
-          Send
-        </button>
-      </div>
-      <p id={COUNTER_ID} className="mt-2 text-small text-paper-muted">
-        {counterText(draft.length, box.replies, maxReplies)}
-      </p>
-      {box.atLimit && (
-        <p className="mt-2 text-paper-muted">{REPLY_LIMIT_TEXT}</p>
-      )}
-    </form>
+          {box.atLimit && (
+            <p className="mt-2 text-paper-muted">{REPLY_LIMIT_TEXT}</p>
+          )}
+        </>
+      }
+    />
   );
 }
 
 function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
-  const { view, now } = props;
+  const { view, now, maxReplies, replySent } = props;
   const { ticket } = view;
   const facts: [string, string][] = [
     ["Customer", ticket.customerName],
@@ -269,8 +236,10 @@ function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
     ["Operator", ticket.operatorName ?? "Not taken yet"],
     ["Chat", chatFact(view)],
   ];
+  const resolved = ticket.status === "resolved";
+  const composer = !resolved && replyBox(view, maxReplies).shown;
   return (
-    <article>
+    <article className={`flex flex-1 flex-col ${composer ? "" : "pb-6"}`}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-paper-muted">
         <StatusTag status={ticket.status} />
         <span>{typeLabel(ticket.type)}</span>
@@ -307,9 +276,28 @@ function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
           </blockquote>
         </div>
       </div>
-      <h3 className={`mt-6 ${label}`}>Conversation</h3>
-      <OperatorConversation conversation={view.conversation} />
-      <Reply {...props} />
+      <div className={composer ? "pb-6" : ""}>
+        <h3 className={`mt-6 ${label}`}>Conversation</h3>
+        <OperatorConversation conversation={view.conversation} />
+        {replySent && (
+          <div id={OPERATOR_FOCUS_IDS.hint} className="mt-6">
+            <HintGroup role="status">
+              <p>Reply sent. Switch back to the customer tab to see it.</p>
+              <div>
+                <Link href="/chat" className="button-link">
+                  Back to chat
+                </Link>
+              </div>
+            </HintGroup>
+          </div>
+        )}
+        {!resolved && !composer && (
+          <p className="mt-6 border-l border-dashed border-paper-muted pl-3 text-paper-muted">
+            Replies go to handoffs only.
+          </p>
+        )}
+      </div>
+      {composer && <Reply {...props} />}
     </article>
   );
 }
@@ -320,11 +308,11 @@ export function OperatorTicketPane(props: OperatorTicketPaneProps) {
     <section
       aria-label="Ticket"
       aria-busy={loading}
-      className="min-w-0 flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-4.5"
+      className={`flex min-w-0 flex-1 flex-col ${state.kind === "view" ? "" : "pb-6"}`}
     >
       <button
         type="button"
-        className="text-button mb-4 lg:hidden"
+        className="text-button mb-4 self-start lg:hidden"
         onClick={onBackToQueue}
       >
         <span aria-hidden="true">← </span>Queue
@@ -332,6 +320,7 @@ export function OperatorTicketPane(props: OperatorTicketPaneProps) {
       {loadFailed && (
         <div className="mb-5">
           <ErrorFrame
+            role="status"
             text={CHAT_ERROR}
             onRetry={onRetryLoad}
             retryDisabled={loading}

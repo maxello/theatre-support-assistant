@@ -23,7 +23,7 @@ import { SUPPORT_TICKETS } from "../src/db/seed/plan";
 
 const HANDOFF_SUBJECT = STUB_HANDOFF_INPUT.reason;
 const BANNER_TEXT =
-  "Demo view: you see sample tickets and the ones you created in this browser. A real operator would see the full queue.";
+  "Demo view: you see sample tickets and the ones you created in this browser. A real operator would see the full queue. Conversations are shown as the customer sees them.";
 const NOT_FOUND = "Ticket not found";
 const NOT_FOUND_TEXT =
   "It may have expired, or it was created in another browser.";
@@ -87,6 +87,11 @@ const conversationLog = (page: Page) =>
   pane(page).getByRole("list", { name: "Conversation", exact: true });
 // No role: the folded tool calls (CSS only for what has no role).
 const details = (page: Page) => pane(page).locator("details");
+// No role: the composer band, the pinstripe band around the reply field.
+const composer = (page: Page) =>
+  pane(page)
+    .locator(".surface")
+    .filter({ has: page.getByRole("textbox", { name: /^Reply to / }) });
 const statusWith = (page: Page, text: string) =>
   page.getByRole("status").filter({ hasText: text });
 
@@ -654,11 +659,24 @@ test("US-17b: Refresh reloads the queue and shows 'Updated at HH:MM'; a failed r
       : route.continue(),
   );
   await refreshButton(panel).click();
-  const refreshError = header(panel).getByText(CHAT_ERROR, { exact: true });
+  // US-17b preview fixes (round 2), N5: on the page below the band and
+  // above the banner, never inside the band.
+  const refreshError = panel
+    .getByRole("main")
+    .getByText(CHAT_ERROR, { exact: true });
   await expect(refreshError).toBeVisible();
+  await expect(header(panel).getByText(CHAT_ERROR)).toHaveCount(0);
+  const band = await header(panel).boundingBox();
+  const errorBox = await refreshError.boundingBox();
+  const banner = await panel
+    .getByText(BANNER_TEXT, { exact: true })
+    .boundingBox();
+  expect(errorBox!.y).toBeGreaterThanOrEqual(band!.y + band!.height);
+  expect(errorBox!.y + errorBox!.height).toBeLessThanOrEqual(banner!.y);
   await expect(rows(panel)).toHaveCount(SEED_ROWS.length + 1);
   failing = false;
-  await header(panel)
+  await panel
+    .getByRole("main")
     .getByRole("button", { name: "Try again", exact: true })
     .click();
   await expect(refreshError).toHaveCount(0);
@@ -730,7 +748,33 @@ test("US-17b: no horizontal scroll at 320px in either view", async ({
   expect(await panel.evaluate(fits)).toBe(true);
 });
 
-test("US-17b: from lg the queue list and the ticket pane scroll on their own", async ({
+// US-17b preview fixes (round 2; Decision log "US-17b preview fixes";
+// DESIGN.md §5.15): native page scrolling with a sticky header band, the
+// queue column sticky from lg, the composer pinned to the bottom of the
+// window, Enter to send, the conversation as the customer saw it. N2
+// replaces "from lg the queue list and the ticket pane scroll on their own".
+
+const pageScrolls = () =>
+  document.documentElement.scrollHeight > document.documentElement.clientHeight;
+const scrollToEnd = () =>
+  window.scrollTo(0, document.documentElement.scrollHeight);
+
+// Sends `count` multi-line replies by the Send button and waits for each.
+async function sendReplies(panel: Page, count: number) {
+  const messages = conversationLog(panel).getByRole("listitem");
+  for (let i = 0; i < count; i++) {
+    const before = await messages.count();
+    await replyField(panel).fill(
+      Array.from({ length: 6 }, (_, n) => `Reply ${i + 1}, line ${n + 1}`).join(
+        "\n",
+      ),
+    );
+    await sendButton(panel).click();
+    await expect(messages).toHaveCount(before + 1);
+  }
+}
+
+test("US-17b: from lg the page scrolls under the sticky header band, and the queue column sticks under it", async ({
   context,
 }) => {
   const { panel } = await handOffAndOpenPanel(context);
@@ -738,22 +782,134 @@ test("US-17b: from lg the queue list and the ticket pane scroll on their own", a
   await expect(backToQueue(panel)).toBeHidden();
   await expect(queue(panel)).toBeVisible();
   await expect(pane(panel)).toBeVisible();
+  await sendReplies(panel, 3);
   const overflowY = (el: Element) => getComputedStyle(el).overflowY;
   expect(await queue(panel).getByRole("list").evaluate(overflowY)).toBe("auto");
-  expect(await pane(panel).evaluate(overflowY)).toBe("auto");
-  // The page itself does not scroll.
-  expect(
-    await panel.evaluate(
-      () =>
-        document.documentElement.scrollHeight <=
-        document.documentElement.clientHeight,
-    ),
-  ).toBe(true);
-  // Scrolling the ticket keeps the queue heading in view.
-  await pane(panel).evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  expect(await pane(panel).evaluate(overflowY)).toBe("visible");
+  // The page scrolls, not the ticket pane.
+  expect(await panel.evaluate(pageScrolls)).toBe(true);
+  await panel.evaluate(scrollToEnd);
+  await expect
+    .poll(() => panel.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  const band = await header(panel).boundingBox();
+  expect(band!.y).toBe(0);
   await expect(
     queue(panel).getByRole("heading", { level: 2 }),
   ).toBeInViewport();
+  const column = await queue(panel).boundingBox();
+  expect(column!.y).toBeCloseTo(band!.y + band!.height, 0);
+});
+
+test("US-17b: on a phone the header band stays at the top while the page scrolls", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 360, height: 640 });
+  await expect(pane(panel)).toBeVisible();
+  expect(await panel.evaluate(pageScrolls)).toBe(true);
+  await panel.evaluate(scrollToEnd);
+  await expect
+    .poll(() => panel.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  const band = await header(panel).boundingBox();
+  expect(band!.y).toBe(0);
+});
+
+test("US-17b: with short content the page fills the window and does not scroll; the composer sits at its bottom", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 1400 });
+  await expect(replyField(panel)).toBeVisible();
+  expect(await panel.evaluate(pageScrolls)).toBe(false);
+  const band = await composer(panel).boundingBox();
+  expect(band!.y + band!.height).toBeCloseTo(1400, 0);
+
+  // A seed sample (no composer) does not scroll either.
+  await rowFor(panel, SEED_ROWS[0].subject).click();
+  await expect(title(panel)).toHaveText(SEED_ROWS[0].subject);
+  expect(await panel.evaluate(pageScrolls)).toBe(false);
+});
+
+test("US-17b: after a send the new reply and the hint sit just above the composer, and focus stays in the field", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 2);
+  await panel.evaluate(() => window.scrollTo(0, 0));
+  await replyField(panel).fill("The last reply.");
+  await sendButton(panel).click();
+  const last = conversationLog(panel)
+    .getByRole("listitem")
+    .filter({ hasText: "The last reply." });
+  await expect(last).toHaveCount(1);
+  const hint = statusWith(panel, HINT);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  await expect(composer(panel)).toBeInViewport({ ratio: 1 });
+  const hintBox = await hint.boundingBox();
+  const band = await composer(panel).boundingBox();
+  expect(hintBox!.y + hintBox!.height).toBeLessThanOrEqual(band!.y);
+  await expect(replyField(panel)).toBeFocused();
+});
+
+test("US-17b: Enter sends the reply and Shift+Enter adds a line", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await expect(
+    header(panel).getByRole("button", {
+      name: "Sign out (operator)",
+      exact: true,
+    }),
+  ).toBeEnabled();
+  const messages = conversationLog(panel).getByRole("listitem");
+  await expect(messages).toHaveCount(2);
+  await replyField(panel).focus();
+  await panel.keyboard.type("First line");
+  await panel.keyboard.press("Shift+Enter");
+  await panel.keyboard.type("Second line");
+  await expect(replyField(panel)).toHaveValue("First line\nSecond line");
+  await expect(messages).toHaveCount(2);
+  await panel.keyboard.press("Enter");
+  await expect(messages).toHaveCount(3);
+  await expect(messages.nth(2)).toContainText("First line\nSecond line");
+  await expect(replyField(panel)).toHaveValue("");
+  await expect(replyField(panel)).toBeFocused();
+});
+
+test("US-17b: on a phone the 'Queue' back button sits at the start of its line", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openPanel(page);
+  await rowFor(page, SEED_ROWS[1].subject).click();
+  await expect(backToQueue(page)).toBeVisible();
+  const button = await backToQueue(page).boundingBox();
+  const paneBox = await pane(page).boundingBox();
+  expect(button!.x).toBeCloseTo(paneBox!.x, 0);
+  expect(button!.width).toBeLessThan(paneBox!.width / 2);
+});
+
+test("US-17b: the conversation reads as the customer saw it: the customer on the right, staff on the left", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await replyField(panel).fill("Good evening.");
+  await sendButton(panel).click();
+  const messages = conversationLog(panel).getByRole("listitem");
+  await expect(messages).toHaveCount(3);
+  const list = await conversationLog(panel).boundingBox();
+  const customer = await messages.nth(0).boundingBox();
+  const staff = await messages.nth(2).boundingBox();
+  expect(customer!.x + customer!.width).toBeCloseTo(list!.x + list!.width, 0);
+  expect(customer!.x).toBeGreaterThan(list!.x);
+  expect(staff!.x).toBeCloseTo(list!.x, 0);
+  expect(staff!.x + staff!.width).toBeLessThan(list!.x + list!.width);
+  // The notice on the pinstripe, as in the chat.
+  await expect(messages.nth(1).locator(".surface")).toHaveCount(1);
 });
 
 test("US-17b: the panel's accessible structure", async ({ context }) => {
@@ -765,9 +921,9 @@ test("US-17b: the panel's accessible structure", async ({ context }) => {
     - banner:
       - paragraph: Operator
       - paragraph: Sam Reed
+      - status
       - button "Refresh"
       - button "Sign out (operator)"
-      - status
   `);
   await expect(queue(panel)).toMatchAriaSnapshot(`
     - region "Queue":

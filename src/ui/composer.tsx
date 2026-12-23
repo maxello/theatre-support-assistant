@@ -73,6 +73,7 @@ interface ComposerProps {
   ref?: Ref<HTMLDivElement>;
 }
 
+// Label style: Inter 600 (an h3 would take Prata from the base layer).
 const labelStyle = "text-label text-paper-muted uppercase";
 
 export function Composer({
@@ -133,7 +134,7 @@ export function Composer({
         {children}
         {visibleLabel &&
           (labelHeading ? (
-            <h3 className={labelStyle}>{visibleLabel}</h3>
+            <h3 className={`font-sans ${labelStyle}`}>{visibleLabel}</h3>
           ) : (
             <p className={labelStyle}>{visibleLabel}</p>
           ))}

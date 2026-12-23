@@ -12,7 +12,6 @@ const render = (overrides: Partial<OperatorHeaderProps> = {}) =>
       displayName="Sam Reed"
       updatedAt={null}
       refreshing={false}
-      refreshFailed={false}
       onRefresh={noop}
       signOutDisabled={false}
       signOutFailed={false}
@@ -37,12 +36,17 @@ describe("OperatorHeader", () => {
     expect(text(html)).toMatch(/^Operator Sam Reed\b/);
   });
 
-  it("has Refresh and a text-style Sign out named 'Sign out (operator)'", () => {
+  // US-17b preview fixes (round 2), U6: Refresh is an icon button and Sign
+  // out is the chat's framed button (DESIGN.md §5.15 "Header band").
+  it("has an icon Refresh named 'Refresh' and the chat's Sign out named 'Sign out (operator)'", () => {
     const html = render();
     const [refresh = "", signOut = ""] = buttons(html);
-    expect(text(refresh)).toBe("Refresh");
+    expect(refresh).toContain('aria-label="Refresh"');
+    expect(refresh).toMatch(/<svg\b[^>]*aria-hidden="true"/);
+    expect(text(refresh)).toBe("");
+    expect(refresh).toMatch(/class="[^"]*\bsize-11\b/);
     expect(signOut).toContain('aria-label="Sign out (operator)"');
-    expect(signOut).toMatch(/class="[^"]*\btext-button\b/);
+    expect(signOut).not.toMatch(/\btext-button\b/);
     expect(text(signOut)).toBe("Sign out");
     expect(buttons(html)).toHaveLength(2);
   });
@@ -63,15 +67,10 @@ describe("OperatorHeader", () => {
     expect(empty).toMatch(/<p[^>]*role="status"[^>]*><\/p>/);
     const updated = render({ updatedAt: "2026-07-15T18:05:09.000Z" });
     expect(updated).toMatch(/<p[^>]*role="status"[^>]*>Updated at 19:05<\/p>/);
-  });
-
-  it("shows a failed refresh with 'Try again' in the header", () => {
-    const html = render({ refreshFailed: true });
-    expect(text(html)).toContain(
-      "Something went wrong on our side. Please try again.",
+    // U6: the line comes before Refresh.
+    expect(updated.indexOf('role="status"')).toBeLessThan(
+      updated.indexOf('aria-label="Refresh"'),
     );
-    expect(buttons(html).map(text)).toContain("Try again");
-    expect(text(render())).not.toContain("Something went wrong");
   });
 
   it("puts a failed sign-out's alert below the band's row", () => {

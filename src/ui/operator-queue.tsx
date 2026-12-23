@@ -1,7 +1,8 @@
 // The operator queue pane (US-17b; DESIGN.md §5.15 "Queue pane", "Status
 // tag"): heading with "· N of M", the Status and Type filters, the list of
-// row buttons in the API's order. Presentational. From lg only the list
-// scrolls; below lg the page scrolls as a whole.
+// row buttons in the API's order. Presentational. From lg the column sticks
+// under the header band and only the list scrolls (`.operator-queue` in
+// globals.css); below lg the page scrolls as a whole.
 
 import {
   categoryLabel,
@@ -122,10 +123,7 @@ export function OperatorQueue({
   const shown = filterQueue(items, filters);
 
   return (
-    <section
-      aria-label="Queue"
-      className="flex flex-col lg:min-h-0 lg:w-80 lg:flex-none"
-    >
+    <section aria-label="Queue" className="flex flex-col lg:min-h-0 lg:w-80">
       <h2 className="font-sans text-label text-paper-muted uppercase">
         Queue{" "}
         <span className="text-small font-normal tracking-normal normal-case">
