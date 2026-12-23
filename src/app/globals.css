@@ -708,8 +708,8 @@
         )
       );
       position: sticky;
-      top: var(--band);
-      max-height: calc(100dvh - var(--band));
+      top: calc(var(--band) + 1rem);
+      max-height: calc(100dvh - var(--band) - 1rem);
     }
   }
 

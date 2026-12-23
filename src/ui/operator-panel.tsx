@@ -2,13 +2,21 @@
 
 // The operator panel (US-17b; SPEC §3.4, §9.2 screen 4; DESIGN.md §5.15;
 // Decision log "Operator panel look", "US-17b details", "US-17b plan
-// answers"): state, requests to the operator APIs, the ?ticket= URL, focus
-// moves and the two views below lg. No polling: the panel loads on open and
-// on "Refresh" (Decision log "US-17 scope" (7)). Responses are parsed with
-// the routes' own schemas; anything unexpected is the generic error.
+// answers", "US-17b preview fixes, round 3"): state, requests to the
+// operator APIs, the ?ticket= URL, focus moves and the two views below lg.
+// No polling: the panel loads on open and on "Refresh" (Decision log "US-17
+// scope" (7)), and reloads when browser back restores it with old data.
+// Responses are parsed with the routes' own schemas; anything unexpected is
+// the generic error.
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   QueueResponse,
   ReplyResponse,
@@ -21,10 +29,12 @@ import { OperatorHeader } from "./operator-header";
 import {
   applyReply,
   applyStatusToQueue,
+  canRetryReply,
   editDraft,
   newDraft,
   operatorErrorText,
   readOperatorResponse,
+  ticketFromSearch,
   type Draft,
   type OperatorResult,
   type QueueFilters,
@@ -37,6 +47,7 @@ import {
   OperatorTicketPane,
   type TicketPaneState,
 } from "./operator-ticket";
+import { useHydrated } from "./sign-in-button";
 import { useSignOut } from "./sign-out-button";
 
 export interface OperatorPanelProps {
@@ -106,6 +117,29 @@ async function request(url: string, body?: unknown): Promise<OperatorResult> {
   return readOperatorResponse(response.status, json);
 }
 
+// The render times (`now`) of the page payloads this document has already
+// shown. On browser back Next reuses the page's old payload, so a panel that
+// mounts with a known `now` is restored with old data; every load from the
+// server has a new one. Written only in an effect, so never on the server.
+const shownPayloads = new Set<string>();
+
+// What the panel starts with. Restored, the URL names the ticket: the
+// payload may hold the one the page was first loaded with. A cached ticket
+// shows until the reload only if it is the URL's.
+function startState(now: string, ticket: TicketPaneState) {
+  const cachedId = ticket.kind === "view" ? ticket.view.ticket.id : null;
+  if (!shownPayloads.has(now)) {
+    return { restored: false, pane: ticket, ticketId: cachedId };
+  }
+  const param = ticketFromSearch(window.location.search);
+  let pane: TicketPaneState;
+  if (param.kind === "none") pane = { kind: "empty" };
+  else if (param.kind === "malformed") pane = { kind: "not_found" };
+  else pane = param.id === cachedId ? ticket : { kind: "loading" };
+  const ticketId = param.kind === "id" ? param.id : null;
+  return { restored: true, pane, ticketId };
+}
+
 const ticketUrl = (id: string) =>
   `/api/operator/tickets/${encodeURIComponent(id)}`;
 
@@ -118,6 +152,20 @@ export function OperatorPanel({
 }: OperatorPanelProps) {
   const router = useRouter();
   const signOut = useSignOut("operator");
+  const hydrated = useHydrated();
+  const [start] = useState(() => startState(renderedNow, initialTicket));
+  useEffect(() => {
+    shownPayloads.add(renderedNow);
+  }, [renderedNow]);
+  // False once the operator has left the panel: a response that arrives
+  // later changes no URL, navigates nowhere and starts no request.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const [now, setNow] = useState(renderedNow);
   const [queue, setQueue] = useState(initialQueue);
@@ -125,13 +173,11 @@ export function OperatorPanel({
     status: "all",
     type: "all",
   });
-  const [pane, setPaneState] = useState(initialTicket);
+  const [pane, setPaneState] = useState(start.pane);
   // The id of the ticket the pane shows (also a not-found one), read after
   // an await: a reply, status or reload result for another ticket is not
   // applied to the pane (review, code finding 1).
-  const paneTicket = useRef<string | null>(
-    initialTicket.kind === "view" ? initialTicket.view.ticket.id : null,
-  );
+  const paneTicket = useRef<string | null>(start.ticketId);
   // Counts opens, so an open answered after a later one drops itself.
   const openCount = useRef(0);
   const setPane = (state: TicketPaneState, forId: string | null) => {
@@ -140,17 +186,16 @@ export function OperatorPanel({
   };
   const showsTicket = (id: string) => paneTicket.current === id;
   // The ticket in the URL (also a missing or foreign one), or null.
-  const [ticketId, setTicketId] = useState<string | null>(() =>
-    initialTicket.kind === "view" ? initialTicket.view.ticket.id : null,
-  );
+  const [ticketId, setTicketId] = useState<string | null>(start.ticketId);
   // Below lg: which of the two views shows.
   const [view, setView] = useState<"queue" | "ticket">(
-    initialTicket.kind === "empty" ? "queue" : "ticket",
+    start.pane.kind === "empty" ? "queue" : "ticket",
   );
   const [loading, setLoading] = useState(false);
   const [loadFailedFor, setLoadFailedFor] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  // Restored, the panel starts with a reload (below).
+  const [refreshing, setRefreshing] = useState(start.restored);
   const [refreshFailed, setRefreshFailed] = useState(false);
   // A failed refresh scrolled down would show its error above the banner,
   // out of view: it is brought into view under the sticky band (the top
@@ -179,12 +224,16 @@ export function OperatorPanel({
     newDraft(crypto.randomUUID()),
   );
   const [sending, setSending] = useState(false);
-  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<{
+    text: string | null;
+    canRetry: boolean;
+  } | null>(null);
   const [replySent, setReplySent] = useState(false);
   // An element to focus after the next render (by id). Each request is a
   // new object, so asking for the same element again focuses it again.
   // `scrollTo`: an element scrolled into view (its end) after the focus
-  // moves without scrolling (after a send: the hint above the composer).
+  // moves without scrolling (after a send: the hint or the error, above the
+  // composer).
   const [focusRequest, setFocusRequest] = useState<{
     id: string;
     scrollTo?: string;
@@ -270,7 +319,7 @@ export function OperatorPanel({
     setLoading(true);
     setLoadFailedFor(null);
     const result = await request(ticketUrl(id));
-    if (!current()) return false;
+    if (!mounted.current || !current()) return false;
     setLoading(false);
     if (handleUnauthorized(result)) return false;
     setNow(new Date().toISOString());
@@ -340,17 +389,30 @@ export function OperatorPanel({
         : null;
     setRefreshing(true);
     setRefreshFailed(false);
+    await reload();
+  }
+
+  // The queue, then the open ticket. The caller has set `refreshing`.
+  async function reload() {
+    const opens = openCount.current;
     const result = await request("/api/operator/tickets");
+    if (!mounted.current) return;
     if (handleUnauthorized(result)) return;
     const parsed =
       result.kind === "ok" ? QueueResponse.safeParse(result.body) : null;
     if (!parsed?.success) {
       setRefreshing(false);
       setRefreshFailed(true);
+      // The restored ticket was never requested: its column says so, unless
+      // another ticket was opened meanwhile.
+      if (pane.kind === "loading" && opens === openCount.current) {
+        setLoadFailedFor(ticketId);
+      }
       return;
     }
     setQueue(parsed.data.tickets);
-    if (ticketId !== null) {
+    // Not requested if another ticket was opened during the queue request.
+    if (ticketId !== null && showsTicket(ticketId)) {
       const id = ticketId;
       const count = openCount.current;
       // Dropped if another ticket was opened (or is opening) meanwhile.
@@ -364,12 +426,18 @@ export function OperatorPanel({
     setUpdatedAt(new Date().toISOString());
   }
 
+  const reloadRestored = useEffectEvent(() => {
+    if (start.restored) void reload();
+  });
+  useEffect(() => reloadRestored(), []);
+
   async function changeStatus(status: TicketStatus) {
     if (!openView) return;
     const id = openView.ticket.id;
     setActionBusy(true);
     setActionError(null);
     const result = await request(`${ticketUrl(id)}/status`, { status });
+    if (!mounted.current) return;
     setActionBusy(false);
     if (handleUnauthorized(result)) return;
     const parsed =
@@ -426,7 +494,10 @@ export function OperatorPanel({
   }
 
   async function send() {
-    if (!openView || draft.text.trim() === "") return;
+    // Also reached from "Try again", which has no disabled state of its own.
+    // No reply-limit check here (the composer has it): a 10th reply that was
+    // stored, but whose response was lost, can still be replayed.
+    if (!openView || sending || draft.text.trim() === "") return;
     const id = openView.ticket.id;
     setSending(true);
     setReplyError(null);
@@ -434,6 +505,7 @@ export function OperatorPanel({
       clientMessageId: draft.clientMessageId,
       text: draft.text,
     });
+    if (!mounted.current) return;
     setSending(false);
     if (handleUnauthorized(result)) return;
     const parsed =
@@ -451,10 +523,17 @@ export function OperatorPanel({
     }
     if (!parsed?.success) {
       // The draft and its id stay for a retry (plan answer 12).
-      setReplyError(
-        operatorErrorText(result.kind === "ok" ? { kind: "failed" } : result),
-      );
-      setFocusId(OPERATOR_FOCUS_IDS.send);
+      setReplyError({
+        text: operatorErrorText(
+          result.kind === "ok" ? { kind: "failed" } : result,
+        ),
+        canRetry: canRetryReply(result),
+      });
+      setReplySent(false);
+      setFocusRequest({
+        id: OPERATOR_FOCUS_IDS.send,
+        scrollTo: OPERATOR_FOCUS_IDS.replyError,
+      });
       return;
     }
     setNow(new Date().toISOString());
@@ -483,7 +562,7 @@ export function OperatorPanel({
         signOutFailed={signOut.failed}
         onSignOut={signOut.signOut}
       />
-      <main className="flex flex-1 flex-col px-4 pt-4 lg:px-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-4">
         <h1 className="sr-only">Operator panel</h1>
         {/* A failed refresh: on the page below the band, above the banner
             (DESIGN.md §5.15), scrolled into view when it appears. */}
@@ -541,11 +620,20 @@ export function OperatorPanel({
                 setFocusId(OPERATOR_FOCUS_IDS.resolve);
               }}
               draft={draft.text}
-              onDraftChange={(text) => setDraft((d) => editDraft(d, text))}
+              onDraftChange={(text) => {
+                setDraft((d) => editDraft(d, text));
+                if (text.trim() === "") setReplyError(null);
+              }}
               sending={sending}
-              replyError={replyError}
+              replyError={replyError?.text ?? null}
               replySent={replySent}
               onSend={() => void send()}
+              onRetryReply={
+                replyError?.canRetry && draft.text.trim() !== ""
+                  ? () => void send()
+                  : undefined
+              }
+              hydrated={hydrated}
               composerRef={composerRef}
             />
           </div>

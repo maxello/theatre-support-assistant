@@ -522,14 +522,28 @@ describe("reply box", () => {
     expect(text(html)).toContain("11 of 1000 characters · 1 of 10 replies");
   });
 
-  it("disables Send for an empty draft and while sending", () => {
+  it("keeps Send enabled with an empty draft and disables it while sending", () => {
     const send = (html: string) =>
       all(html, "button").find((b) => text(b) === "Send") ?? "";
-    expect(send(renderView(view(), { draft: "  " }))).toMatch(/\bdisabled=""/);
+    expect(send(renderView(view(), { draft: "  " }))).not.toMatch(
+      /\bdisabled=""/,
+    );
     expect(send(renderView(view(), { draft: "Hi", sending: true }))).toMatch(
       /\bdisabled=""/,
     );
     expect(send(renderView(view(), { draft: "Hi" }))).not.toMatch(
+      /\bdisabled=""/,
+    );
+  });
+
+  // US-17b preview fixes (round 3), V3 (plan D1).
+  it("disables Send until the panel is hydrated, as in the chat", () => {
+    const send = (html: string) =>
+      all(html, "button").find((b) => text(b) === "Send") ?? "";
+    expect(send(renderView(view(), { draft: "Hi" }))).not.toMatch(
+      /\bdisabled=""/,
+    );
+    expect(send(renderView(view(), { draft: "Hi", hydrated: false }))).toMatch(
       /\bdisabled=""/,
     );
   });
@@ -597,7 +611,7 @@ describe("reply box", () => {
   });
 
   // US-17b preview fixes (round 2), U3 (DESIGN.md §5.15 "Composer").
-  it("sits in the chat's composer band, pinned to the bottom of the window, with a reply error inside the band", () => {
+  it("sits in the chat's composer band, pinned to the bottom of the window, with a reply error above the band", () => {
     const sentence = "Something went wrong on our side. Please try again.";
     const html = renderView(view(), {
       draft: "My reply",
@@ -619,9 +633,36 @@ describe("reply box", () => {
     expect(html.slice(bandAt)).toMatch(
       /^<div\b[^>]*>\s*<div aria-hidden="true" class="holes"/,
     );
+    // Round 3: on the page, after the conversation, not in the band.
     const error = html.indexOf(sentence);
-    expect(error).toBeGreaterThan(bandAt);
-    expect(error).toBeLessThan(field);
+    expect(error).toBeGreaterThan(html.lastIndexOf("</ol>"));
+    expect(error).toBeLessThan(bandAt);
+  });
+
+  // US-17b preview fixes (round 3), V3.
+  it("offers 'Try again' on a reply error only when it can be repeated", () => {
+    const sentence = "Something went wrong on our side. Please try again.";
+    const retryable = renderView(view(), {
+      draft: "My reply",
+      replyError: sentence,
+      onRetryReply: noop,
+    });
+    expect(buttonTexts(retryable)).toContain("Try again");
+    const conflict = renderView(view(), {
+      draft: "My reply",
+      replyError: "This ticket has changed. Refresh to see its current state.",
+    });
+    expect(text(conflict)).toContain("This ticket has changed.");
+    expect(buttonTexts(conflict)).not.toContain("Try again");
+  });
+
+  it("shows no reply error on a ticket without a composer", () => {
+    const sentence = "Something went wrong on our side. Please try again.";
+    const props = { replyError: sentence, onRetryReply: noop };
+    expect(text(renderView(view(), props))).toContain(sentence);
+    expect(text(renderView(view({ status: "resolved" }), props))).not.toContain(
+      sentence,
+    );
   });
 
   it("shows a reply error as a status above the field; the draft stays", () => {
@@ -671,6 +712,14 @@ describe("other views", () => {
       "It may have expired, or it was created in another browser.",
     );
     expect(buttonTexts(html)).toEqual(["Queue"]);
+  });
+
+  // US-17b preview fixes (round 3), V3 (plan D3).
+  it("is blank and aria-busy while another ticket replaces the one on screen", () => {
+    const html = render({ kind: "loading" }, { loading: false });
+    expect(html).toMatch(/^<[a-z]+\b[^>]*aria-busy="true"/);
+    expect(text(html)).toBe("Queue");
+    expect(all(html, "h2")).toHaveLength(0);
   });
 
   it("asks to choose a ticket when none is open", () => {

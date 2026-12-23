@@ -3,6 +3,7 @@ import {
   expect,
   test,
   type BrowserContext,
+  type Locator,
   type Page,
   type Request,
 } from "@playwright/test";
@@ -798,7 +799,8 @@ test("US-17b: from lg the page scrolls under the sticky header band, and the que
     queue(panel).getByRole("heading", { level: 2 }),
   ).toBeInViewport();
   const column = await queue(panel).boundingBox();
-  expect(column!.y).toBeCloseTo(band!.y + band!.height, 0);
+  // Round 3: 16px between the band and the column while scrolled.
+  expect(column!.y).toBeCloseTo(band!.y + band!.height + 16, 0);
   // Review item 4: only the list scrolls, inside a column that ends at or
   // above the window's bottom (the four samples and the handoff overflow
   // it at 600px).
@@ -983,8 +985,10 @@ test("US-17b: the panel's accessible structure", async ({ context }) => {
         - list "Conversation"
         - heading "Reply to Emma Carter" [level=3]
         - textbox "Reply to Emma Carter"
-        - button "Send" [disabled]
+        - button "Send"
   `);
+  // The snapshot does not check a state it does not name.
+  await expect(sendButton(panel)).toBeEnabled();
   await expect(replyField(panel)).toHaveAccessibleDescription(
     "0 of 1000 characters · 0 of 10 replies",
   );
@@ -1151,9 +1155,10 @@ test("US-17b: a failed open keeps the current draft and its clientMessageId", as
       : route.continue(),
   );
   await rowFor(panel, SEED_ROWS[0].subject).click();
+  // The failed open's and the failed reply's (round 3).
   await expect(
     pane(panel).getByRole("button", { name: "Try again", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(2);
   await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
   await expect(replyField(panel)).toHaveValue(draft);
   await panel.unroute("**/api/operator/tickets/*");
@@ -1166,4 +1171,651 @@ test("US-17b: a failed open keeps the current draft and its clientMessageId", as
   expect(ids).toHaveLength(2);
   expect(ids[0]).toMatch(UUID);
   expect(ids[1]).toBe(ids[0]);
+});
+
+// US-17b preview fixes, round 3 (Decision log "US-17b preview fixes, round
+// 3"; DESIGN.md §5.10, §5.11, §5.15; plan P1-P10).
+
+const REPLY_URL = "**/api/operator/tickets/*/reply";
+const isReply = (request: Request) =>
+  new URL(request.url()).pathname.endsWith("/reply");
+const backToChat = (page: Page) =>
+  pane(page).getByRole("link", { name: "Back to chat", exact: true });
+
+// A gate for page.route handlers: requests wait until `release`.
+function gate() {
+  let release = () => {};
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { opened, release: () => release() };
+}
+
+// Replies on the open handoff and follows "Back to chat" in the same tab.
+async function replyAndGoToChat(panel: Page, text: string) {
+  await replyField(panel).fill(text);
+  await sendButton(panel).click();
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await backToChat(panel).click();
+  await expect(panel).toHaveURL("/chat");
+  await expect(
+    chatLog(panel).filter({ hasText: HANDOFF_NOTICE }),
+  ).toBeVisible();
+}
+
+const replyInLog = (page: Page, text: string) =>
+  conversationLog(page).getByRole("listitem").filter({ hasText: text });
+
+// The left and right edges of an element, in whole pixels.
+async function edges(locator: Locator) {
+  const box = await locator.boundingBox();
+  return {
+    left: Math.round(box!.x),
+    right: Math.round(box!.x + box!.width),
+  };
+}
+
+test("US-17b: Send stays enabled with an empty field, and an empty or whitespace-only submit does nothing", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const replies: Request[] = [];
+  panel.on("request", (request) => {
+    if (isReply(request)) replies.push(request);
+  });
+  const messages = conversationLog(panel).getByRole("listitem");
+  await expect(messages).toHaveCount(2);
+
+  for (const blank of ["", "   "]) {
+    await replyField(panel).fill(blank);
+    await expect(sendButton(panel)).toBeEnabled();
+    await sendButton(panel).click();
+    await replyField(panel).press("Enter");
+    await expect(replyField(panel)).toHaveValue(blank);
+    await expect(sendButton(panel)).toBeEnabled();
+  }
+  await expect(messages).toHaveCount(2);
+  expect(replies).toHaveLength(0);
+
+  // A real reply: one request, and Send is disabled while it runs.
+  const held = gate();
+  await panel.route(REPLY_URL, async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  await replyField(panel).fill("Good evening.");
+  await sendButton(panel).click();
+  await expect(sendButton(panel)).toBeDisabled();
+  held.release();
+  await expect(messages).toHaveCount(3);
+  await expect(sendButton(panel)).toBeEnabled();
+  expect(replies).toHaveLength(1);
+});
+
+test("US-17b: at 1280px the chat and the panel share one 1024px column", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  await chat.setViewportSize({ width: 1280, height: 800 });
+  await panel.setViewportSize({ width: 1280, height: 800 });
+  // 1024px centred in 1280, less 16px of padding on each side.
+  const column = { left: 144, right: 1136 };
+
+  await expect(replyField(panel)).toBeVisible();
+  expect(
+    (await edges(header(panel).getByText("Operator", { exact: true }))).left,
+  ).toBe(column.left);
+  expect(
+    (
+      await edges(
+        header(panel).getByRole("button", {
+          name: "Sign out (operator)",
+          exact: true,
+        }),
+      )
+    ).right,
+  ).toBe(column.right);
+  expect(await edges(panel.getByText(BANNER_TEXT, { exact: true }))).toEqual(
+    column,
+  );
+  expect((await edges(queue(panel))).left).toBe(column.left);
+  const ticket = await edges(pane(panel));
+  expect(ticket.right).toBe(column.right);
+  // The composer fills the ticket column.
+  expect(await edges(composer(panel))).toEqual(ticket);
+
+  await chat.bringToFront();
+  expect(
+    (await edges(header(chat).getByText("Signed in as", { exact: true }))).left,
+  ).toBe(column.left);
+  expect(
+    (
+      await edges(
+        header(chat).getByRole("button", { name: "Sign out", exact: true }),
+      )
+    ).right,
+  ).toBe(column.right);
+  expect(
+    await edges(chat.getByRole("list", { name: "Messages", exact: true })),
+  ).toEqual(column);
+  // No role: the message slot (CSS only for what has no role).
+  expect(await edges(chat.locator("form"))).toEqual(column);
+
+  // The "You switched to" notice above the log.
+  const other = await context.newPage();
+  await other.goto("/");
+  await other
+    .getByRole("button", { name: "Sign in as James Whitaker", exact: true })
+    .click();
+  await expect(other).toHaveURL("/chat");
+  await chat.bringToFront();
+  await chat
+    .getByRole("textbox", { name: "Your message", exact: true })
+    .fill("Hello");
+  await chat.getByRole("button", { name: "Send", exact: true }).click();
+  const switched = statusWith(chat, "You switched to James Whitaker");
+  await expect(switched).toBeVisible();
+  expect(await edges(switched.locator(".surface"))).toEqual(column);
+});
+
+test("US-17b: browser back to the panel shows the sent reply without Refresh and does not sign in again", async ({
+  context,
+}) => {
+  const logins: Request[] = [];
+  context.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/demo-login") {
+      logins.push(request);
+    }
+  });
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  // Emma's and the operator's.
+  expect(logins).toHaveLength(2);
+  const text = "I am checking with the front desk.";
+  await replyAndGoToChat(panel, text);
+
+  await panel.goBack();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("In progress");
+  expect(logins).toHaveLength(2);
+});
+
+test("US-17b: browser back shows the ticket in the URL, never the one the page was first loaded with", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const first = SEED_ROWS[0].subject;
+  await rowFor(panel, first).click();
+  await expect(title(panel)).toHaveText(first);
+  // The page is now loaded with the seed ticket.
+  await panel.reload();
+  await expect(title(panel)).toHaveText(first);
+  await rowFor(panel, HANDOFF_SUBJECT).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  const text = "The duty manager is on the way.";
+  await replyAndGoToChat(panel, text);
+
+  // Held, so the panel's first view after back can be checked.
+  const held = gate();
+  await panel.route("**/api/operator/**", async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  await panel.goBack();
+  await expect(queue(panel)).toBeVisible();
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+  await expect(title(panel).filter({ hasText: first })).toHaveCount(0);
+  await expect(pane(panel)).toHaveAttribute("aria-busy", "true");
+  held.release();
+
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+});
+
+test("US-17b: on a phone browser back shows the ticket view of a ticket opened from the queue", async ({
+  context,
+}) => {
+  const chat = await context.newPage();
+  await handOffAs(chat, "Emma Carter");
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 360, height: 640 });
+  // Loaded without a ticket.
+  await openPanel(panel);
+  await rowFor(panel, HANDOFF_SUBJECT).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  const ticketId = ticketIdFromUrl(panel);
+  const text = "Please come to the box office.";
+  await replyAndGoToChat(panel, text);
+
+  await panel.goBack();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(title(panel)).toBeVisible();
+  await expect(queue(panel)).toBeHidden();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+});
+
+test("US-17b: a first load makes no operator API requests; Refresh makes one for the queue and one for the ticket", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/operator/")) requests.push(pathname);
+  });
+  await openPanel(page);
+  // The open proves the panel is hydrated; only its own request is there.
+  await rowFor(page, SEED_ROWS[0].subject).click();
+  await expect(title(page)).toHaveText(SEED_ROWS[0].subject);
+  const ticketPath = `/api/operator/tickets/${ticketIdFromUrl(page)}`;
+  expect(requests).toEqual([ticketPath]);
+
+  requests.length = 0;
+  await page.reload();
+  await expect(title(page)).toHaveText(SEED_ROWS[0].subject);
+  await refreshButton(page).click();
+  await expect(statusWith(page, "Updated at")).toBeVisible();
+  expect(requests).toEqual(["/api/operator/tickets", ticketPath]);
+});
+
+test("US-17b: after a send the return hint ends 24px above the composer", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 2);
+  await panel.evaluate(() => window.scrollTo(0, 0));
+  await replyField(panel).fill("The last reply.");
+  await sendButton(panel).click();
+  await expect(replyInLog(panel, "The last reply.")).toHaveCount(1);
+  const hint = statusWith(panel, HINT);
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  await expectGapAboveComposer(panel, hint);
+});
+
+// The element ends 24px above the composer band (rounding: under 1px).
+async function expectGapAboveComposer(panel: Page, locator: Locator) {
+  const box = await locator.boundingBox();
+  const band = await composer(panel).boundingBox();
+  const gap = band!.y - (box!.y + box!.height);
+  expect(gap).toBeGreaterThanOrEqual(23);
+  expect(gap).toBeLessThanOrEqual(25);
+}
+
+test("US-17b: a failed reply shows its error above the composer, and 'Try again' resends it with the same clientMessageId", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 2);
+  await expect(statusWith(panel, HINT)).toBeVisible();
+
+  const bodies: { clientMessageId: string; text: string }[] = [];
+  await panel.route(REPLY_URL, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length === 1) {
+      await route.fulfill({ status: 500, json: { error: "x" } });
+    } else await route.continue();
+  });
+  const draft = "Your seats are confirmed.";
+  await panel.evaluate(() => window.scrollTo(0, 0));
+  await replyField(panel).fill(draft);
+  await sendButton(panel).click();
+
+  const error = statusWith(panel, CHAT_ERROR);
+  await expect(error).toBeVisible();
+  await expect(statusWith(panel, HINT)).toHaveCount(0);
+  await expect(composer(panel).getByText(CHAT_ERROR)).toHaveCount(0);
+  await expect(sendButton(panel)).toBeFocused();
+  await expect(replyField(panel)).toHaveValue(draft);
+  const last = await conversationLog(panel)
+    .getByRole("listitem")
+    .last()
+    .boundingBox();
+  const box = await error.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(last!.y + last!.height);
+  await expectGapAboveComposer(panel, error);
+
+  await error.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(replyInLog(panel, draft)).toHaveCount(1);
+  await expect(error).toHaveCount(0);
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await expect(replyField(panel)).toHaveValue("");
+  await expect(replyField(panel)).toBeFocused();
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].clientMessageId).toMatch(UUID);
+  expect(bodies[1]).toEqual(bodies[0]);
+});
+
+test("US-17b: a 409 reply error has no 'Try again'; emptying the draft or a new send removes the error", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const held = gate();
+  let calls = 0;
+  await panel.route(REPLY_URL, async (route) => {
+    calls += 1;
+    if (calls <= 2) {
+      await route.fulfill({
+        status: 409,
+        json: { error: "x", code: "ticket_resolved" },
+      });
+    } else if (calls === 3) {
+      await route.fulfill({ status: 500, json: { error: "x" } });
+    } else {
+      await held.opened;
+      await route.continue();
+    }
+  });
+  const tryAgain = pane(panel).getByRole("button", {
+    name: "Try again",
+    exact: true,
+  });
+  await replyField(panel).fill("One moment.");
+  await sendButton(panel).click();
+  await expect(statusWith(panel, CHANGED)).toBeVisible();
+  await expect(tryAgain).toHaveCount(0);
+  // An edit keeps it; emptying the field removes it, and only whitespace
+  // counts as empty (plan D4).
+  await replyField(panel).fill("One");
+  await expect(statusWith(panel, CHANGED)).toBeVisible();
+  await replyField(panel).fill("");
+  await expect(statusWith(panel, CHANGED)).toHaveCount(0);
+  await replyField(panel).fill("One moment.");
+  await sendButton(panel).click();
+  await expect(statusWith(panel, CHANGED)).toBeVisible();
+  await replyField(panel).fill("   ");
+  await expect(statusWith(panel, CHANGED)).toHaveCount(0);
+
+  await replyField(panel).fill("One moment, please.");
+  await sendButton(panel).click();
+  await expect(statusWith(panel, CHAT_ERROR)).toBeVisible();
+  await expect(tryAgain).toBeVisible();
+  await sendButton(panel).click();
+  await expect(sendButton(panel)).toBeDisabled();
+  await expect(statusWith(panel, CHAT_ERROR)).toHaveCount(0);
+  held.release();
+  await expect(replyInLog(panel, "One moment, please.")).toHaveCount(1);
+});
+
+test("US-17b: from lg the queue column starts level with the ticket and keeps 16px under the band while scrolled", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 3);
+  await panel.evaluate(() => window.scrollTo(0, 0));
+  const queueAtRest = await queue(panel).boundingBox();
+  const paneAtRest = await pane(panel).boundingBox();
+  expect(queueAtRest!.y).toBeCloseTo(paneAtRest!.y, 0);
+
+  await panel.evaluate(scrollToEnd);
+  await expect
+    .poll(() => panel.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  const band = await header(panel).boundingBox();
+  const heading = await queue(panel)
+    .getByRole("heading", { level: 2 })
+    .boundingBox();
+  expect(heading!.y - (band!.y + band!.height)).toBeCloseTo(16, 0);
+
+  // The list scrolls to its last row, whole and within the window.
+  await queue(panel)
+    .getByRole("list")
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(rows(panel).last()).toBeInViewport({ ratio: 1 });
+});
+
+test("US-17b: responses that arrive after leaving the panel change nothing in the chat", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  await replyField(panel).fill("Back in a moment.");
+  await sendButton(panel).click();
+  await expect(backToChat(panel)).toBeVisible();
+
+  const requests: string[] = [];
+  panel.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/operator/")) requests.push(pathname);
+  });
+  // A whole turn in the chat: a wrong navigation, asynchronous after a late
+  // response, has happened by its end. Handed off, a message gets no reply:
+  // the turn ends when Send is enabled again.
+  const sendInChat = async (text: string) => {
+    const send = panel.getByRole("button", { name: "Send", exact: true });
+    const turn = response(/^\/api\/chat$/);
+    await panel
+      .getByRole("textbox", { name: "Your message", exact: true })
+      .fill(text);
+    await send.click();
+    await turn;
+    await expect(chatLog(panel).filter({ hasText: text })).toBeVisible();
+    await expect(send).toBeEnabled();
+  };
+  const response = (path: RegExp) =>
+    panel
+      .waitForResponse((r) => path.test(new URL(r.url()).pathname))
+      .then((r) => r.finished());
+
+  // A refresh and an open are running when the operator leaves.
+  const first = gate();
+  await panel.route("**/api/operator/**", async (route) => {
+    await first.opened;
+    await route.continue();
+  });
+  await refreshButton(panel).click();
+  await rowFor(panel, SEED_ROWS[0].subject).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await backToChat(panel).click();
+  await expect(panel).toHaveURL("/chat");
+  await expect(
+    chatLog(panel).filter({ hasText: HANDOFF_NOTICE }),
+  ).toBeVisible();
+  const answered = Promise.all([
+    response(/\/operator\/tickets$/),
+    response(/\/operator\/tickets\/.+/),
+  ]);
+  first.release();
+  await answered;
+  await sendInChat("Is anyone there?");
+  await expect(panel).toHaveURL("/chat");
+  // The refresh does not go on to load the ticket.
+  expect(requests).toHaveLength(2);
+  await panel.unroute("**/api/operator/**");
+
+  // The reload after browser back, left before it is answered with a 401.
+  const second = gate();
+  await panel.route("**/api/operator/**", async (route) => {
+    await second.opened;
+    await route.fulfill({ status: 401, json: { error: "Unauthorized" } });
+  });
+  await panel.goBack();
+  await expect(queue(panel)).toBeVisible();
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+  await expect.poll(() => requests.length).toBe(3);
+  await panel.goForward();
+  await expect(panel).toHaveURL("/chat");
+  await expect(
+    chatLog(panel).filter({ hasText: HANDOFF_NOTICE }),
+  ).toBeVisible();
+  const refused = response(/\/operator\/tickets$/);
+  second.release();
+  await refused;
+  await sendInChat("Hello again.");
+  await expect(panel).toHaveURL("/chat");
+  expect(requests).toHaveLength(3);
+});
+
+// US-17b round 3 review (plan file, "Review fixes (round 3)").
+
+const QUEUE_URL = "**/api/operator/tickets";
+const tryAgainInPane = (page: Page) =>
+  pane(page).getByRole("button", { name: "Try again", exact: true });
+
+test("US-17b: 'Try again' replays a 10th reply that was stored but whose response was lost", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await sendReplies(panel, 9);
+  const bodies: { clientMessageId: string; text: string }[] = [];
+  await panel.route(REPLY_URL, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length === 1) {
+      // Stored by the server; the browser sees a failure.
+      expect((await route.fetch()).status()).toBe(201);
+      await route.fulfill({ status: 500, json: { error: "x" } });
+    } else await route.continue();
+  });
+  const text = "The tenth and last reply.";
+  await replyField(panel).fill(text);
+  await sendButton(panel).click();
+  const error = statusWith(panel, CHAT_ERROR);
+  await expect(error).toBeVisible();
+
+  await refreshButton(panel).click();
+  await expect(composer(panel)).toContainText("10 of 10 replies");
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+
+  await tryAgainInPane(panel).click();
+  await expect(error).toHaveCount(0);
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].clientMessageId).toMatch(UUID);
+  expect(bodies[1].clientMessageId).toBe(bodies[0].clientMessageId);
+});
+
+test("US-17b: a ticket opened while Refresh waits for the queue stays, and the first ticket is not requested", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 800 });
+  const loaded: string[] = [];
+  panel.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/operator/tickets/")) loaded.push(pathname);
+  });
+  const held = gate();
+  await panel.route(QUEUE_URL, async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  const queueRequested = panel.waitForRequest(QUEUE_URL);
+  await refreshButton(panel).click();
+  await queueRequested;
+  const other = SEED_ROWS[0].subject;
+  await rowFor(panel, other).click();
+  await expect(title(panel)).toHaveText(other);
+  held.release();
+
+  await expect(statusWith(panel, "Updated at")).toBeVisible();
+  await expect(pane(panel)).toHaveAttribute("aria-busy", "false");
+  expect(loaded).toEqual([`/api/operator/tickets/${ticketIdFromUrl(panel)}`]);
+  await expect(title(panel)).toHaveText(other);
+});
+
+test("US-17b: browser back with a failing queue shows the refresh error, and the ticket column its own 'Try again'", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const first = SEED_ROWS[0].subject;
+  await rowFor(panel, first).click();
+  await expect(title(panel)).toHaveText(first);
+  // The page is now loaded with the seed ticket.
+  await panel.reload();
+  await expect(title(panel)).toHaveText(first);
+  await rowFor(panel, HANDOFF_SUBJECT).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  const text = "I will meet you at the door.";
+  await replyAndGoToChat(panel, text);
+
+  await panel.route(QUEUE_URL, (route) =>
+    route.fulfill({ status: 500, json: { error: "x" } }),
+  );
+  await panel.goBack();
+  // The refresh error comes first on the page, above the banner.
+  const errors = statusWith(panel, CHAT_ERROR);
+  await expect(errors.first()).toBeVisible();
+  await expect(pane(panel)).toHaveAttribute("aria-busy", "false");
+  await expect(tryAgainInPane(panel)).toBeVisible();
+  await expect(errors).toHaveCount(2);
+
+  await tryAgainInPane(panel).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await expect(tryAgainInPane(panel)).toHaveCount(0);
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+});
+
+test("US-17b: a send that fails after the field was emptied shows its error without 'Try again' until something is typed", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const held = gate();
+  await panel.route(REPLY_URL, async (route) => {
+    await held.opened;
+    await route.fulfill({ status: 500, json: { error: "x" } });
+  });
+  await replyField(panel).fill("One moment.");
+  await sendButton(panel).click();
+  await expect(sendButton(panel)).toBeDisabled();
+  await replyField(panel).fill("");
+  held.release();
+
+  const error = statusWith(panel, CHAT_ERROR);
+  await expect(error).toBeVisible();
+  await expect(tryAgainInPane(panel)).toHaveCount(0);
+  await replyField(panel).fill("One moment, please.");
+  await expect(tryAgainInPane(panel)).toBeVisible();
+  await expect(error).toBeVisible();
+});
+
+test("US-17b: a sign-out answered after leaving the panel does not take the chat to the login screen", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await replyField(panel).fill("Back in a moment.");
+  await sendButton(panel).click();
+  await expect(backToChat(panel)).toBeVisible();
+
+  const held = gate();
+  await panel.route("**/api/logout", async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  const requested = panel.waitForRequest("**/api/logout");
+  await header(panel)
+    .getByRole("button", { name: "Sign out (operator)", exact: true })
+    .click();
+  await requested;
+  await backToChat(panel).click();
+  await expect(panel).toHaveURL("/chat");
+  await expect(
+    chatLog(panel).filter({ hasText: HANDOFF_NOTICE }),
+  ).toBeVisible();
+  const answered = panel.waitForResponse("**/api/logout");
+  held.release();
+  expect((await answered).ok()).toBe(true);
+
+  // A whole turn in the chat: a wrong navigation has happened by its end
+  // (handed off, a message gets no reply; Send is enabled again).
+  const send = panel.getByRole("button", { name: "Send", exact: true });
+  const turn = panel.waitForResponse("**/api/chat");
+  await panel
+    .getByRole("textbox", { name: "Your message", exact: true })
+    .fill("Is anyone there?");
+  await send.click();
+  await (await turn).finished();
+  await expect(
+    chatLog(panel).filter({ hasText: "Is anyone there?" }),
+  ).toBeVisible();
+  await expect(send).toBeEnabled();
+  await expect(panel).toHaveURL("/chat");
 });

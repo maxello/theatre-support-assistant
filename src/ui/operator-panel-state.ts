@@ -7,6 +7,7 @@ import type { z } from "zod";
 import {
   OPERATOR_REPLY_MAX_CHARS,
   OperatorError,
+  TicketId,
   type QueueItem,
   type ReplyResponse,
   type StatusResponse,
@@ -200,6 +201,32 @@ export function operatorErrorText(result: OperatorResult): string | null {
     case "failed":
       return CHAT_ERROR;
   }
+}
+
+// Whether a failed reply offers "Try again" (US-17b preview fixes, round 3):
+// the generic failure only, never a 409. Called for a reply that failed, so
+// `ok` here is a 200/201 whose body could not be read.
+export function canRetryReply(result: OperatorResult): boolean {
+  return (
+    result.kind === "retryable" ||
+    result.kind === "failed" ||
+    result.kind === "ok"
+  );
+}
+
+export type TicketParam =
+  { kind: "none" } | { kind: "malformed" } | { kind: "id"; id: string };
+
+// The ticket a URL's query names, read as the server page reads it: a
+// repeated parameter or anything but a UUID is malformed. Lower case, as the
+// API returns ids, so the two compare equal.
+export function ticketFromSearch(search: string): TicketParam {
+  const values = new URLSearchParams(search).getAll("ticket");
+  if (values.length === 0) return { kind: "none" };
+  const id = TicketId.safeParse(values.length === 1 ? values[0] : null);
+  return id.success
+    ? { kind: "id", id: id.data.toLowerCase() }
+    : { kind: "malformed" };
 }
 
 export const newDraft = (clientMessageId: string): Draft => ({

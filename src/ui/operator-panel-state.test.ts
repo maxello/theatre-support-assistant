@@ -13,7 +13,9 @@ import {
   operatorErrorText,
   prettyJson,
   queueCountText,
+  canRetryReply,
   readOperatorResponse,
+  ticketFromSearch,
   replyBox,
   resolvedText,
   statusLabel,
@@ -349,6 +351,53 @@ describe("operatorErrorText", () => {
     expect(operatorErrorText({ kind: "unauthorized" })).toBeNull();
     expect(operatorErrorText({ kind: "not_found" })).toBeNull();
     expect(operatorErrorText({ kind: "ok", body: {} })).toBeNull();
+  });
+});
+
+// US-17b preview fixes (round 3), V2: "Try again" for the generic failure only.
+describe("canRetryReply", () => {
+  it("offers a retry for a network error, a 5xx, another 4xx and an unreadable success", () => {
+    expect(canRetryReply({ kind: "retryable" })).toBe(true);
+    expect(canRetryReply({ kind: "failed" })).toBe(true);
+    expect(canRetryReply({ kind: "ok", body: "not a reply" })).toBe(true);
+  });
+
+  it("offers none for a 409", () => {
+    // Positive anchor.
+    expect(canRetryReply({ kind: "retryable" })).toBe(true);
+    for (const code of [
+      "reply_not_allowed",
+      "ticket_resolved",
+      "invalid_transition",
+      "reply_limit",
+    ] as const) {
+      expect(canRetryReply({ kind: "conflict", code })).toBe(false);
+    }
+  });
+});
+
+// US-17b preview fixes (round 3), V1.
+describe("ticketFromSearch", () => {
+  const id = "0193a6f0-0000-7000-8000-000000000001";
+
+  it("reads the ticket the URL names", () => {
+    expect(ticketFromSearch(`?ticket=${id}`)).toEqual({ kind: "id", id });
+    expect(ticketFromSearch(`?a=1&ticket=${id}`)).toEqual({ kind: "id", id });
+  });
+
+  it("says none without the parameter", () => {
+    expect(ticketFromSearch("")).toEqual({ kind: "none" });
+    expect(ticketFromSearch("?a=1")).toEqual({ kind: "none" });
+  });
+
+  it("calls an empty, invalid or repeated value malformed, as the server does", () => {
+    for (const search of [
+      "?ticket=",
+      "?ticket=not-a-ticket",
+      `?ticket=${id}&ticket=${id}`,
+    ]) {
+      expect(ticketFromSearch(search)).toEqual({ kind: "malformed" });
+    }
   });
 });
 

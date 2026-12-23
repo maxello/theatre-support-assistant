@@ -1,6 +1,6 @@
 // The operator panel's header band (US-17b; DESIGN.md §5.15 "Header band";
-// Decision log "US-17b preview fixes" (6)): the chat's header band, full
-// width and sticky at the top, with "Operator" above the session's name,
+// Decision log "US-17b preview fixes" (6)): the chat's header band,
+// sticky at the top, with "Operator" above the session's name,
 // the "Updated at HH:MM" status, "Refresh" as an icon button and the chat's
 // "Sign out" for the operator only. A failed refresh is shown by the panel
 // on the page below the band. Presentational: the panel passes state and
@@ -39,7 +39,6 @@ export function OperatorHeader({
       ref={ref}
       label="Operator"
       name={displayName}
-      wide
       className="sticky top-0 z-10"
     >
       <p role="status" className="text-small text-paper">

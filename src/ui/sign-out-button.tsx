@@ -4,7 +4,7 @@
 // login screen (or refresh it), which reads the remaining sessions.
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useHydrated } from "./sign-in-button";
 
 export type SignOutRole = "customer" | "operator";
@@ -18,6 +18,14 @@ export function useSignOut(role: SignOutRole, onSignedOut?: () => void) {
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // False once the user has left the page the button is on.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   async function signOut() {
     setBusy(true);
@@ -29,6 +37,9 @@ export function useSignOut(role: SignOutRole, onSignedOut?: () => void) {
         body: JSON.stringify({ role }),
       });
       if (!response.ok) throw new Error("Sign-out failed");
+      // Answered after the user went to another page (the operator back in
+      // the chat): they stay there. Read now, not at the click.
+      if (!mounted.current && window.location.pathname !== "/") return;
       if (pathname === "/") {
         onSignedOut?.();
         router.refresh();

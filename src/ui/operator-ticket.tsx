@@ -39,12 +39,16 @@ export const OPERATOR_FOCUS_IDS = {
   send: "operator-reply-send",
   // Scrolled into view (above the composer) after a send.
   hint: "operator-reply-hint",
+  // Scrolled into view (above the composer) after a failed send.
+  replyError: "operator-reply-error",
 } as const;
 
 const COUNTER_ID = "operator-reply-counter";
 
 export type TicketPaneState =
   | { kind: "empty" }
+  // Another ticket than the one on screen before is loading (browser back).
+  | { kind: "loading" }
   | { kind: "not_found" }
   | { kind: "view"; view: TicketView };
 
@@ -73,6 +77,10 @@ export interface OperatorTicketPaneProps {
   replyError: string | null;
   replySent: boolean;
   onSend: () => void;
+  // Set only for a reply error that can be repeated: "Try again".
+  onRetryReply?: () => void;
+  // False until the panel hydrates: "Send" waits for it, as in the chat.
+  hydrated?: boolean;
   // The composer band, measured by the panel for its scroll padding.
   composerRef?: Ref<HTMLDivElement>;
 }
@@ -169,8 +177,8 @@ function Reply({
   draft,
   onDraftChange,
   sending,
-  replyError,
   onSend,
+  hydrated = true,
   composerRef,
 }: Pick<
   OperatorTicketPaneProps,
@@ -178,13 +186,16 @@ function Reply({
   | "draft"
   | "onDraftChange"
   | "sending"
-  | "replyError"
   | "onSend"
+  | "hydrated"
   | "composerRef"
 > & { view: TicketView }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const box = replyBox(view, maxReplies);
-  const canSend = !box.atLimit && !sending && draft.trim() !== "";
+  // Send stays enabled with an empty draft, as in the chat; the submit guard
+  // ignores it.
+  const sendDisabled = !hydrated || box.atLimit || sending;
+  const canSend = !sendDisabled && draft.trim() !== "";
   return (
     <Composer
       ref={composerRef}
@@ -203,16 +214,9 @@ function Reply({
         if (canSend) onSend();
       }}
       inputDisabled={box.atLimit}
-      sendDisabled={!canSend}
+      sendDisabled={sendDisabled}
       describedBy={COUNTER_ID}
       sendId={OPERATOR_FOCUS_IDS.send}
-      beforeSlot={
-        replyError !== null && (
-          <div className="mt-2.5">
-            <ErrorFrame role="status" text={replyError} />
-          </div>
-        )
-      }
       afterSlot={
         <>
           <p id={COUNTER_ID} className="mt-2 text-small text-paper-muted">
@@ -228,7 +232,7 @@ function Reply({
 }
 
 function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
-  const { view, now, maxReplies, replySent } = props;
+  const { view, now, maxReplies, replyError, replySent, onRetryReply } = props;
   const { ticket } = view;
   const facts: [string, string][] = [
     ["Customer", ticket.customerName],
@@ -280,7 +284,7 @@ function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
         <h3 className={`mt-6 font-sans ${label}`}>Conversation</h3>
         <OperatorConversation conversation={view.conversation} />
         {replySent && (
-          <div id={OPERATOR_FOCUS_IDS.hint} className="mt-6">
+          <div id={OPERATOR_FOCUS_IDS.hint} className="mt-6 scroll-mb-6">
             <HintGroup role="status">
               <p>Reply sent. Switch back to the customer tab to see it.</p>
               <div>
@@ -289,6 +293,15 @@ function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
                 </Link>
               </div>
             </HintGroup>
+          </div>
+        )}
+        {composer && replyError !== null && (
+          <div id={OPERATOR_FOCUS_IDS.replyError} className="mt-6 scroll-mb-6">
+            <ErrorFrame
+              role="status"
+              text={replyError}
+              onRetry={onRetryReply}
+            />
           </div>
         )}
         {!resolved && !composer && (
@@ -307,7 +320,7 @@ export function OperatorTicketPane(props: OperatorTicketPaneProps) {
   return (
     <section
       aria-label="Ticket"
-      aria-busy={loading}
+      aria-busy={loading || (state.kind === "loading" && !loadFailed)}
       className={`flex min-w-0 flex-1 flex-col ${state.kind === "view" ? "" : "pb-6"}`}
     >
       <button

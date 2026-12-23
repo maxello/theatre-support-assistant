@@ -227,14 +227,16 @@ export function Chat({
       {/* `relative`: the log is the containing block of the visually hidden
           (absolute) spans inside it, so its overflow clips them; otherwise
           their place below the visible log stretched the page and /chat
-          showed a second scrollbar (US-17b preview fixes). */}
+          showed a second scrollbar (US-17b preview fixes). From xl the
+          scrollbar's width is reserved on both sides, so the column lines
+          up with the header and the composer (DESIGN.md §5.11). */}
       <section
         aria-label="Conversation"
         aria-busy={replying}
         tabIndex={0}
-        className="relative min-h-0 flex-1 scroll-pt-4 scroll-pb-4 overflow-y-auto"
+        className="relative min-h-0 flex-1 scroll-pt-4 scroll-pb-4 overflow-y-auto xl:[scrollbar-gutter:stable_both-edges]"
       >
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6">
           {showsChips(state) && (
             <div className="flex flex-col gap-4">
               <p className="font-script text-script text-gold">Good evening</p>

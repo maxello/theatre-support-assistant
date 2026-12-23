@@ -33,7 +33,7 @@ export function ChatScreen({
 
   return (
     <>
-      <div role="status" className="mx-auto w-full max-w-3xl px-4">
+      <div role="status" className="mx-auto w-full max-w-5xl px-4">
         {switchedTo && (
           <div className="mt-4">
             <ChatNotice text={`You switched to ${switchedTo} in another tab`} />

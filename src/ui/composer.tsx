@@ -63,11 +63,10 @@ interface ComposerProps {
   sendId?: string;
   // Above the label and slot (the chat's indicator, announcer, statuses).
   children?: ReactNode;
-  // Between the label and the slot (the panel's reply error).
-  beforeSlot?: ReactNode;
   // Under the slot (the panel's counter and limit note).
   afterSlot?: ReactNode;
-  // Full width (the operator panel); otherwise the chat's centred column.
+  // Fills its container (the panel's ticket column); otherwise the chat's
+  // centred column.
   wide?: boolean;
   className?: string;
   ref?: Ref<HTMLDivElement>;
@@ -94,7 +93,6 @@ export function Composer({
   describeSend = false,
   sendId,
   children,
-  beforeSlot,
   afterSlot,
   wide = false,
   className,
@@ -129,7 +127,7 @@ export function Composer({
     <div ref={ref} className={className ? `surface ${className}` : "surface"}>
       <div aria-hidden="true" className="holes" />
       <div
-        className={`${wide ? "" : "mx-auto max-w-3xl "}w-full px-4 pt-2.5 pb-4`}
+        className={`${wide ? "" : "mx-auto max-w-5xl "}w-full px-4 pt-2.5 pb-4`}
       >
         {children}
         {visibleLabel &&
@@ -138,7 +136,6 @@ export function Composer({
           ) : (
             <p className={labelStyle}>{visibleLabel}</p>
           ))}
-        {beforeSlot}
         <form
           onSubmit={handleSubmit}
           className="mt-2 flex items-end gap-2 border border-paper-muted bg-curtain has-[textarea:disabled]:border-dashed py-1.5 pr-1.5 pl-3 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-3 has-[textarea:focus-visible]:outline-paper"
