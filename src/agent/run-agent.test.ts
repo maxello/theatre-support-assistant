@@ -94,6 +94,7 @@ function createFakeStore(status: "bot" | "handed_off" | "closed" = "bot") {
     async listLoggedSupportTickets() {
       return [];
     },
+    countResolvedHandoffs: async () => 0,
     async saveAssistantTurn(turn) {
       if (failSave) {
         throw Object.assign(new Error("relation db.internal is locked"), {
@@ -3086,6 +3087,84 @@ describe("runAgent: already logged support tickets (US-15a preview)", () => {
     expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
       /locked|plum-velvet/,
     );
+  });
+});
+
+// Decision log "Resolved handoffs in the prompt": the core reads how many
+// handoffs of the conversation are resolved and states it for the turn.
+describe("runAgent: resolved handoffs", () => {
+  async function resolvedRun(
+    script: StubStep[],
+    count: ConversationStore["countResolvedHandoffs"],
+    status: "bot" | "handed_off" = "bot",
+  ) {
+    const model = createStubModel(script);
+    const events: AgentEvent[] = [];
+    const fake = createFakeStore(status);
+    const countResolvedHandoffs =
+      vi.fn<ConversationStore["countResolvedHandoffs"]>(count);
+    const result = await runAgent(
+      {
+        userId: USER_ID,
+        conversationId: CONVERSATION_ID,
+        messages: [{ role: "user", text: USER_TEXT }],
+        now: NOW,
+        model,
+      },
+      {
+        store: { ...fake.store, countResolvedHandoffs },
+        tools: [echoTool],
+        emit: (event) => events.push(event),
+        clock,
+      },
+    );
+    return { model, events, fake, result, countResolvedHandoffs };
+  }
+
+  it("RA1: every request of the turn carries the count read once at its start", async () => {
+    // A later read would give another count.
+    let resolved = 1;
+    const r = await resolvedRun(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Hello again.")]),
+      ],
+      async () => resolved++,
+    );
+
+    expect(r.countResolvedHandoffs.mock.calls).toEqual([
+      [CONVERSATION_ID, USER_ID],
+    ]);
+    expect(r.model.requests).toHaveLength(2);
+    const system = r.model.requests[0].system as Array<{ text: string }>;
+    expect(system[1].text).toContain(
+      "Handoffs to the duty manager already resolved in this conversation: 1.",
+    );
+    expect(r.model.requests[1].system).toEqual(system);
+  });
+
+  it("RA2: a failed read ends the turn with an error: no model call, nothing saved, only the error's name logged", async () => {
+    const r = await resolvedRun([reply([text("Never sent.")])], async () => {
+      throw Object.assign(new Error("relation support_tickets is locked"), {
+        code: "P1001",
+      });
+    });
+
+    expect(r.result.outcome).toBe("error");
+    expect(r.events.map((event) => event.type)).toEqual(["error"]);
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.fake.saved).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
+      /locked|plum-velvet/,
+    );
+  });
+
+  it("RA3: nothing is read while the conversation is handed off", async () => {
+    const r = await resolvedRun([], async () => 1, "handed_off");
+
+    expect(r.result.outcome).toBe("handed_off");
+    expect(r.countResolvedHandoffs).not.toHaveBeenCalled();
   });
 });
 

@@ -49,6 +49,12 @@ export interface ConversationStore {
     conversationId: string,
     userId: string,
   ): Promise<SupportTicketCategory[]>;
+  // How many handoffs of this conversation are resolved (Decision log
+  // "Resolved handoffs in the prompt"): only the number, never their text.
+  countResolvedHandoffs(
+    conversationId: string,
+    userId: string,
+  ): Promise<number>;
   saveAssistantTurn(turn: AssistantTurn): Promise<{ messageId: string }>;
 }
 
@@ -76,6 +82,12 @@ export function createPrismaStore(db: PrismaClient): ConversationStore {
         select: { category: true },
       });
       return tickets.map((ticket) => ticket.category);
+    },
+
+    async countResolvedHandoffs(conversationId, userId) {
+      return db.supportTicket.count({
+        where: { conversationId, userId, type: "handoff", status: "resolved" },
+      });
     },
 
     // One transaction: the message, its tool calls and the conversation's

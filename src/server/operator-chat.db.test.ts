@@ -228,3 +228,116 @@ describe("operator reply and resolve through the chat (US-17a AC5)", () => {
     TIMEOUT,
   );
 });
+
+// Decision log "Resolved handoffs in the prompt": the turn after a resolve
+// knows the handoff is resolved, and its system prompt has none of the
+// handoff's or the conversation's text.
+describe("the turn after a resolve knows the handoff is resolved", () => {
+  const REASON = "Complaint about cold foyer";
+  const SUMMARY = "The visitor says the foyer was freezing.";
+  const COMPLAINT = "I want to complain, the foyer was like an icebox.";
+  const OPERATOR_TEXT = "Sam here. The boiler has been repaired.";
+  const NEXT = "Hello there, box office.";
+  const RESOLVED_LINE =
+    "Handoffs to the duty manager already resolved in this conversation: 1. The conversation is back with you, the assistant. Whatever the visitor wrote before it came back has already been passed on, even if it stands right before their latest message with no reply in between.";
+
+  const systemOf = (model: StubModel) => {
+    expect(model.requests).toHaveLength(1);
+    return model.requests[0].system as Array<{ text: string }>;
+  };
+
+  // A complaint is handed off, optionally answered, and resolved; then the
+  // customer's next message gets a bot reply.
+  async function nextTurnAfterResolve(operatorText: string | null) {
+    const customer = await login("a");
+    const operator = await login("operator", customer);
+    const handoffModel = createStubModel([
+      step(
+        [
+          {
+            type: "tool_use",
+            id: "tu_h",
+            name: "handoff_to_human",
+            input: { reason: REASON, summary: SUMMARY },
+          },
+        ],
+        "tool_use",
+      ),
+    ]);
+    const handoff = await send(customer, handoffModel, COMPLAINT, null);
+    const conversationId = handoff.conversationId!;
+    const waiting = await poll(customer, conversationId);
+    expect(waiting.status).toBe("handed_off");
+    const ticketId: string = waiting.handoffTicketId;
+
+    if (operatorText !== null) {
+      const replied = await handleOperatorReply(
+        request(`/api/operator/tickets/${ticketId}/reply`, operator, {
+          method: "POST",
+          body: JSON.stringify({
+            clientMessageId: randomUUID(),
+            text: operatorText,
+          }),
+        }),
+        ticketId,
+        { db: getDb(), now: tick() },
+      );
+      expect(replied.status).toBe(201);
+    }
+    const resolved = await handleOperatorStatus(
+      request(`/api/operator/tickets/${ticketId}/status`, operator, {
+        method: "POST",
+        body: JSON.stringify({ status: "resolved" }),
+      }),
+      ticketId,
+      { db: getDb(), now: tick() },
+    );
+    expect(resolved.status).toBe(200);
+
+    const model = createStubModel([
+      step([textBlock("Good to hear from you.")], "end_turn"),
+    ]);
+    const next = await send(customer, model, NEXT, conversationId);
+    expect(next.events.at(-1)?.type).toBe("done");
+    return { handoffModel, model };
+  }
+
+  function expectOnlyTheFact(handoffModel: StubModel, model: StubModel) {
+    expect(systemOf(handoffModel)[1].text).not.toContain("already resolved");
+    const system = systemOf(model);
+    expect(system).toHaveLength(2);
+    const [dateLine, ...facts] = system[1].text.split("\n");
+    expect(dateLine).toMatch(/^Current date and time at the theatre: /);
+    expect(facts).toEqual([RESOLVED_LINE]);
+    for (const text of [REASON, SUMMARY, COMPLAINT, OPERATOR_TEXT, NEXT]) {
+      expect(JSON.stringify(system)).not.toContain(text);
+    }
+  }
+
+  it(
+    "I2: with an operator reply",
+    async () => {
+      const { handoffModel, model } = await nextTurnAfterResolve(OPERATOR_TEXT);
+      expectOnlyTheFact(handoffModel, model);
+      expect(model.requests[0].messages).toEqual([
+        { role: "user", content: COMPLAINT },
+        { role: "assistant", content: `Duty manager: ${OPERATOR_TEXT}` },
+        { role: "user", content: NEXT },
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "I3: without a reply, when the complaint and the next message are consecutive user messages",
+    async () => {
+      const { handoffModel, model } = await nextTurnAfterResolve(null);
+      expectOnlyTheFact(handoffModel, model);
+      expect(model.requests[0].messages).toEqual([
+        { role: "user", content: COMPLAINT },
+        { role: "user", content: NEXT },
+      ]);
+    },
+    TIMEOUT,
+  );
+});

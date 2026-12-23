@@ -43,7 +43,9 @@
 // Already logged support tickets (Decision log "Logged support tickets in
 // the prompt"): the history is text only, so the core reads them once, before
 // the first model call, and the system prompt states their count and
-// categories for the whole turn. A failed read ends the turn.
+// categories for the whole turn. A failed read ends the turn. The same goes
+// for the number of resolved handoffs (Decision log "Resolved handoffs in the
+// prompt").
 //
 // Handoff (US-16a; plan R2, R4, R5): a tool with `endsTurn` runs alone,
 // after the other calls of its response, and only its first valid call; a
@@ -331,6 +333,20 @@ export async function runAgent(
     return fail();
   }
 
+  // Never go on without it: the model would hand the old complaint off again.
+  // Read after the status: a resolve sets both in one transaction, so a
+  // conversation seen as `bot` has its resolved handoff counted.
+  let resolvedHandoffs;
+  try {
+    resolvedHandoffs = await deps.store.countResolvedHandoffs(
+      conversationId,
+      userId,
+    );
+  } catch (error) {
+    logError("agent.resolved-handoffs", error);
+    return fail();
+  }
+
   // One abort for the whole turn: the deadline or the caller's signal.
   const turn = new AbortController();
   const deadline = setTimeout(
@@ -372,7 +388,7 @@ export async function runAgent(
 
   const toolsByName = new Map(deps.tools.map((tool) => [tool.name, tool]));
   const toolDefinitions = toToolDefinitions(deps.tools);
-  const system = buildSystem(now, loggedTickets);
+  const system = buildSystem(now, loggedTickets, resolvedHandoffs);
   const messages: MessageParam[] = toModelMessages(args.messages);
   const toolCalls: ToolCallRecord[] = [];
   // Cards of successful tool calls, in call order, without duplicates.

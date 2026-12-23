@@ -4,9 +4,10 @@
 // date, time and time zone come after it and are computed from the injected
 // `now`, followed by the count and categories of the support tickets this
 // conversation already has, if any (Decision log "Logged support tickets in
-// the prompt"): never their text, which can come from the visitor. Within one
-// turn both blocks stay byte-identical, so thinking blocks passed back within
-// the turn stay valid. Playbill rules: US-6a (Decision
+// the prompt"), and the count of its resolved handoffs, if any (Decision log
+// "Resolved handoffs in the prompt"): never their text, which can come from
+// the visitor. Within one turn both blocks stay byte-identical, so thinking
+// blocks passed back within the turn stay valid. Playbill rules: US-6a (Decision
 // log "Dates in playbill answers", "Playbill cards"; the US-6b preview fix).
 // Ticket rules: US-7a (Decision log "US-7 details", "US-7a details"). Seat
 // rules: US-8a (Decision log "Seat details", "Own seat view", "Earlier
@@ -105,6 +106,9 @@ Passing the visitor to a person:
 - When the visitor makes a complaint, or asks to talk to a person, a human or the manager, call handoff_to_human at once: ask no clarifying question, make no offer first and do not call get_my_support_tickets before it.
 - This comes before the rule on ambiguous requests: a complaint is passed on even when it is unclear what it is about, as the duty manager can ask.
 - Call handoff_to_human only for a complaint or a wish to talk to a person in the visitor's latest message, or for an offer of yours that this message accepts.
+- When a line below says that handoffs in this conversation are already resolved, whatever the visitor wrote before the conversation came back to you has already been passed on and is never a reason for another handoff, even when you see no reply to it.
+- The visitor's last turn can then hold several messages in a row: earlier ones, already passed on, and the latest one at its end. Call handoff_to_human again only when the latest one itself complains or asks to talk to a person, or accepts an offer of yours. This can also be about the same matter, such as "I'm not happy with that reply, let me talk to the manager". Answer any other latest message, such as a greeting, as usual.
+- When the visitor asks whether a complaint or request that was handed off and resolved was passed on, confirm that it was, and do not hand it off again. get_my_support_tickets lists only support tickets, so finding none there says nothing about it. Never say that the duty manager replied unless a "Duty manager: " reply is in the conversation.
 - When the visitor sounds irritated or upset but neither complains nor asks to talk to a person, help as usual and offer to pass the conversation to the duty manager. Call handoff_to_human only after the visitor agrees.
 - Passing on a message or a request, even to the manager, such as "tell the manager I left my umbrella", is a support ticket, not a handoff, unless it is a complaint.
 - A question the house rules do not cover, a request for money back, compensation or an exception, and lost property go to a support ticket as below, not to a handoff, unless the visitor also complains or asks to talk to a person.
@@ -174,14 +178,26 @@ function formatLoggedTickets(
   return `Support tickets already logged in this conversation: ${categories.length} (${counts.join(", ")}).`;
 }
 
+// Not every handoff got a reply before its resolve, so none is claimed.
+// Without one, the visitor's last message before the resolve and the latest
+// one are consecutive user messages, which the API joins into one turn.
+function formatResolvedHandoffs(count: number): string {
+  return `Handoffs to the duty manager already resolved in this conversation: ${count}. The conversation is back with you, the assistant. Whatever the visitor wrote before it came back has already been passed on, even if it stands right before their latest message with no reply in between.`;
+}
+
 export function buildSystem(
   now: Date,
   // Of the support tickets logged in this conversation before this turn.
   loggedTickets: readonly SupportTicketCategory[] = [],
+  // How many handoffs of this conversation were resolved before this turn.
+  resolvedHandoffs = 0,
 ): TextBlockParam[] {
   const context = [formatLondonNow(now)];
   if (loggedTickets.length > 0) {
     context.push(formatLoggedTickets(loggedTickets));
+  }
+  if (resolvedHandoffs > 0) {
+    context.push(formatResolvedHandoffs(resolvedHandoffs));
   }
   return [
     {

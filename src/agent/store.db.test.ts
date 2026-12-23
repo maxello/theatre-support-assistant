@@ -215,6 +215,56 @@ describe("createPrismaStore", () => {
   });
 });
 
+// Decision log "Resolved handoffs in the prompt".
+describe("countResolvedHandoffs", () => {
+  const addTicket = (
+    conversation: { id: string; visitorId: string },
+    type: "ticket" | "handoff",
+    status: "open" | "in_progress" | "resolved",
+  ) =>
+    getDb().supportTicket.create({
+      data: {
+        userId: personaId,
+        conversationId: conversation.id,
+        visitorId: conversation.visitorId,
+        type,
+        status,
+        category: "other",
+        subject: "Subject",
+        summaryEn: "Summary",
+        originalText: "Text",
+        createdAt: NOW,
+      },
+    });
+
+  it("ST1: counts only the resolved handoffs of this conversation and user", async () => {
+    const store = createPrismaStore(getDb());
+    const conversation = await createConversation();
+    const other = await createConversation();
+    await addTicket(conversation, "handoff", "resolved");
+    await addTicket(conversation, "handoff", "resolved");
+    await addTicket(conversation, "ticket", "resolved");
+    await addTicket(conversation, "ticket", "open");
+    const unresolved = await addTicket(conversation, "handoff", "open");
+    await addTicket(other, "handoff", "resolved");
+
+    expect(await store.countResolvedHandoffs(conversation.id, personaId)).toBe(
+      2,
+    );
+    await getDb().supportTicket.update({
+      where: { id: unresolved.id },
+      data: { status: "in_progress" },
+    });
+    expect(await store.countResolvedHandoffs(conversation.id, personaId)).toBe(
+      2,
+    );
+    expect(await store.countResolvedHandoffs(other.id, personaId)).toBe(1);
+    expect(
+      await store.countResolvedHandoffs(conversation.id, otherPersonaId),
+    ).toBe(0);
+  });
+});
+
 describe("messages.client_message_id", () => {
   it("is unique per conversation", async () => {
     const conversation = await createConversation();
