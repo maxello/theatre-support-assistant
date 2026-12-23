@@ -272,3 +272,35 @@ test("US-16b: on a narrow screen the log scrolls so the group's link is in view 
   // The log really overflows: its first message is out of view.
   await expect(messages(page).first()).not.toBeInViewport();
 });
+
+// US-17b preview fixes (round 2), N8: /chat showed two scrollbars on the
+// preview, the log's and the page's. Reproduced here with a log that
+// overflows and ends with the handoff group's link.
+test("US-17b: /chat has one scrollbar: the log scrolls, the page does not", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await openChatAsEmma(page);
+  const long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
+  await composer(page).fill(long);
+  await sendButton(page).click();
+  await expect(messages(page)).toHaveCount(2);
+  await expect(sendButton(page)).toBeEnabled();
+  await handOff(page);
+  await expect(panelLink(page)).toBeVisible(POLL_WAIT);
+
+  // The log overflows and scrolls on its own.
+  expect(
+    await conversation(page).evaluate(
+      (el) => el.scrollHeight > el.clientHeight,
+    ),
+  ).toBe(true);
+  // The page itself does not.
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollHeight <=
+        document.documentElement.clientHeight,
+    ),
+  ).toBe(true);
+});

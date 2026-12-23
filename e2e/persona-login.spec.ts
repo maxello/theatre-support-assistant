@@ -72,15 +72,13 @@ async function signInAsOperator(page: Page) {
   await expect(button).toBeVisible();
   await button.click();
   await expect(page).toHaveURL("/operator");
-  await expect(page.getByRole("main")).toContainText(
-    "Signed in as Sam Reed (operator)",
-  );
+  await expect(
+    page.getByRole("banner").getByText("Sam Reed", { exact: true }),
+  ).toBeVisible();
 }
 
 async function backToSignIn(page: Page) {
-  await page
-    .getByRole("link", { name: "Back to sign-in", exact: true })
-    .click();
+  await page.goto("/");
   await expect(page).toHaveURL("/");
 }
 
@@ -409,9 +407,9 @@ test("US-1: customer sign-out restores the card and leaves the operator signed i
 
   await openOperatorPanel(page).click();
   await expect(page).toHaveURL("/operator");
-  await expect(page.getByRole("main")).toContainText(
-    "Signed in as Sam Reed (operator)",
-  );
+  await expect(
+    page.getByRole("banner").getByText("Sam Reed", { exact: true }),
+  ).toBeVisible();
 });
 
 test("US-21: operator sign-out on the login screen moves focus to its sign-in button", async ({
@@ -602,7 +600,9 @@ test("US-1: sign-out on /operator and /chat ends only that role's session", asyn
   await switchPersona(page);
   await signInAsOperator(page);
 
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Sign out (operator)", exact: true })
+    .click();
   await expect(page).toHaveURL("/");
   await expect(continueAs(page, "Emma Carter")).toBeVisible();
   await expect(openOperatorPanel(page)).toHaveCount(0);

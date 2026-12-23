@@ -18,6 +18,7 @@ import { StoredCitation } from "@/agent/events";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { liveConversationWhere, liveSeedCopyWhere } from "./cleanup";
 import { isUniqueViolation } from "./chat";
+import { OPERATOR_REPLIES_PER_CONVERSATION } from "./operator-schema";
 
 export type TicketStatus = "open" | "in_progress" | "resolved";
 export type TicketType = "ticket" | "handoff";
@@ -102,9 +103,8 @@ export type StatusResult =
 
 const NOT_FOUND = { kind: "not_found" } as const;
 
-// Every operator reply reaches the model's history (US-17a AC5), so one
-// conversation takes at most this many (US-17a review, security finding 1).
-export const OPERATOR_REPLIES_PER_CONVERSATION = 10;
+// The reply cap lives in the client-safe schema module (US-17b).
+export { OPERATOR_REPLIES_PER_CONVERSATION };
 const TRANSACTION = { maxWait: 10_000, timeout: 20_000 };
 
 // Forward moves only; `resolved` is final (Decision log "US-17 scope" (5)).
