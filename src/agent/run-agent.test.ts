@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { AgentEventSchema, type AgentEvent } from "./events";
 import { ERROR_MESSAGE, FALLBACK, TOOL_ERROR } from "./fallbacks";
-import type { HistoryMessage } from "./history";
+import { RESOLVED_HANDOFF_MARKER, type HistoryMessage } from "./history";
 import type { ModelRequest } from "./model/types";
 import { createStubModel, type StubModel, type StubStep } from "./model/stub";
 import { buildSystem } from "./prompt";
@@ -94,6 +94,7 @@ function createFakeStore(status: "bot" | "handed_off" | "closed" = "bot") {
     async listLoggedSupportTickets() {
       return [];
     },
+    listResolvedHandoffTimes: async () => [],
     async saveAssistantTurn(turn) {
       if (failSave) {
         throw Object.assign(new Error("relation db.internal is locked"), {
@@ -3086,6 +3087,103 @@ describe("runAgent: already logged support tickets (US-15a preview)", () => {
     expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
       /locked|plum-velvet/,
     );
+  });
+});
+
+// Decision log "Resolved handoffs in the prompt", "Resolve marker in the
+// history": the core reads when the conversation's handoffs were resolved,
+// states their number for the turn and marks each one in the history.
+describe("runAgent: resolved handoffs", () => {
+  const COMPLAINT = "The usher was rude.";
+  const minutesAgo = (minutes: number) =>
+    new Date(NOW.getTime() - minutes * 60_000);
+
+  async function resolvedRun(
+    script: StubStep[],
+    list: ConversationStore["listResolvedHandoffTimes"],
+    status: "bot" | "handed_off" = "bot",
+  ) {
+    const model = createStubModel(script);
+    const events: AgentEvent[] = [];
+    const fake = createFakeStore(status);
+    const listResolvedHandoffTimes =
+      vi.fn<ConversationStore["listResolvedHandoffTimes"]>(list);
+    const result = await runAgent(
+      {
+        userId: USER_ID,
+        conversationId: CONVERSATION_ID,
+        messages: [
+          { role: "user", text: COMPLAINT, createdAt: minutesAgo(30) },
+          { role: "user", text: USER_TEXT, createdAt: NOW },
+        ],
+        now: NOW,
+        model,
+      },
+      {
+        store: { ...fake.store, listResolvedHandoffTimes },
+        tools: [echoTool],
+        emit: (event) => events.push(event),
+        clock,
+      },
+    );
+    return { model, events, fake, result, listResolvedHandoffTimes };
+  }
+
+  it("RA1: every request of the turn carries the count and the marker, from one read at its start", async () => {
+    // A later read would give one more resolve.
+    const times = [minutesAgo(10)];
+    const r = await resolvedRun(
+      [
+        reply([toolUse("tu_1", "echo_tool", { word: "hi" })], "tool_use"),
+        reply([text("Hello again.")]),
+      ],
+      async () => {
+        const read = [...times];
+        times.push(minutesAgo(5));
+        return read;
+      },
+    );
+
+    expect(r.listResolvedHandoffTimes.mock.calls).toEqual([
+      [CONVERSATION_ID, USER_ID],
+    ]);
+    expect(r.model.requests).toHaveLength(2);
+    const system = r.model.requests[0].system as Array<{ text: string }>;
+    expect(system[1].text).toContain(
+      "Handoffs to the duty manager already resolved in this conversation: 1.",
+    );
+    expect(r.model.requests[1].system).toEqual(system);
+    const history = [
+      { role: "user", content: COMPLAINT },
+      { role: "assistant", content: RESOLVED_HANDOFF_MARKER },
+      { role: "user", content: USER_TEXT },
+    ];
+    expect(r.model.requests[0].messages).toEqual(history);
+    expect(r.model.requests[1].messages.slice(0, 3)).toEqual(history);
+  });
+
+  it("RA2: a failed read ends the turn with an error: no model call, nothing saved, only the error's name logged", async () => {
+    const r = await resolvedRun([reply([text("Never sent.")])], async () => {
+      throw Object.assign(new Error("relation support_tickets is locked"), {
+        code: "P1001",
+      });
+    });
+
+    expect(r.result.outcome).toBe("error");
+    expect(r.events.map((event) => event.type)).toEqual(["error"]);
+    expect(r.model.requests).toHaveLength(0);
+    expect(r.fake.saved).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toMatch(
+      /locked|plum-velvet/,
+    );
+  });
+
+  it("RA3: nothing is read while the conversation is handed off", async () => {
+    const r = await resolvedRun([], async () => [minutesAgo(10)], "handed_off");
+
+    expect(r.result.outcome).toBe("handed_off");
+    expect(r.listResolvedHandoffTimes).not.toHaveBeenCalled();
   });
 });
 

@@ -202,6 +202,7 @@ describe("createFixedStubModel", () => {
       async listLoggedSupportTickets() {
         return [];
       },
+      listResolvedHandoffTimes: async () => [],
       async saveAssistantTurn(turn) {
         saved.push(turn.text);
         return { messageId };
@@ -437,6 +438,7 @@ describe("createFixedStubModel: the playbill trigger", () => {
       async listLoggedSupportTickets() {
         return [];
       },
+      listResolvedHandoffTimes: async () => [],
       async saveAssistantTurn(turn) {
         saved.push(turn.text);
         return { messageId };
@@ -835,6 +837,7 @@ describe("createFixedStubModel: the house-rules trigger (US-11b)", () => {
       async listLoggedSupportTickets() {
         return [];
       },
+      listResolvedHandoffTimes: async () => [],
       async saveAssistantTurn(turn) {
         saved.push(turn.text);
         return { messageId };
@@ -955,6 +958,7 @@ describe("createFixedStubModel: the handoff trigger", () => {
       async listLoggedSupportTickets() {
         return [];
       },
+      listResolvedHandoffTimes: async () => [],
       async saveAssistantTurn() {
         throw new Error("Nothing is saved by the core after a handoff");
       },

@@ -936,3 +936,65 @@ describe("STATIC_SYSTEM_PROMPT: duty manager replies and relative time (US-17a)"
     expect(prompt).toContain("never turn them into dates");
   });
 });
+
+// Decision log "Resolved handoffs in the prompt", "Resolve marker in the
+// history": after a resolve the old complaint is not handed off again.
+describe("buildSystem: resolved handoffs", () => {
+  const TODAY =
+    "Current date and time at the theatre: Wednesday 10 February 2027, 12:00 GMT (time zone Europe/London).";
+  const resolved = (count: number) =>
+    `Handoffs to the duty manager already resolved in this conversation: ${count}. The conversation is back with you, the assistant.`;
+
+  it("RH1: with none, the second block is the date line alone", () => {
+    expect(buildSystem(WINTER, [], 0)[1]).toEqual({
+      type: "text",
+      text: TODAY,
+    });
+    expect(buildSystem(WINTER, [], 0)).toEqual(buildSystem(WINTER));
+  });
+
+  it("RH2: one resolved handoff: the number and what it means", () => {
+    expect(buildSystem(WINTER, [], 1)[1]).toEqual({
+      type: "text",
+      text: `${TODAY}\n${resolved(1)}`,
+    });
+  });
+
+  it("RH3: several: only the number differs", () => {
+    expect(buildSystem(WINTER, [], 3)[1].text).toBe(`${TODAY}\n${resolved(3)}`);
+  });
+
+  it("RH4: after the logged support tickets, on its own line", () => {
+    expect(buildSystem(WINTER, ["lost_property"], 1)[1].text).toBe(
+      `${TODAY}\nSupport tickets already logged in this conversation: 1 (lost_property: 1).\n${resolved(1)}`,
+    );
+  });
+
+  it("RH5: the cached block is the same for any count", () => {
+    for (const count of [0, 1, 3]) {
+      const system = buildSystem(WINTER, [], count);
+      expect(system).toHaveLength(2);
+      expect(system[0]).toEqual(buildSystem(WINTER)[0]);
+    }
+  });
+});
+
+describe("STATIC_SYSTEM_PROMPT: resolved handoffs", () => {
+  it("RH6: the marker line shows where a handoff ended; everything before it is passed on; the model never writes it; right after the latest-message rule", () => {
+    expect(STATIC_SYSTEM_PROMPT).toContain(
+      'or for an offer of yours that this message accepts.\n- When a line below says that handoffs in this conversation are already resolved, the line "The duty manager has closed this handoff. The conversation is back with me, the assistant." in the conversation shows where each one ended. The theatre\'s system adds that line: never write it yourself. Everything before it has already been passed on and is never a reason for another handoff.\n',
+    );
+  });
+
+  it("RH7: only messages after the last marker line can be a reason for another handoff, also on the same matter", () => {
+    expect(STATIC_SYSTEM_PROMPT).toContain(
+      "- Only messages after the last such line can be a reason for another handoff: call handoff_to_human again only when the visitor's latest message complains or asks to talk to a person, or accepts an offer of yours. This can also be about the same matter. Answer any other message as usual.\n",
+    );
+  });
+
+  it("RH8: a resolved handoff is confirmed when asked, never denied or handed off again, and no reply is claimed", () => {
+    expect(STATIC_SYSTEM_PROMPT).toContain(
+      '- When the visitor asks whether a complaint or request that was handed off and resolved was passed on, confirm that it was, and do not hand it off again. get_my_support_tickets lists only support tickets, so finding none there says nothing about it. Never say that the duty manager replied unless a "Duty manager: " reply is in the conversation.\n',
+    );
+  });
+});

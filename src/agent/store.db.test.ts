@@ -215,6 +215,62 @@ describe("createPrismaStore", () => {
   });
 });
 
+// Decision log "Resolve marker in the history".
+describe("listResolvedHandoffTimes", () => {
+  const addTicket = (
+    conversation: { id: string; visitorId: string },
+    type: "ticket" | "handoff",
+    status: "open" | "in_progress" | "resolved",
+    resolvedAt: Date | null = null,
+  ) =>
+    getDb().supportTicket.create({
+      data: {
+        userId: personaId,
+        conversationId: conversation.id,
+        visitorId: conversation.visitorId,
+        type,
+        status,
+        category: "other",
+        subject: "Subject",
+        summaryEn: "Summary",
+        originalText: "Text",
+        createdAt: NOW,
+        resolvedAt,
+      },
+    });
+
+  it("ST1: the resolve times of this conversation's and user's resolved handoffs only, oldest first", async () => {
+    const store = createPrismaStore(getDb());
+    const conversation = await createConversation();
+    const other = await createConversation();
+    // Inserted newest first.
+    await addTicket(conversation, "handoff", "resolved", at(20 * MINUTE));
+    await addTicket(conversation, "handoff", "resolved", at(10 * MINUTE));
+    await addTicket(conversation, "ticket", "resolved", at(15 * MINUTE));
+    await addTicket(conversation, "ticket", "open");
+    const unresolved = await addTicket(conversation, "handoff", "open");
+    await addTicket(other, "handoff", "resolved", at(5 * MINUTE));
+
+    const expected = [at(10 * MINUTE), at(20 * MINUTE)];
+    expect(
+      await store.listResolvedHandoffTimes(conversation.id, personaId),
+    ).toEqual(expected);
+    await getDb().supportTicket.update({
+      where: { id: unresolved.id },
+      data: { status: "in_progress" },
+    });
+    expect(
+      await store.listResolvedHandoffTimes(conversation.id, personaId),
+    ).toEqual(expected);
+    expect(await store.listResolvedHandoffTimes(other.id, personaId)).toEqual([
+      at(5 * MINUTE),
+    ]);
+    expect(
+      await store.listResolvedHandoffTimes(conversation.id, otherPersonaId),
+    ).toEqual([]);
+  });
+});
+
 describe("messages.client_message_id", () => {
   it("is unique per conversation", async () => {
     const conversation = await createConversation();

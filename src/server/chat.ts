@@ -295,7 +295,7 @@ export function createChatData(db: PrismaClient): ChatData {
       return db.message.findMany({
         where: { conversationId },
         orderBy: IN_ORDER,
-        select: { role: true, text: true },
+        select: { role: true, text: true, createdAt: true },
       });
     },
 

@@ -49,6 +49,13 @@ export interface ConversationStore {
     conversationId: string,
     userId: string,
   ): Promise<SupportTicketCategory[]>;
+  // When the resolved handoffs of this conversation were resolved, oldest
+  // first (Decision log "Resolve marker in the history"): only the times,
+  // never their text.
+  listResolvedHandoffTimes(
+    conversationId: string,
+    userId: string,
+  ): Promise<Date[]>;
   saveAssistantTurn(turn: AssistantTurn): Promise<{ messageId: string }>;
 }
 
@@ -76,6 +83,16 @@ export function createPrismaStore(db: PrismaClient): ConversationStore {
         select: { category: true },
       });
       return tickets.map((ticket) => ticket.category);
+    },
+
+    async listResolvedHandoffTimes(conversationId, userId) {
+      const handoffs = await db.supportTicket.findMany({
+        where: { conversationId, userId, type: "handoff", status: "resolved" },
+        orderBy: [{ resolvedAt: "asc" }, { id: "asc" }],
+        select: { resolvedAt: true },
+      });
+      // Every resolve sets `resolved_at` (operator-tickets.ts).
+      return handoffs.flatMap(({ resolvedAt }) => resolvedAt ?? []);
     },
 
     // One transaction: the message, its tool calls and the conversation's

@@ -8,6 +8,7 @@ import {
   type StubModel,
   type StubStep,
 } from "@/agent/model/stub";
+import { RESOLVED_HANDOFF_MARKER } from "@/agent/history";
 import { HANDOFF_NOTICE } from "@/agent/tools/handoff";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
@@ -87,6 +88,7 @@ async function send(
   model: StubModel,
   text: string,
   conversationId: string | null,
+  now = tick(),
 ) {
   const tasks: Promise<void>[] = [];
   const response = await handleChat(
@@ -100,7 +102,7 @@ async function send(
     }),
     createChatDeps({
       db: getDb(),
-      now: tick(),
+      now,
       model,
       runInBackground: (task) => {
         tasks.push(task);
@@ -224,6 +226,166 @@ describe("operator reply and resolve through the chat (US-17a AC5)", () => {
       const after = await poll(customer, conversationId);
       expect(after.status).toBe("bot");
       expect(after.handoffTicketId).toBeNull();
+    },
+    TIMEOUT,
+  );
+});
+
+// Decision log "Resolved handoffs in the prompt", "Resolve marker in the
+// history": the turn after a resolve knows the handoff is resolved and sees
+// where it ended, and its system prompt has none of the handoff's or the
+// conversation's text.
+describe("the turn after a resolve knows the handoff is resolved", () => {
+  const REASON = "Complaint about cold foyer";
+  const SUMMARY = "The visitor says the foyer was freezing.";
+  const COMPLAINT = "I want to complain, the foyer was like an icebox.";
+  const OPERATOR_TEXT = "Sam here. The boiler has been repaired.";
+  const NEXT = "Hello there, box office.";
+  const RESOLVED_LINE =
+    "Handoffs to the duty manager already resolved in this conversation: 1. The conversation is back with you, the assistant.";
+  const MARKER = {
+    role: "assistant",
+    content: RESOLVED_HANDOFF_MARKER,
+  };
+
+  const systemOf = (model: StubModel) => {
+    expect(model.requests).toHaveLength(1);
+    return model.requests[0].system as Array<{ text: string }>;
+  };
+
+  // A complaint is handed off, optionally answered, and resolved; then the
+  // customer's next message gets a bot reply. `requestTime` gives that
+  // request's `now` from the time of the resolve.
+  async function nextTurnAfterResolve(
+    operatorText: string | null,
+    requestTime?: (resolvedAt: Date) => Date,
+  ) {
+    const customer = await login("a");
+    const operator = await login("operator", customer);
+    const handoffModel = createStubModel([
+      step(
+        [
+          {
+            type: "tool_use",
+            id: "tu_h",
+            name: "handoff_to_human",
+            input: { reason: REASON, summary: SUMMARY },
+          },
+        ],
+        "tool_use",
+      ),
+    ]);
+    const handoff = await send(customer, handoffModel, COMPLAINT, null);
+    const conversationId = handoff.conversationId!;
+    const waiting = await poll(customer, conversationId);
+    expect(waiting.status).toBe("handed_off");
+    const ticketId: string = waiting.handoffTicketId;
+
+    if (operatorText !== null) {
+      const replied = await handleOperatorReply(
+        request(`/api/operator/tickets/${ticketId}/reply`, operator, {
+          method: "POST",
+          body: JSON.stringify({
+            clientMessageId: randomUUID(),
+            text: operatorText,
+          }),
+        }),
+        ticketId,
+        { db: getDb(), now: tick() },
+      );
+      expect(replied.status).toBe(201);
+    }
+    const resolvedAt = tick();
+    const resolved = await handleOperatorStatus(
+      request(`/api/operator/tickets/${ticketId}/status`, operator, {
+        method: "POST",
+        body: JSON.stringify({ status: "resolved" }),
+      }),
+      ticketId,
+      { db: getDb(), now: resolvedAt },
+    );
+    expect(resolved.status).toBe(200);
+
+    const model = createStubModel([
+      step([textBlock("Good to hear from you.")], "end_turn"),
+    ]);
+    const next = await send(
+      customer,
+      model,
+      NEXT,
+      conversationId,
+      requestTime?.(resolvedAt),
+    );
+    expect(next.events.at(-1)?.type).toBe("done");
+    return { handoffModel, model, customer, conversationId };
+  }
+
+  function expectOnlyTheFact(handoffModel: StubModel, model: StubModel) {
+    expect(systemOf(handoffModel)[1].text).not.toContain("already resolved");
+    const system = systemOf(model);
+    expect(system).toHaveLength(2);
+    const [dateLine, ...facts] = system[1].text.split("\n");
+    expect(dateLine).toMatch(/^Current date and time at the theatre: /);
+    expect(facts).toEqual([RESOLVED_LINE]);
+    for (const text of [REASON, SUMMARY, COMPLAINT, OPERATOR_TEXT, NEXT]) {
+      expect(JSON.stringify(system)).not.toContain(text);
+    }
+  }
+
+  it(
+    "I2: with an operator reply",
+    async () => {
+      const { handoffModel, model } = await nextTurnAfterResolve(OPERATOR_TEXT);
+      expectOnlyTheFact(handoffModel, model);
+      expect(model.requests[0].messages).toEqual([
+        { role: "user", content: COMPLAINT },
+        { role: "assistant", content: `Duty manager: ${OPERATOR_TEXT}` },
+        MARKER,
+        { role: "user", content: NEXT },
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "I3: without a reply, the marker separates the complaint from the next message",
+    async () => {
+      const { handoffModel, model } = await nextTurnAfterResolve(null);
+      expectOnlyTheFact(handoffModel, model);
+      expect(model.requests[0].messages).toEqual([
+        { role: "user", content: COMPLAINT },
+        MARKER,
+        { role: "user", content: NEXT },
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "I4: a request taken just before the resolve that runs as bot has the marker before its message, also on the next turn",
+    async () => {
+      const { handoffModel, model, customer, conversationId } =
+        await nextTurnAfterResolve(
+          null,
+          (resolvedAt) => new Date(resolvedAt.getTime() - 1),
+        );
+      expectOnlyTheFact(handoffModel, model);
+      const marked = [
+        { role: "user", content: COMPLAINT },
+        MARKER,
+        { role: "user", content: NEXT },
+      ];
+      expect(model.requests[0].messages).toEqual(marked);
+
+      const later = createStubModel([
+        step([textBlock("You're welcome.")], "end_turn"),
+      ]);
+      await send(customer, later, "Thank you.", conversationId);
+      expect(later.requests[0].messages).toEqual([
+        ...marked,
+        { role: "assistant", content: "Good to hear from you." },
+        { role: "user", content: "Thank you." },
+      ]);
     },
     TIMEOUT,
   );

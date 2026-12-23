@@ -448,11 +448,19 @@ describe("saving the user message", () => {
       expect(args.userId).toBe(await userIdOf("a"));
       expect(args.conversationId).toBe(first.conversationId);
       expect(args.messages).toEqual([
-        { role: "user", text: "First question" },
-        { role: "assistant", text: "First answer" },
-        { role: "user", text: "Second question" },
-        { role: "assistant", text: "Second answer" },
-        { role: "user", text: "Third question" },
+        { role: "user", text: "First question", createdAt: expect.any(Date) },
+        {
+          role: "assistant",
+          text: "First answer",
+          createdAt: expect.any(Date),
+        },
+        { role: "user", text: "Second question", createdAt: expect.any(Date) },
+        {
+          role: "assistant",
+          text: "Second answer",
+          createdAt: expect.any(Date),
+        },
+        { role: "user", text: "Third question", createdAt: expect.any(Date) },
       ]);
     },
     TIMEOUT,
@@ -553,6 +561,7 @@ describe("a repeated clientMessageId", () => {
           store: {
             findConversation: store.findConversation,
             listLoggedSupportTickets: async () => [],
+            listResolvedHandoffTimes: async () => [],
             saveAssistantTurn: async () => {
               throw Object.assign(new Error("connection lost"), {
                 code: "P1001",
