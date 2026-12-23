@@ -170,7 +170,7 @@ A short gold rule with a small flourish in the middle, inline SVG (150 × 14), `
 
 ### 5.6 Event card
 
-On the pinstripe. Header (§5.1): hall and genre label, script word "Now showing", Prata title; when group with the gold time. Then the flourish, the description (Inter), a divider row, and a footer: "Seats from" label and the price in Prata. All data comes from the tool result; times and dates are formatted by code (relative wording such as "Tomorrow", London time).
+On the pinstripe. Header (§5.1): hall and genre label, script word "Now showing", Prata title; when group with the gold time. A long word in the title breaks inside the card at 320px: `hyphens: auto` (the page is `lang="en"`) with `overflow-wrap: anywhere` as the fallback where the browser has no hyphenation (seen on the US-17b preview: "Cartographer's" at `display` size overflowed a 320px card by 14px). Then the flourish, the description (Inter), a divider row, and a footer: "Seats from" label and the price in Prata. All data comes from the tool result; times and dates are formatted by code (relative wording such as "Tomorrow", London time).
 
 ### 5.7 Ticket card
 
