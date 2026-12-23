@@ -383,6 +383,16 @@ describe("conversation", () => {
     ]);
   });
 
+  // US-17b preview fixes (round 2, review item 3): label style is Inter;
+  // an h3 takes Prata from the base layer unless set (DESIGN.md §5.15).
+  it("sets the Conversation heading and the composer's label in Inter", () => {
+    const h3s = all(renderView(view()), "h3");
+    const conversation = h3s.find((h3) => text(h3) === "Conversation") ?? "";
+    const reply = h3s.find((h3) => text(h3) === "Reply to Emma Carter") ?? "";
+    expect(conversation).toMatch(/class="[^"]*\bfont-sans\b/);
+    expect(reply).toMatch(/class="[^"]*\bfont-sans\b/);
+  });
+
   it("keeps line breaks in message text", () => {
     const html = renderView(view());
     const operator = conversationItems(html)[5];

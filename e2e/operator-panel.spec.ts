@@ -799,6 +799,40 @@ test("US-17b: from lg the page scrolls under the sticky header band, and the que
   ).toBeInViewport();
   const column = await queue(panel).boundingBox();
   expect(column!.y).toBeCloseTo(band!.y + band!.height, 0);
+  // Review item 4: only the list scrolls, inside a column that ends at or
+  // above the window's bottom (the four samples and the handoff overflow
+  // it at 600px).
+  expect(
+    await queue(panel)
+      .getByRole("list")
+      .evaluate((el) => el.scrollHeight > el.clientHeight),
+  ).toBe(true);
+  expect(column!.y + column!.height).toBeLessThanOrEqual(600 + 0.5);
+});
+
+// Review item 2: a failed Refresh while the page is scrolled down brings
+// its error into view under the sticky band; focus stays on Refresh.
+test("US-17b: a failed Refresh while scrolled down brings its error into view", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 3);
+  await panel.evaluate(scrollToEnd);
+  await expect
+    .poll(() => panel.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  await panel.route("**/api/operator/tickets", (route) =>
+    route.fulfill({ status: 500, json: { error: "x" } }),
+  );
+  await refreshButton(panel).click();
+  const error = panel.getByRole("main").getByText(CHAT_ERROR, { exact: true });
+  await expect(error).toBeVisible();
+  await expect(error).toBeInViewport({ ratio: 1 });
+  const band = await header(panel).boundingBox();
+  const box = await error.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(band!.y + band!.height);
+  await expect(refreshButton(panel)).toBeFocused();
 });
 
 test("US-17b: on a phone the header band stays at the top while the page scrolls", async ({

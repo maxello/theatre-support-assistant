@@ -152,6 +152,26 @@ export function OperatorPanel({
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
+  // A failed refresh scrolled down would show its error above the banner,
+  // out of view: it is brought into view under the sticky band (the top
+  // scroll padding is the band's height); focus does not move.
+  const refreshErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refreshFailed) {
+      refreshErrorRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [refreshFailed]);
+  // Focus stays where it was across a refresh: back on the control that
+  // started it, if that is still on the page.
+  const refocusAfterRefresh = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (refreshing) return;
+    const element = refocusAfterRefresh.current;
+    refocusAfterRefresh.current = null;
+    if (element?.isConnected && document.activeElement !== element) {
+      element.focus({ preventScroll: true });
+    }
+  }, [refreshing]);
   const [confirming, setConfirming] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -312,6 +332,12 @@ export function OperatorPanel({
   }
 
   async function refresh() {
+    // The clicked control (Refresh or "Try again") is disabled during the
+    // request, which takes focus from it; focus goes back afterwards.
+    refocusAfterRefresh.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     setRefreshing(true);
     setRefreshFailed(false);
     const result = await request("/api/operator/tickets");
@@ -460,9 +486,9 @@ export function OperatorPanel({
       <main className="flex flex-1 flex-col px-4 pt-4 lg:px-6">
         <h1 className="sr-only">Operator panel</h1>
         {/* A failed refresh: on the page below the band, above the banner
-            (DESIGN.md §5.15). */}
+            (DESIGN.md §5.15), scrolled into view when it appears. */}
         {refreshFailed && (
-          <div className="mb-4">
+          <div ref={refreshErrorRef} className="mb-4">
             <ErrorFrame
               role="status"
               text={CHAT_ERROR}

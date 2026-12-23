@@ -277,7 +277,7 @@ function Ticket(props: OperatorTicketPaneProps & { view: TicketView }) {
         </div>
       </div>
       <div className={composer ? "pb-6" : ""}>
-        <h3 className={`mt-6 ${label}`}>Conversation</h3>
+        <h3 className={`mt-6 font-sans ${label}`}>Conversation</h3>
         <OperatorConversation conversation={view.conversation} />
         {replySent && (
           <div id={OPERATOR_FOCUS_IDS.hint} className="mt-6">
