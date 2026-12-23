@@ -613,3 +613,29 @@ test("US-5: an auto-scrolled message keeps the top scroll padding under the head
   };
   await expect.poll(gap).toBeGreaterThanOrEqual(padding.top - 1);
 });
+
+// The error frame (DESIGN.md §5.10): both lines inside its box. `reach` is
+// how far the outline goes past the box (negative: inside it).
+const frameLines = (el: Element) => {
+  const style = getComputedStyle(el);
+  return {
+    border: `${style.borderTopStyle} ${style.borderTopWidth}`,
+    outline: `${style.outlineStyle} ${style.outlineWidth}`,
+    reach: parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth),
+  };
+};
+const FRAME_INSIDE = { border: "solid 1px", outline: "solid 1px", reach: -4 };
+
+test("US-17b: the chat's error frame draws both lines inside its box", async ({
+  page,
+}) => {
+  await page.route("**/api/chat", (route) =>
+    route.fulfill({ status: 500, json: { error: "Something went wrong" } }),
+  );
+  await openChatAs(page, "Emma Carter");
+  await composer(page).fill("Hello there");
+  await sendButton(page).click();
+  const text = page.getByText(ERROR_TEXT, { exact: true });
+  await expect(text).toBeVisible();
+  expect(await text.locator("..").evaluate(frameLines)).toEqual(FRAME_INSIDE);
+});

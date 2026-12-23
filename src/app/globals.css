@@ -693,8 +693,8 @@
     cursor: not-allowed;
   }
 
-  /* The operator queue column from lg (DESIGN.md §5.15): sticky under the
-     header band and at most the rest of the window, so only its list
+  /* The operator queue column from lg (DESIGN.md §5.15): sticky 24px under
+     the header band and at most the rest of the window, so only its list
      scrolls. --operator-band is the band's measured height, set by the
      panel; until then the band's one-row height (its paddings, holes and
      the label and name lines). */
@@ -708,8 +708,8 @@
         )
       );
       position: sticky;
-      top: calc(var(--band) + 1rem);
-      max-height: calc(100dvh - var(--band) - 1rem);
+      top: calc(var(--band) + 1.5rem);
+      max-height: calc(100dvh - var(--band) - 1.5rem);
     }
   }
 

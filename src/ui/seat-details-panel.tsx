@@ -4,6 +4,7 @@
 // text is React text (escaped).
 
 import { CHAT_ERROR } from "./chat-controller";
+import { ErrorFrame } from "./error-frame";
 import {
   loadingFactRows,
   seatFactRows,
@@ -66,14 +67,8 @@ function PanelBody({
     case "not_found":
       return <p>We couldn&apos;t find that seat.</p>;
     case "error":
-      return (
-        <div className="flex flex-col items-start gap-3 border border-paper-muted p-4 outline-1 outline-offset-3 outline-paper-muted">
-          <p className="font-semibold">{CHAT_ERROR}</p>
-          <button type="button" onClick={onRetry}>
-            Try again
-          </button>
-        </div>
-      );
+      // No role: the panel itself is the live region.
+      return <ErrorFrame text={CHAT_ERROR} onRetry={onRetry} />;
     case "loaded":
       return (
         <dl className="seat-facts">

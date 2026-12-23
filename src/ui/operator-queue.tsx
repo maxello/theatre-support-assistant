@@ -149,11 +149,14 @@ export function OperatorQueue({
       {shown.length === 0 ? (
         <p className="mt-4 text-paper-muted">No tickets match these filters.</p>
       ) : (
-        <ul className="mt-3 space-y-2.5 p-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
+        // The list reaches 5px past the rows, so it does not clip their
+        // focus ring; from lg up to the divider line on the right, where the
+        // rows' fixed width leaves room for a scrollbar.
+        <ul className="-mx-1.25 mt-2.75 space-y-2.5 p-1.25 lg:-mr-6 lg:min-h-0 lg:pr-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
           {shown.map((ticket) => {
             const open = ticket.id === openId;
             return (
-              <li key={ticket.id}>
+              <li key={ticket.id} className="lg:w-80">
                 <button
                   type="button"
                   id={queueRowId(ticket.id)}

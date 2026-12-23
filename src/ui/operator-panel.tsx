@@ -562,12 +562,13 @@ export function OperatorPanel({
         signOutFailed={signOut.failed}
         onSignOut={signOut.signOut}
       />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-4">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-4 lg:pt-6">
         <h1 className="sr-only">Operator panel</h1>
         {/* A failed refresh: on the page below the band, above the banner
-            (DESIGN.md §5.15), scrolled into view when it appears. */}
+            (DESIGN.md §5.15), scrolled into view when it appears; from lg
+            it stops 24px under the band. */}
         {refreshFailed && (
-          <div ref={refreshErrorRef} className="mb-4">
+          <div ref={refreshErrorRef} className="mb-4 lg:mb-6 lg:scroll-mt-6">
             <ErrorFrame
               role="status"
               text={CHAT_ERROR}
@@ -579,9 +580,12 @@ export function OperatorPanel({
         <p className="border-l border-paper-muted pl-3 text-small text-paper">
           {BANNER}
         </p>
-        <div className="mt-5 flex flex-1 flex-col gap-8 lg:flex-row">
+        {/* From lg the divider lines (DESIGN.md §5.15) are borders: the
+            row's top edge and the ticket column's left edge, 24px from
+            everything around them. */}
+        <div className="mt-5 flex flex-1 flex-col gap-8 lg:mt-6 lg:flex-row lg:gap-0 lg:border-t lg:border-paper">
           <div
-            className={`operator-queue lg:flex lg:flex-col lg:self-start ${view === "queue" ? "flex flex-col pb-6 lg:pb-0" : "hidden"}`}
+            className={`operator-queue lg:mt-6 lg:mr-6 lg:flex lg:flex-col lg:self-start ${view === "queue" ? "flex flex-col pb-6 lg:pb-0" : "hidden"}`}
           >
             <OperatorQueue
               items={queue}
@@ -593,7 +597,7 @@ export function OperatorPanel({
             />
           </div>
           <div
-            className={`min-w-0 flex-1 lg:flex lg:flex-col ${view === "ticket" ? "flex flex-col" : "hidden"}`}
+            className={`min-w-0 flex-1 lg:flex lg:flex-col lg:border-l lg:border-paper lg:pt-6 lg:pl-6 ${view === "ticket" ? "flex flex-col" : "hidden"}`}
           >
             <OperatorTicketPane
               state={pane}

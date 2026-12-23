@@ -2025,3 +2025,32 @@ for (const details of ["the hint", "another seat's details"]) {
     await expectRingInMap(dialogSeat(dialog, s), ".seat-selected-ring");
   });
 }
+
+// The error frame (DESIGN.md §5.10): both lines inside its box. `reach` is
+// how far the outline goes past the box (negative: inside it).
+const frameLines = (el: Element) => {
+  const style = getComputedStyle(el);
+  return {
+    border: `${style.borderTopStyle} ${style.borderTopWidth}`,
+    outline: `${style.outlineStyle} ${style.outlineWidth}`,
+    reach: parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth),
+  };
+};
+const FRAME_INSIDE = { border: "solid 1px", outline: "solid 1px", reach: -4 };
+
+test("US-17b: the seat details' error frame draws both lines inside its box", async ({
+  page,
+}) => {
+  const m = expectedMap();
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  const card = mapCard(page, m);
+  const [broken] = m.available;
+  await page.route(`**${broken.path}`, (route) =>
+    route.fulfill({ status: 500, json: { error: "Something went wrong" } }),
+  );
+  await seat(page, m, broken.name).click();
+  const text = panel(card).getByText(CHAT_ERROR, { exact: true });
+  await expect(text).toBeVisible();
+  expect(await text.locator("..").evaluate(frameLines)).toEqual(FRAME_INSIDE);
+});

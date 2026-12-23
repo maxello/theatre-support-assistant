@@ -799,8 +799,8 @@ test("US-17b: from lg the page scrolls under the sticky header band, and the que
     queue(panel).getByRole("heading", { level: 2 }),
   ).toBeInViewport();
   const column = await queue(panel).boundingBox();
-  // Round 3: 16px between the band and the column while scrolled.
-  expect(column!.y).toBeCloseTo(band!.y + band!.height + 16, 0);
+  // Divider lines: 24px between the band and the column while scrolled.
+  expect(column!.y).toBeCloseTo(band!.y + band!.height + 24, 0);
   // Review item 4: only the list scrolls, inside a column that ends at or
   // above the window's bottom (the four samples and the handoff overflow
   // it at 600px).
@@ -1544,7 +1544,7 @@ test("US-17b: a 409 reply error has no 'Try again'; emptying the draft or a new 
   await expect(replyInLog(panel, "One moment, please.")).toHaveCount(1);
 });
 
-test("US-17b: from lg the queue column starts level with the ticket and keeps 16px under the band while scrolled", async ({
+test("US-17b: from lg the queue column starts level with the ticket and keeps 24px under the band while scrolled", async ({
   context,
 }) => {
   const { panel } = await handOffAndOpenPanel(context);
@@ -1563,7 +1563,7 @@ test("US-17b: from lg the queue column starts level with the ticket and keeps 16
   const heading = await queue(panel)
     .getByRole("heading", { level: 2 })
     .boundingBox();
-  expect(heading!.y - (band!.y + band!.height)).toBeCloseTo(16, 0);
+  expect(heading!.y - (band!.y + band!.height)).toBeCloseTo(24, 0);
 
   // The list scrolls to its last row, whole and within the window.
   await queue(panel)
@@ -1819,3 +1819,259 @@ test("US-17b: a sign-out answered after leaving the panel does not take the chat
   await expect(send).toBeEnabled();
   await expect(panel).toHaveURL("/chat");
 });
+
+// US-17b divider lines (DESIGN.md §5.15 "Divider lines", "Queue column",
+// §5.10 "Error"; Decision log "US-17b divider lines"). The lines have no
+// role, so they are found by what is drawn: a solid border in the paper
+// colour on exactly one side of an element. Boxes (tags, the composer's
+// slot) have four. Positions are relative to the document.
+
+interface DividerLine {
+  axis: "horizontal" | "vertical";
+  x: number;
+  y: number;
+  length: number;
+  thickness: number;
+}
+
+const dividerLines = (page: Page): Promise<DividerLine[]> =>
+  page.getByRole("main").evaluate((main) => {
+    const PAPER = "rgb(243, 233, 215)";
+    const lines: DividerLine[] = [];
+    for (const el of [main, ...main.querySelectorAll("*")]) {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0) continue;
+      const style = getComputedStyle(el);
+      const drawn = (["top", "right", "bottom", "left"] as const).filter(
+        (side) =>
+          parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0,
+      );
+      if (drawn.length !== 1) continue;
+      const [side] = drawn;
+      if (
+        style.getPropertyValue(`border-${side}-color`) !== PAPER ||
+        style.getPropertyValue(`border-${side}-style`) !== "solid"
+      ) {
+        continue;
+      }
+      const thickness = parseFloat(
+        style.getPropertyValue(`border-${side}-width`),
+      );
+      const horizontal = side === "top" || side === "bottom";
+      lines.push({
+        axis: horizontal ? "horizontal" : "vertical",
+        x: scrollX + (side === "right" ? box.right - thickness : box.left),
+        y: scrollY + (side === "bottom" ? box.bottom - thickness : box.top),
+        length: horizontal ? box.width : box.height,
+        thickness,
+      });
+    }
+    return lines;
+  });
+
+// The two lines; fails if there are others or one is missing.
+async function bothLines(page: Page) {
+  const lines = await dividerLines(page);
+  expect(lines.map((line) => line.axis).sort()).toEqual([
+    "horizontal",
+    "vertical",
+  ]);
+  return {
+    horizontal: lines.find((line) => line.axis === "horizontal")!,
+    vertical: lines.find((line) => line.axis === "vertical")!,
+  };
+}
+
+function expectPx(actual: number, expected: number, what: string) {
+  expect(
+    Math.abs(actual - expected),
+    `${what}: ${actual}px, expected ${expected}px`,
+  ).toBeLessThanOrEqual(1);
+}
+
+async function boxOf(locator: Locator) {
+  return (await locator.boundingBox())!;
+}
+const bottomOf = (box: { y: number; height: number }) => box.y + box.height;
+
+test("US-17b: at 1280px every gap around the divider lines is 24px, at rest, scrolled and with a refresh error", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 3);
+  await panel.evaluate(() => window.scrollTo(0, 0));
+  const banner = panel.getByText(BANNER_TEXT, { exact: true });
+  const heading = queue(panel).getByRole("heading", { level: 2 });
+  const error = statusWith(panel, CHAT_ERROR);
+
+  const expectBannerToColumns = async () => {
+    const { horizontal } = await bothLines(panel);
+    const below = horizontal.y + horizontal.thickness;
+    expectPx(horizontal.y - bottomOf(await boxOf(banner)), 24, "banner-line");
+    expectPx((await boxOf(heading)).y - below, 24, "line-queue");
+    expectPx((await boxOf(pane(panel))).y - below, 24, "line-ticket");
+  };
+  const expectSides = async () => {
+    const { vertical } = await bothLines(panel);
+    const filter = await boxOf(typeFilter(panel));
+    const ticket = await boxOf(pane(panel));
+    expectPx(vertical.x - (filter.x + filter.width), 24, "queue-line");
+    expectPx(
+      ticket.x - (vertical.x + vertical.thickness),
+      24,
+      "vertical line-ticket",
+    );
+  };
+  const band = async () => bottomOf(await boxOf(header(panel)));
+
+  // At rest.
+  expect(await panel.evaluate(() => window.scrollY)).toBe(0);
+  expectPx((await boxOf(banner)).y - (await band()), 24, "band-banner");
+  await expectBannerToColumns();
+  await expectSides();
+
+  // Scrolled: the queue column sticks under the band.
+  await panel.evaluate(scrollToEnd);
+  await expect
+    .poll(() => panel.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  expectPx((await boxOf(heading)).y - (await band()), 24, "band-queue");
+  await expectSides();
+
+  // A failed refresh on the scrolled page: the error stops 24px under the
+  // band, not flush with it.
+  await panel.route(QUEUE_URL, (route) =>
+    route.fulfill({ status: 500, json: { error: "x" } }),
+  );
+  await refreshButton(panel).click();
+  await expect(error).toBeInViewport({ ratio: 1 });
+  expectPx((await boxOf(error)).y - (await band()), 24, "band-error");
+  expectPx(
+    (await boxOf(banner)).y - bottomOf(await boxOf(error)),
+    24,
+    "error-banner",
+  );
+  await expectBannerToColumns();
+  await expectSides();
+});
+
+test("US-17b: at 1280px a line under the banner spans the column and a line between queue and ticket reaches the page's bottom", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const expectLines = async () => {
+    const { horizontal, vertical } = await bothLines(panel);
+    expect(horizontal.thickness).toBe(1);
+    expect(vertical.thickness).toBe(1);
+    expectPx(horizontal.x, 144, "horizontal line's left end");
+    expectPx(horizontal.x + horizontal.length, 1136, "its right end");
+    expectPx(vertical.y, horizontal.y, "vertical line's top");
+    expectPx(
+      vertical.y + vertical.length,
+      await panel.evaluate(() => document.documentElement.scrollHeight),
+      "vertical line's bottom",
+    );
+  };
+
+  // A short ticket in a tall window: the page's bottom is the window's.
+  await panel.setViewportSize({ width: 1280, height: 1400 });
+  await expect(replyField(panel)).toBeVisible();
+  expect(await panel.evaluate(pageScrolls)).toBe(false);
+  await expectLines();
+
+  // A long ticket: the page scrolls.
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 3);
+  await panel.evaluate(() => window.scrollTo(0, 0));
+  expect(await panel.evaluate(pageScrolls)).toBe(true);
+  await expectLines();
+});
+
+test("US-17b: below lg there are no divider lines, in either view", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  // From lg they are there, so an empty result below means "no lines".
+  await panel.setViewportSize({ width: 1024, height: 768 });
+  await bothLines(panel);
+
+  await panel.setViewportSize({ width: 1023, height: 768 });
+  await expect(backToQueue(panel)).toBeVisible();
+  expect(await dividerLines(panel)).toEqual([]);
+  await backToQueue(panel).click();
+  await expect(queue(panel)).toBeVisible();
+  await expect(rows(panel).first()).toBeVisible();
+  expect(await dividerLines(panel)).toEqual([]);
+});
+
+test("US-17b: the queue rows have the filters' left and right edges and start 16px below them", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const expectRowEdges = async (where: string) => {
+    const row = await boxOf(rows(panel).first().getByRole("button"));
+    const status = await boxOf(statusFilter(panel));
+    const type = await boxOf(typeFilter(panel));
+    expect(row.x, `${where}: left edge`).toBeCloseTo(status.x, 0);
+    expect(row.x + row.width, `${where}: right edge`).toBeCloseTo(
+      type.x + type.width,
+      0,
+    );
+    expectPx(row.y - bottomOf(status), 16, `${where}: filters-first row`);
+  };
+  // From lg the list's own box reaches 5px past the rows on the left (the
+  // focus ring) and up to the divider line on the right (a scrollbar).
+  const expectListReach = async (where: string) => {
+    const list = await boxOf(queue(panel).getByRole("list"));
+    const row = await boxOf(rows(panel).first().getByRole("button"));
+    const { vertical } = await bothLines(panel);
+    expectPx(row.x - list.x, 5, `${where}: list's reach on the left`);
+    expectPx(list.x + list.width, vertical.x, `${where}: list's right edge`);
+  };
+  const listOverflows = () =>
+    queue(panel)
+      .getByRole("list")
+      .evaluate((el) => el.scrollHeight > el.clientHeight);
+
+  await panel.setViewportSize({ width: 1280, height: 1400 });
+  await expect(rows(panel)).toHaveCount(SEED_ROWS.length + 1);
+  expect(await listOverflows()).toBe(false);
+  await expectRowEdges("1280px");
+  await expectListReach("1280px");
+
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  expect(await listOverflows()).toBe(true);
+  await expectRowEdges("1280px, overflowing list");
+  await expectListReach("1280px, overflowing list");
+
+  await panel.setViewportSize({ width: 360, height: 640 });
+  await backToQueue(panel).click();
+  await expect(rows(panel).first()).toBeVisible();
+  await expectRowEdges("360px");
+});
+
+test("US-17b: the panel's error frame draws both lines inside its box", async ({
+  page,
+}) => {
+  await openPanel(page);
+  await page.route(QUEUE_URL, (route) =>
+    route.fulfill({ status: 500, json: { error: "x" } }),
+  );
+  await refreshButton(page).click();
+  const text = page.getByRole("main").getByText(CHAT_ERROR, { exact: true });
+  await expect(text).toBeVisible();
+  expect(await text.locator("..").evaluate(frameLines)).toEqual(FRAME_INSIDE);
+});
+
+// The error frame's two lines; `reach` is how far the outline goes past the
+// box (negative: inside it).
+const frameLines = (el: Element) => {
+  const style = getComputedStyle(el);
+  return {
+    border: `${style.borderTopStyle} ${style.borderTopWidth}`,
+    outline: `${style.outlineStyle} ${style.outlineWidth}`,
+    reach: parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth),
+  };
+};
+const FRAME_INSIDE = { border: "solid 1px", outline: "solid 1px", reach: -4 };
