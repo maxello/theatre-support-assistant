@@ -215,12 +215,13 @@ describe("createPrismaStore", () => {
   });
 });
 
-// Decision log "Resolved handoffs in the prompt".
-describe("countResolvedHandoffs", () => {
+// Decision log "Resolve marker in the history".
+describe("listResolvedHandoffTimes", () => {
   const addTicket = (
     conversation: { id: string; visitorId: string },
     type: "ticket" | "handoff",
     status: "open" | "in_progress" | "resolved",
+    resolvedAt: Date | null = null,
   ) =>
     getDb().supportTicket.create({
       data: {
@@ -234,34 +235,39 @@ describe("countResolvedHandoffs", () => {
         summaryEn: "Summary",
         originalText: "Text",
         createdAt: NOW,
+        resolvedAt,
       },
     });
 
-  it("ST1: counts only the resolved handoffs of this conversation and user", async () => {
+  it("ST1: the resolve times of this conversation's and user's resolved handoffs only, oldest first", async () => {
     const store = createPrismaStore(getDb());
     const conversation = await createConversation();
     const other = await createConversation();
-    await addTicket(conversation, "handoff", "resolved");
-    await addTicket(conversation, "handoff", "resolved");
-    await addTicket(conversation, "ticket", "resolved");
+    // Inserted newest first.
+    await addTicket(conversation, "handoff", "resolved", at(20 * MINUTE));
+    await addTicket(conversation, "handoff", "resolved", at(10 * MINUTE));
+    await addTicket(conversation, "ticket", "resolved", at(15 * MINUTE));
     await addTicket(conversation, "ticket", "open");
     const unresolved = await addTicket(conversation, "handoff", "open");
-    await addTicket(other, "handoff", "resolved");
+    await addTicket(other, "handoff", "resolved", at(5 * MINUTE));
 
-    expect(await store.countResolvedHandoffs(conversation.id, personaId)).toBe(
-      2,
-    );
+    const expected = [at(10 * MINUTE), at(20 * MINUTE)];
+    expect(
+      await store.listResolvedHandoffTimes(conversation.id, personaId),
+    ).toEqual(expected);
     await getDb().supportTicket.update({
       where: { id: unresolved.id },
       data: { status: "in_progress" },
     });
-    expect(await store.countResolvedHandoffs(conversation.id, personaId)).toBe(
-      2,
-    );
-    expect(await store.countResolvedHandoffs(other.id, personaId)).toBe(1);
     expect(
-      await store.countResolvedHandoffs(conversation.id, otherPersonaId),
-    ).toBe(0);
+      await store.listResolvedHandoffTimes(conversation.id, personaId),
+    ).toEqual(expected);
+    expect(await store.listResolvedHandoffTimes(other.id, personaId)).toEqual([
+      at(5 * MINUTE),
+    ]);
+    expect(
+      await store.listResolvedHandoffTimes(conversation.id, otherPersonaId),
+    ).toEqual([]);
   });
 });
 

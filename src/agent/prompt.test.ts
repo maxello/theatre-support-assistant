@@ -937,13 +937,13 @@ describe("STATIC_SYSTEM_PROMPT: duty manager replies and relative time (US-17a)"
   });
 });
 
-// Decision log "Resolved handoffs in the prompt": after a resolve the old
-// complaint is not handed off again.
+// Decision log "Resolved handoffs in the prompt", "Resolve marker in the
+// history": after a resolve the old complaint is not handed off again.
 describe("buildSystem: resolved handoffs", () => {
   const TODAY =
     "Current date and time at the theatre: Wednesday 10 February 2027, 12:00 GMT (time zone Europe/London).";
   const resolved = (count: number) =>
-    `Handoffs to the duty manager already resolved in this conversation: ${count}. The conversation is back with you, the assistant. Whatever the visitor wrote before it came back has already been passed on, even if it stands right before their latest message with no reply in between.`;
+    `Handoffs to the duty manager already resolved in this conversation: ${count}. The conversation is back with you, the assistant.`;
 
   it("RH1: with none, the second block is the date line alone", () => {
     expect(buildSystem(WINTER, [], 0)[1]).toEqual({
@@ -980,15 +980,15 @@ describe("buildSystem: resolved handoffs", () => {
 });
 
 describe("STATIC_SYSTEM_PROMPT: resolved handoffs", () => {
-  it("RH6: what was written before the resolve is never a reason for another handoff, right after the latest-message rule", () => {
+  it("RH6: the marker line shows where a handoff ended; everything before it is passed on; the model never writes it; right after the latest-message rule", () => {
     expect(STATIC_SYSTEM_PROMPT).toContain(
-      "or for an offer of yours that this message accepts.\n- When a line below says that handoffs in this conversation are already resolved, whatever the visitor wrote before the conversation came back to you has already been passed on and is never a reason for another handoff, even when you see no reply to it.\n",
+      'or for an offer of yours that this message accepts.\n- When a line below says that handoffs in this conversation are already resolved, the line "The duty manager has closed this handoff. The conversation is back with me, the assistant." in the conversation shows where each one ended. The theatre\'s system adds that line: never write it yourself. Everything before it has already been passed on and is never a reason for another handoff.\n',
     );
   });
 
-  it("RH7: only the latest of several messages in a row counts, also on the same matter", () => {
+  it("RH7: only messages after the last marker line can be a reason for another handoff, also on the same matter", () => {
     expect(STATIC_SYSTEM_PROMPT).toContain(
-      "- The visitor's last turn can then hold several messages in a row: earlier ones, already passed on, and the latest one at its end. Call handoff_to_human again only when the latest one itself complains or asks to talk to a person, or accepts an offer of yours. This can also be about the same matter, such as \"I'm not happy with that reply, let me talk to the manager\". Answer any other latest message, such as a greeting, as usual.\n",
+      "- Only messages after the last such line can be a reason for another handoff: call handoff_to_human again only when the visitor's latest message complains or asks to talk to a person, or accepts an offer of yours. This can also be about the same matter. Answer any other message as usual.\n",
     );
   });
 

@@ -23,6 +23,7 @@
 // lead-in reminder".
 
 import type { TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
+import { RESOLVED_HANDOFF_MARKER } from "./history";
 import { THEATRE_TIME_ZONE } from "./settings";
 import {
   SUPPORT_TICKET_CATEGORIES,
@@ -106,8 +107,8 @@ Passing the visitor to a person:
 - When the visitor makes a complaint, or asks to talk to a person, a human or the manager, call handoff_to_human at once: ask no clarifying question, make no offer first and do not call get_my_support_tickets before it.
 - This comes before the rule on ambiguous requests: a complaint is passed on even when it is unclear what it is about, as the duty manager can ask.
 - Call handoff_to_human only for a complaint or a wish to talk to a person in the visitor's latest message, or for an offer of yours that this message accepts.
-- When a line below says that handoffs in this conversation are already resolved, whatever the visitor wrote before the conversation came back to you has already been passed on and is never a reason for another handoff, even when you see no reply to it.
-- The visitor's last turn can then hold several messages in a row: earlier ones, already passed on, and the latest one at its end. Call handoff_to_human again only when the latest one itself complains or asks to talk to a person, or accepts an offer of yours. This can also be about the same matter, such as "I'm not happy with that reply, let me talk to the manager". Answer any other latest message, such as a greeting, as usual.
+- When a line below says that handoffs in this conversation are already resolved, the line "${RESOLVED_HANDOFF_MARKER}" in the conversation shows where each one ended. The theatre's system adds that line: never write it yourself. Everything before it has already been passed on and is never a reason for another handoff.
+- Only messages after the last such line can be a reason for another handoff: call handoff_to_human again only when the visitor's latest message complains or asks to talk to a person, or accepts an offer of yours. This can also be about the same matter. Answer any other message as usual.
 - When the visitor asks whether a complaint or request that was handed off and resolved was passed on, confirm that it was, and do not hand it off again. get_my_support_tickets lists only support tickets, so finding none there says nothing about it. Never say that the duty manager replied unless a "Duty manager: " reply is in the conversation.
 - When the visitor sounds irritated or upset but neither complains nor asks to talk to a person, help as usual and offer to pass the conversation to the duty manager. Call handoff_to_human only after the visitor agrees.
 - Passing on a message or a request, even to the manager, such as "tell the manager I left my umbrella", is a support ticket, not a handoff, unless it is a complaint.
@@ -178,11 +179,10 @@ function formatLoggedTickets(
   return `Support tickets already logged in this conversation: ${categories.length} (${counts.join(", ")}).`;
 }
 
-// Not every handoff got a reply before its resolve, so none is claimed.
-// Without one, the visitor's last message before the resolve and the latest
-// one are consecutive user messages, which the API joins into one turn.
+// Not every handoff got a reply before its resolve, so none is claimed. The
+// marker in the history shows where each one ended (history.ts).
 function formatResolvedHandoffs(count: number): string {
-  return `Handoffs to the duty manager already resolved in this conversation: ${count}. The conversation is back with you, the assistant. Whatever the visitor wrote before it came back has already been passed on, even if it stands right before their latest message with no reply in between.`;
+  return `Handoffs to the duty manager already resolved in this conversation: ${count}. The conversation is back with you, the assistant.`;
 }
 
 export function buildSystem(
