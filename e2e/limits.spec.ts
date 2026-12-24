@@ -7,11 +7,14 @@ import { noticeText } from "../src/server/limits/notice";
 // chat"; plan E1-E3, D8). Limits are reached with real usage_counters rows
 // on theatre_test, never a bypass: a test adds SATURATE to a counter of
 // today (UTC, the database clock) and subtracts it in `finally`, so the
-// counts earlier specs made are restored and no other spec runs against a
-// saturated row (1 worker, serial). The global setup clears usage_counters
-// after an interrupted run. SATURATE is at least any valid limit value (the
-// config caps them at 1e9). Known edge: a test that straddles midnight UTC
-// may write one day and read the next.
+// counts earlier specs made are restored. No other test runs against a
+// saturated row: Playwright's built-in `-exclusive-` lock runs each test here
+// only when no other test is running, these four included. The global setup
+// clears usage_counters after an interrupted run. SATURATE is at least any
+// valid limit value (the config caps them at 1e9). Known edge: a test that
+// straddles midnight UTC may write one day and read the next.
+
+test.describe.configure({ lock: "-exclusive-" });
 
 const SATURATE = 1_000_000_000;
 const TODAY = `(now() AT TIME ZONE 'UTC')::date`;
