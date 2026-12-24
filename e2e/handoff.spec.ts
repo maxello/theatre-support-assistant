@@ -304,3 +304,81 @@ test("US-17b: /chat has one scrollbar: the log scrolls, the page does not", asyn
     ),
   ).toBe(true);
 });
+
+// Chat error scroll (Decision log "Chat error scroll"; DESIGN.md §5.11).
+const ERROR_TEXT = "Something went wrong on our side. Please try again.";
+
+const pageScroll = (page: Page) =>
+  page.evaluate(() => ({
+    y: window.scrollY,
+    overflows:
+      document.documentElement.scrollHeight >
+      document.documentElement.clientHeight,
+  }));
+
+// The whole error frame is in the visible log, with the log's bottom scroll
+// padding (16px) under it, above the composer band (the log's next sibling);
+// the log overflows and the page does not scroll. 1px for fractions.
+async function expectErrorInView(page: Page) {
+  const text = conversation(page).getByText(ERROR_TEXT, { exact: true });
+  await expect(text).toBeVisible();
+  const spaces = () =>
+    text.evaluate((el) => {
+      const frame = el.parentElement!.getBoundingClientRect();
+      const section = el.closest("section")!;
+      const log = section.getBoundingClientRect();
+      const band = section.nextElementSibling!.getBoundingClientRect();
+      return {
+        aboveFrame: frame.top - log.top,
+        underFrame: log.bottom - frame.bottom,
+        logToBand: band.top - log.bottom,
+      };
+    });
+  await expect
+    .poll(async () => (await spaces()).underFrame, {
+      message: "space under the error frame in the visible log",
+    })
+    .toBeGreaterThanOrEqual(15);
+  const { aboveFrame, logToBand } = await spaces();
+  expect(aboveFrame).toBeGreaterThanOrEqual(0);
+  expect(logToBand).toBeGreaterThanOrEqual(-1);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(
+    await conversation(page).evaluate(
+      (el) => el.scrollHeight > el.clientHeight,
+    ),
+  ).toBe(true);
+  expect(await pageScroll(page)).toEqual({ y: 0, overflows: false });
+}
+
+test("US-16b: in a handed-off conversation the error under the group is scrolled into view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openChatAsEmma(page);
+  // One long earlier message makes the log overflow.
+  const long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
+  await composer(page).fill(long);
+  await sendButton(page).click();
+  await expect(messages(page)).toHaveCount(2);
+  await expect(sendButton(page)).toBeEnabled();
+  await handOff(page);
+  await expect(panelLink(page)).toBeVisible(POLL_WAIT);
+
+  await page.route("**/api/chat", (route) =>
+    route.fulfill({ status: 500, json: { error: "Something went wrong" } }),
+  );
+  await composer(page).fill("Is anyone there?");
+  await sendButton(page).click();
+
+  await expectErrorInView(page);
+  // The error stands below the handoff group.
+  const linkBox = await panelLink(page).boundingBox();
+  const errorBox = await conversation(page)
+    .getByText(ERROR_TEXT, { exact: true })
+    .boundingBox();
+  expect(errorBox!.y).toBeGreaterThan(linkBox!.y + linkBox!.height);
+  await expect(composer(page)).toBeFocused();
+});
