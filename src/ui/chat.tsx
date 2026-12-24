@@ -38,6 +38,7 @@ import { ErrorFrame } from "./error-frame";
 import { HandoffGroup } from "./handoff-group";
 import { createHandoffPoller, type HandoffPoller } from "./handoff-poller";
 import { CustomerMessage, StaffMessage } from "./messages";
+import { browserPolling } from "./poll-scheduler";
 import { ReplyCards } from "./reply-cards";
 import { ReplyingIndicator } from "./replying-indicator";
 import { useHydrated } from "./sign-in-button";
@@ -148,19 +149,7 @@ export function Chat({
       conversationId: () => controller.getState().conversationId,
       cursor: () => lastOperatorId(controller.getState()),
       onResult: (result) => controller.applyPoll(result),
-      timers: {
-        setTimeout: (callback, ms) => window.setTimeout(callback, ms),
-        clearTimeout: (handle) => window.clearTimeout(handle as number),
-      },
-      now: () => Date.now(),
-      visibility: {
-        isVisible: () => document.visibilityState === "visible",
-        subscribe(listener) {
-          document.addEventListener("visibilitychange", listener);
-          return () =>
-            document.removeEventListener("visibilitychange", listener);
-        },
-      },
+      ...browserPolling,
     });
     setPoller(poller);
     if (controller.getState().status === "handed_off") {

@@ -8,9 +8,12 @@ import {
   counterText,
   editDraft,
   filterQueue,
+  isReplayOfOtherText,
   messageLabel,
   newDraft,
   operatorErrorText,
+  pollAnnouncement,
+  pollChanged,
   prettyJson,
   queueCountText,
   canRetryReply,
@@ -22,6 +25,7 @@ import {
   toolCallsSummary,
   typeLabel,
   type MessageView,
+  type OperatorPoll,
   type QueueRow,
   type TicketView,
   type ToolCallView,
@@ -451,6 +455,36 @@ describe("applyReply", () => {
   });
 });
 
+describe("isReplayOfOtherText", () => {
+  const stored = (text: string) => ({
+    message: {
+      id: "0193a6f0-0000-7000-8000-0000000000f1",
+      role: "operator" as const,
+      text,
+      createdAt: minutesAgo(0),
+    },
+    ticket: { status: "in_progress" as const, operatorName: "Sam Reed" },
+  });
+
+  it("is true when the stored reply has another text", () => {
+    expect(isReplayOfOtherText(stored("First."), "Second.")).toBe(true);
+    expect(isReplayOfOtherText(stored("First."), "  Second.\n")).toBe(true);
+    expect(isReplayOfOtherText(stored("First."), "First. And more.")).toBe(
+      true,
+    );
+  });
+
+  it("is false for the same text, also with whitespace around it", () => {
+    expect(isReplayOfOtherText(stored("First."), "First.")).toBe(false);
+    expect(isReplayOfOtherText(stored("First."), " \n First.\t\n")).toBe(false);
+  });
+
+  it("compares whitespace inside the text", () => {
+    expect(isReplayOfOtherText(stored("One\ntwo"), "One two")).toBe(true);
+    expect(isReplayOfOtherText(stored("One\ntwo"), "One\ntwo\n")).toBe(false);
+  });
+});
+
 describe("applyStatusToQueue", () => {
   it("updates only that row's status and operator, keeping the order", () => {
     const next = applyStatusToQueue(QUEUE, QUEUE[1].id, {
@@ -464,5 +498,145 @@ describe("applyStatusToQueue", () => {
       operatorName: "Sam Reed",
     });
     expect(next[0]).toEqual(QUEUE[0]);
+  });
+});
+
+// US-17c (Decision log "US-17c scope"): what counts as a change, and what a
+// poll announces.
+describe("polling: what counts as a change", () => {
+  const shownView = view({});
+  const poll = (patch: Partial<OperatorPoll> = {}): OperatorPoll => ({
+    queue: structuredClone(QUEUE),
+    ticket: { kind: "view", view: structuredClone(shownView) },
+    ...patch,
+  });
+  const shown = { queue: QUEUE, view: shownView };
+  const viewPoll = (changed: TicketView) =>
+    poll({ ticket: { kind: "view", view: changed } });
+
+  it("equal data is no change", () => {
+    expect(pollChanged(shown, poll())).toBe(false);
+    expect(
+      pollChanged(
+        { queue: QUEUE, view: null },
+        poll({ ticket: { kind: "none" } }),
+      ),
+    ).toBe(false);
+  });
+
+  it("a new row, a gone row, another order or another status is a change", () => {
+    const changes: QueueRow[][] = [
+      [row({ id: "0193a6f0-0000-7000-8000-000000000009" }), ...QUEUE],
+      QUEUE.slice(1),
+      [...QUEUE].reverse(),
+      [{ ...QUEUE[0], status: "in_progress" }, ...QUEUE.slice(1)],
+    ];
+    for (const queue of changes) {
+      expect(pollChanged(shown, poll({ queue }))).toBe(true);
+    }
+  });
+
+  it("a new message, ticket status or conversation status in the open ticket is a change", () => {
+    const messages = [
+      message({}),
+      message({ id: "0193a6f0-0000-7000-8000-0000000000a2" }),
+    ];
+    for (const changed of [
+      view({}, { status: "handed_off", messages }),
+      view({ status: "resolved" }),
+      view({}, { status: "bot", messages: [message({})] }),
+    ]) {
+      expect(pollChanged(shown, viewPoll(changed))).toBe(true);
+    }
+  });
+
+  it("a ticket that is not found, or that loads into an empty column, is a change", () => {
+    expect(
+      pollChanged(
+        shown,
+        poll({ ticket: { kind: "not_found", id: shownView.ticket.id } }),
+      ),
+    ).toBe(true);
+    expect(pollChanged({ queue: QUEUE, view: null }, poll())).toBe(true);
+  });
+
+  it("a failed ticket request is no change by itself; the queue still counts", () => {
+    const failed = { ticket: { kind: "failed" } } as const;
+    expect(pollChanged(shown, poll(failed))).toBe(false);
+    expect(pollChanged(shown, poll({ ...failed, queue: QUEUE.slice(1) }))).toBe(
+      true,
+    );
+  });
+});
+
+describe("polling: announcements", () => {
+  const id = (n: number) => `0193a6f0-0000-7000-8000-0000000002${n}0`;
+  const withMessages = (...messages: MessageView[]) =>
+    view({}, { status: "handed_off", messages: [message({}), ...messages] });
+  const shownView = withMessages();
+  const seen = new Set(QUEUE.map((t) => t.id));
+  const NEW_MESSAGE = "New message from Emma Carter.";
+  const NEW_TICKET = "New ticket in the queue.";
+  const newRow = row({ id: id(9) });
+  const announce = (
+    polled: TicketView,
+    queue: QueueRow[] = QUEUE,
+    from: TicketView | null = shownView,
+  ) =>
+    pollAnnouncement(
+      from,
+      { queue, ticket: { kind: "view", view: polled } },
+      seen,
+    );
+
+  it("a new customer message is announced with the name, once for several", () => {
+    expect(announce(withMessages(message({ id: id(1) })))).toBe(NEW_MESSAGE);
+    expect(
+      announce(withMessages(message({ id: id(1) }), message({ id: id(2) }))),
+    ).toBe(NEW_MESSAGE);
+  });
+
+  it("nothing for a known message or for operator, assistant and notice rows", () => {
+    expect(announce(shownView)).toBe("");
+    for (const role of ["operator", "assistant", "notice"] as const) {
+      expect(announce(withMessages(message({ id: id(1), role })))).toBe("");
+    }
+  });
+
+  it("nothing for a ticket the column did not show yet", () => {
+    const polled = withMessages(message({ id: id(1) }));
+    expect(announce(polled, QUEUE, null)).toBe("");
+    const other = view({ id: id(8) });
+    expect(announce(polled, QUEUE, other)).toBe("");
+  });
+
+  it("a ticket id not seen before is announced, once for several", () => {
+    expect(announce(shownView, [newRow, ...QUEUE])).toBe(NEW_TICKET);
+    expect(announce(shownView, [newRow, row({ id: id(7) }), ...QUEUE])).toBe(
+      NEW_TICKET,
+    );
+  });
+
+  it("a seen ticket is not announced, also when it was gone from the queue", () => {
+    expect(announce(shownView, QUEUE)).toBe("");
+    expect(announce(shownView, [QUEUE[0]])).toBe("");
+  });
+
+  it("a message and a ticket in one poll announce both", () => {
+    expect(
+      announce(withMessages(message({ id: id(1) })), [newRow, ...QUEUE]),
+    ).toBe(`${NEW_MESSAGE} ${NEW_TICKET}`);
+  });
+
+  it("the queue is announced without a ticket, with a failed and with a missing one", () => {
+    for (const ticket of [
+      { kind: "none" },
+      { kind: "failed" },
+      { kind: "not_found", id: shownView.ticket.id },
+    ] as const) {
+      expect(
+        pollAnnouncement(shownView, { queue: [newRow], ticket }, seen),
+      ).toBe(NEW_TICKET);
+    }
   });
 });
