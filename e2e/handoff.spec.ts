@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page, type Response } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Request,
+  type Response,
+} from "@playwright/test";
 import { STUB_HANDOFF_TRIGGER } from "../src/agent/model/stub";
 import { HANDOFF_NOTICE } from "../src/agent/tools/handoff";
 import { runTestSql } from "../src/db/test-global-setup";
+import { holdPageData } from "./page-data";
 
 // US-16b (SPEC §3.4, §5.6, §6.3, §9.1; Decision log "US-16b details", "Chat
 // live regions"; plan E1-E7). The test server runs the fixed stub model,
@@ -381,4 +388,108 @@ test("US-16b: in a handed-off conversation the error under the group is scrolled
     .boundingBox();
   expect(errorBox!.y).toBeGreaterThan(linkBox!.y + linkBox!.height);
   await expect(composer(page)).toBeFocused();
+});
+
+// Browser back to a handed-off chat (Decision log "Chat browser back").
+
+const noticeEntry = (page: Page) =>
+  messages(page).filter({ hasText: HANDOFF_NOTICE });
+
+// To the login screen. The chat is gone, so every poll request recorded from
+// here on was sent after browser back.
+async function leaveAndRecordPolls(page: Page): Promise<Request[]> {
+  await page.getByRole("link", { name: "Switch persona", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  const polls: Request[] = [];
+  page.on("request", (request) => {
+    if (POLL_URL.test(request.url())) polls.push(request);
+  });
+  return polls;
+}
+
+// A chat that polls does so at once, so its request goes out before the end
+// of this round trip.
+async function roundTrip(page: Page) {
+  const status = await page.evaluate(async () => {
+    const response = await fetch("/api/me", { cache: "no-store" });
+    return response.status;
+  });
+  expect(status).toBe(200);
+}
+
+test("US-16b: after browser back a chat handed off since its first load shows the notice, the waiting message and the hint, and polls", async ({
+  page,
+}) => {
+  await openChatAsEmma(page);
+  await handOff(page);
+  await expect(panelLink(page)).toBeVisible(POLL_WAIT);
+  const href = await panelLink(page).getAttribute("href");
+  const polls = await leaveAndRecordPolls(page);
+
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(noticeEntry(page)).toBeVisible();
+  await expect(waiting(page)).toBeVisible();
+  await expect(hint(page)).toBeVisible();
+  await expect(panelLink(page)).toHaveAttribute("href", href!);
+  await expect.poll(() => polls.length, POLL_WAIT).toBeGreaterThan(0);
+  expect((await polls[0].response())?.status()).toBe(200);
+});
+
+test("US-16b: while a restored handed-off chat loads, nothing of the handoff is shown and no poll is sent", async ({
+  page,
+}) => {
+  await openChatAsEmma(page);
+  await handOff(page);
+  // The page's payload is now the handed-off conversation.
+  await page.reload();
+  await expect(noticeEntry(page)).toBeVisible();
+  await expect(panelLink(page)).toBeVisible();
+  const polls = await leaveAndRecordPolls(page);
+
+  const held = await holdPageData(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "true");
+  await expect(noticeEntry(page)).toHaveCount(0);
+  await expect(waiting(page)).toHaveCount(0);
+  await expect(hint(page)).toHaveCount(0);
+  await roundTrip(page);
+  expect(polls).toHaveLength(0);
+  held.release();
+
+  await expect(noticeEntry(page)).toBeVisible();
+  await expect.poll(() => polls.length, POLL_WAIT).toBeGreaterThan(0);
+});
+
+test("US-16b: after browser back the chat shows an operator reply and then a resolve that came meanwhile", async ({
+  page,
+}) => {
+  await openChatAsEmma(page);
+  const conversationId = await handOff(page);
+  const polls = await leaveAndRecordPolls(page);
+  const text = "I am looking into it now.";
+  insertOperatorReply(conversationId, randomUUID(), text);
+
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  const reply = messages(page).filter({ hasText: text });
+  await expect(reply).toHaveCount(1);
+  await expect(reply).toContainText("Duty manager");
+  await expect(hint(page)).toBeVisible();
+  await expect(waiting(page)).toHaveCount(0);
+  // Part of the loaded page: a polled reply would be announced.
+  await expect(announcer(page)).toHaveText("");
+
+  await leaveAndRecordPolls(page);
+  resolveHandoff(conversationId);
+  polls.length = 0;
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(reply).toHaveCount(1);
+  await expect(sendButton(page)).toBeEnabled();
+  await expect(hint(page)).toHaveCount(0);
+  // Resolved in the loaded page already, not by a poll.
+  await roundTrip(page);
+  expect(polls).toHaveLength(0);
 });

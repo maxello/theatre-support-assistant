@@ -5,12 +5,22 @@
 // outside the chat, which is keyed by persona: after router.refresh() the
 // server renders the new persona and its conversation, the chat remounts,
 // and the status stays until the next send.
+//
+// Browser back restores the page with its old payload (Decision log "Chat
+// browser back"). The chat is then blank while router.refresh() loads the
+// current page data, and remounts with it as on a normal load. If that
+// request fails, Next falls back to a full page load.
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Chat } from "./chat";
 import type { ChatInitial } from "./chat-controller";
 import { ChatNotice } from "./chat-notice";
+import { createShownPayloads } from "./shown-payloads";
+
+const shownPayloads = createShownPayloads();
+
+const BLANK: ChatInitial = { conversationId: null, messages: [] };
 
 interface ChatScreenProps {
   persona: string;
@@ -30,6 +40,16 @@ export function ChatScreen({
 }: ChatScreenProps) {
   const router = useRouter();
   const [switchedTo, setSwitchedTo] = useState<string | null>(null);
+  // The old payload's `now` if this screen was restored with one, else null.
+  // Loading ends with the next payload, even one with the same data.
+  const [restoredNow] = useState(() => (shownPayloads.has(now) ? now : null));
+  const loading = restoredNow === now;
+  useEffect(() => {
+    shownPayloads.add(now);
+  }, [now]);
+  useEffect(() => {
+    if (restoredNow !== null) router.refresh();
+  }, [restoredNow, router]);
 
   return (
     <>
@@ -41,12 +61,13 @@ export function ChatScreen({
         )}
       </div>
       <Chat
-        key={persona}
+        key={loading ? "loading" : persona}
+        loading={loading}
         persona={persona}
-        initial={initial}
+        initial={loading ? BLANK : initial}
         now={now}
         maxMessageChars={maxMessageChars}
-        closedNotice={closedNotice}
+        closedNotice={loading ? null : closedNotice}
         onSend={() => setSwitchedTo(null)}
         onUnauthorized={() => router.push("/")}
         onPersonaSwitched={(displayName) => {
