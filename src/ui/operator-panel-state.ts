@@ -278,3 +278,57 @@ export function applyStatusToQueue(
       : row,
   );
 }
+
+// Polling (US-17c). What the panel shows, and what one poll brought.
+export interface ShownData {
+  queue: readonly QueueRow[];
+  // The open ticket's view, or null.
+  view: TicketView | null;
+}
+
+export interface OperatorPoll {
+  queue: QueueRow[];
+  // `none`: no ticket was asked for. `failed`: the queue loaded, the ticket
+  // did not (network, 5xx, invalid body).
+  ticket:
+    | { kind: "none" }
+    | { kind: "view"; view: TicketView }
+    | { kind: "not_found"; id: string }
+    | { kind: "failed" };
+}
+
+// Whether a poll brought anything new: any difference in the queue, its
+// order included, or in the open ticket. Restarts the idle window.
+export function pollChanged(shown: ShownData, poll: OperatorPoll): boolean {
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  if (!same(shown.queue, poll.queue)) return true;
+  if (poll.ticket.kind === "not_found") return true;
+  return poll.ticket.kind === "view" && !same(shown.view, poll.ticket.view);
+}
+
+// What a poll announces (Decision log "US-17c scope" (5)), or "": a customer
+// message the open ticket did not show yet, and a ticket id not seen before.
+export function pollAnnouncement(
+  shownView: TicketView | null,
+  poll: OperatorPoll,
+  seenTickets: ReadonlySet<string>,
+): string {
+  const sentences: string[] = [];
+  if (
+    poll.ticket.kind === "view" &&
+    shownView?.ticket.id === poll.ticket.view.ticket.id
+  ) {
+    const known = new Set(shownView.conversation?.messages.map((m) => m.id));
+    const { ticket, conversation } = poll.ticket.view;
+    if (
+      conversation?.messages.some((m) => m.role === "user" && !known.has(m.id))
+    ) {
+      sentences.push(`New message from ${ticket.customerName}.`);
+    }
+  }
+  if (poll.queue.some((row) => !seenTickets.has(row.id))) {
+    sentences.push("New ticket in the queue.");
+  }
+  return sentences.join(" ");
+}

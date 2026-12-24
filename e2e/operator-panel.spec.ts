@@ -637,6 +637,8 @@ test("US-17b: Refresh reloads the queue and shows 'Updated at HH:MM'; a failed r
 }) => {
   const panel = await context.newPage();
   await openPanel(panel);
+  // US-17c: a hidden tab does not poll, so only the operator's actions load.
+  await hideTab(panel);
   const updated = statusWith(panel, "Updated at");
   await expect(header(panel).getByRole("status")).toHaveText("");
   await expect(rowFor(panel, HANDOFF_SUBJECT)).toHaveCount(0);
@@ -1045,6 +1047,8 @@ test("US-17b: Refresh reloads the open ticket's conversation", async ({
   context,
 }) => {
   const { chat, panel } = await handOffAndOpenPanel(context);
+  // US-17c: a hidden tab does not poll, so only the operator's actions load.
+  await hideTab(panel);
   const later = "Is anyone there?";
   const messages = conversationLog(panel).getByRole("listitem");
   await expect(messages).toHaveCount(2);
@@ -1409,6 +1413,8 @@ test("US-17b: a first load makes no operator API requests; Refresh makes one for
     const { pathname } = new URL(request.url());
     if (pathname.startsWith("/api/operator/")) requests.push(pathname);
   });
+  // US-17c: a hidden tab does not poll, so only the operator's actions load.
+  await page.addInitScript(setVisibility, "hidden" as const);
   await openPanel(page);
   // The open proves the panel is hydrated; only its own request is there.
   await rowFor(page, SEED_ROWS[0].subject).click();
@@ -1418,6 +1424,7 @@ test("US-17b: a first load makes no operator API requests; Refresh makes one for
 
   requests.length = 0;
   await page.reload();
+  expect(await page.evaluate(() => document.visibilityState)).toBe("hidden");
   await expect(title(page)).toHaveText(SEED_ROWS[0].subject);
   await refreshButton(page).click();
   await expect(statusWith(page, "Updated at")).toBeVisible();
@@ -1580,6 +1587,8 @@ test("US-17b: responses that arrive after leaving the panel change nothing in th
   await sendButton(panel).click();
   await expect(backToChat(panel)).toBeVisible();
 
+  // US-17c: a hidden tab does not poll, so only the operator's actions load.
+  await hideTab(panel);
   const requests: string[] = [];
   panel.on("request", (request) => {
     const { pathname } = new URL(request.url());
@@ -1697,6 +1706,8 @@ test("US-17b: a ticket opened while Refresh waits for the queue stays, and the f
 }) => {
   const { panel } = await handOffAndOpenPanel(context);
   await panel.setViewportSize({ width: 1280, height: 800 });
+  // US-17c: a hidden tab does not poll, so only the operator's actions load.
+  await hideTab(panel);
   const loaded: string[] = [];
   panel.on("request", (request) => {
     const { pathname } = new URL(request.url());
@@ -2111,4 +2122,648 @@ test("US-17b: below lg the reply composer spans the window with its slot where t
     await edges(pane(panel)),
   );
   expect(await panel.evaluate(fits), "1024px: no sideways scroll").toBe(true);
+});
+
+// US-17c: polling (SPEC §5.6; Decision log "US-17c scope"; DESIGN.md §5.15
+// "Polling"; plan E1-E14). No sleeps: a test waits for poll requests, and
+// where nothing may happen another tab's polls are the clock.
+
+// Overrides the page's visibility; hidden, the panel does not poll.
+const setVisibility = (state: "hidden" | "visible") => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => state,
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+const hideTab = (page: Page) => page.evaluate(setVisibility, "hidden" as const);
+const showTab = (page: Page) =>
+  page.evaluate(setVisibility, "visible" as const);
+
+const QUEUE_PATH = /^\/api\/operator\/tickets$/;
+const TICKET_PATH = /^\/api\/operator\/tickets\/[^/]+$/;
+const ANY_OPERATOR_PATH = /^\/api\/operator\//;
+const CHAT_POLL_PATH = /^\/api\/conversations\/[^/]+\/messages$/;
+
+// Counts the page's requests to a path from now on.
+function watchRequests(page: Page, path: RegExp) {
+  let count = 0;
+  page.on("request", (request) => {
+    if (path.test(new URL(request.url()).pathname)) count += 1;
+  });
+  return {
+    count: () => count,
+    // `n` more requests.
+    more: async (n: number) => {
+      const from = count;
+      await expect
+        .poll(() => count - from, {
+          ...POLL_WAIT,
+          message: `${n} more requests to ${path}`,
+        })
+        .toBeGreaterThanOrEqual(n);
+    },
+  };
+}
+
+// One poll at a time: a second one starts only after the first was handled.
+const pollApplied = (page: Page) => watchRequests(page, QUEUE_PATH).more(2);
+
+const headerTime = (page: Page) =>
+  header(page).getByText(/^Updated at \d\d:\d\d$/);
+const NEW_TICKET = "New ticket in the queue.";
+const NEW_MESSAGE = "New message from Emma Carter.";
+
+// Records what is put into a status from now on, polling's sentences only.
+async function recordAnnouncements(page: Page) {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    new MutationObserver((records) => {
+      for (const { type, target, addedNodes } of records) {
+        const element =
+          target instanceof Element ? target : target.parentElement;
+        if (!element?.closest('[role="status"]')) continue;
+        const nodes = type === "characterData" ? [target] : [...addedNodes];
+        for (const node of nodes) {
+          const text = node.textContent ?? "";
+          if (text.startsWith("New ")) said.push(text);
+        }
+      }
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
+// A customer message in a handed-off chat: stored, with no reply.
+async function writeInChat(chat: Page, text: string) {
+  const send = chat.getByRole("button", { name: "Send", exact: true });
+  const turn = chat.waitForResponse("**/api/chat");
+  await chat
+    .getByRole("textbox", { name: "Your message", exact: true })
+    .fill(text);
+  await send.click();
+  await (await turn).finished();
+  await expect(chatLog(chat).filter({ hasText: text })).toBeVisible();
+  await expect(send).toBeEnabled();
+}
+
+// The same ticket in a second panel tab of the same operator.
+async function secondPanel(context: BrowserContext, ticketId: string) {
+  const other = await context.newPage();
+  await other.goto(`/operator?ticket=${ticketId}`);
+  await expect(title(other)).toHaveText(HANDOFF_SUBJECT);
+  await expect(refreshButton(other)).toBeEnabled();
+  return other;
+}
+
+test("US-17c: a new handoff appears first in the queue without Refresh, is announced once, and the filters stay", async ({
+  context,
+}) => {
+  const panel = await context.newPage();
+  await openPanel(panel);
+  await typeFilter(panel).selectOption({ label: "Handoffs" });
+  await expect(rows(panel)).toHaveCount(0);
+  const said = await recordAnnouncements(panel);
+
+  const chat = await context.newPage();
+  await handOffAs(chat, "Olivia Bennett");
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toHaveCount(1, POLL_WAIT);
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("Olivia Bennett");
+  await expect(typeFilter(panel)).toHaveValue("handoff");
+  expect(await said()).toEqual([NEW_TICKET]);
+  // A poll moves the visible time and never fills the status.
+  await expect(headerTime(panel)).toBeVisible();
+  await expect(header(panel).getByRole("status")).toHaveText("");
+
+  await typeFilter(panel).selectOption({ label: "All" });
+  await expect(rows(panel)).toHaveCount(SEED_ROWS.length + 1);
+  await expect(rows(panel).first()).toContainText(HANDOFF_SUBJECT);
+
+  await refreshButton(panel).click();
+  await expect(header(panel).getByRole("status")).toHaveText(
+    /^Updated at \d\d:\d\d$/,
+  );
+  expect(await said()).toEqual([NEW_TICKET]);
+});
+
+test("US-17c: customer messages appear in the open ticket, each announced once; the operator's reply and opening a ticket are not", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  const said = await recordAnnouncements(panel);
+  await replyField(panel).fill("I am on my way.");
+  await sendButton(panel).click();
+  await expect(replyInLog(panel, "I am on my way.")).toHaveCount(1);
+
+  await writeInChat(chat, "Thank you, I will wait.");
+  await expect(replyInLog(panel, "Thank you, I will wait.")).toHaveCount(
+    1,
+    POLL_WAIT,
+  );
+  expect(await said()).toEqual([NEW_MESSAGE]);
+  // The next poll brings the first message again.
+  await writeInChat(chat, "By the main door.");
+  await expect(replyInLog(panel, "By the main door.")).toHaveCount(
+    1,
+    POLL_WAIT,
+  );
+  expect(await said()).toEqual([NEW_MESSAGE, NEW_MESSAGE]);
+  await expect(conversationLog(panel).getByRole("listitem")).toHaveCount(5);
+
+  await rowFor(panel, SEED_ROWS[0].subject).click();
+  await expect(title(panel)).toHaveText(SEED_ROWS[0].subject);
+  await rowFor(panel, HANDOFF_SUBJECT).click();
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  expect(await said()).toHaveLength(2);
+});
+
+test("US-17c: a ticket resolved in a second tab loses its composer and actions, and focus goes to its title", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  await replyField(panel).fill("One moment.");
+  await expect(replyField(panel)).toBeFocused();
+  const other = await secondPanel(context, ticketId);
+  await resolveButton(other).click();
+  await expect(cancelButton(other)).toBeVisible();
+  await resolveButton(other).click();
+  await expect(pane(other)).toContainText("Resolved just now by Sam Reed.");
+
+  await expect(replyField(panel)).toHaveCount(0, POLL_WAIT);
+  await expect(resolveButton(panel)).toHaveCount(0);
+  await expect(markInProgress(panel)).toHaveCount(0);
+  await expect(pane(panel)).toContainText(
+    /Resolved (just now|1 minute ago) by Sam Reed\. The conversation is back with the assistant\./,
+  );
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("Resolved");
+  await expect(title(panel)).toBeFocused();
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+});
+
+// A poll that read the data before an action and is answered after it. Its
+// queue response arrives at once; the ticket's is fetched from the server
+// now and delivered by `deliver`. From then on later polls wait at their
+// queue request, so a wrongly applied old response would stay visible.
+async function holdPoll(panel: Page, ticketId: string) {
+  const old = gate();
+  const end = gate();
+  let held = false;
+  let delivered = false;
+  let waiting = 0;
+  await panel.route(QUEUE_URL, async (route) => {
+    if (delivered) {
+      waiting += 1;
+      await end.opened;
+    }
+    await route.continue();
+  });
+  await panel.route(`**/api/operator/tickets/${ticketId}`, async (route) => {
+    if (held) return route.continue();
+    const response = await route.fetch();
+    held = true;
+    await old.opened;
+    await route.fulfill({ response });
+  });
+  await expect
+    .poll(() => held, { ...POLL_WAIT, message: "a poll of the open ticket" })
+    .toBe(true);
+  return {
+    // The next poll's request shows that the old response was handled.
+    deliver: async () => {
+      delivered = true;
+      old.release();
+      await expect
+        .poll(() => waiting, { ...POLL_WAIT, message: "the next poll" })
+        .toBeGreaterThan(0);
+    },
+    end: async () => {
+      end.release();
+      await panel.unrouteAll({ behavior: "ignoreErrors" });
+    },
+  };
+}
+
+test("US-17c: a poll answered after a reply does not undo it", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const poll = await holdPoll(panel, ticketId);
+  const text = "Good evening, I can help.";
+  await replyField(panel).fill(text);
+  await sendButton(panel).click();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("In progress");
+  await poll.deliver();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("In progress");
+  await expect(markInProgress(panel)).toHaveCount(0);
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await poll.end();
+});
+
+test("US-17c: a poll answered after a status change does not undo it", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const poll = await holdPoll(panel, ticketId);
+  await markInProgress(panel).click();
+  await expect(markInProgress(panel)).toHaveCount(0);
+  await poll.deliver();
+  await expect(markInProgress(panel)).toHaveCount(0);
+  await expect(resolveButton(panel)).toBeVisible();
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("In progress");
+  await poll.end();
+});
+
+test("US-17c: a poll answered after another ticket was opened does not bring the first one back", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const poll = await holdPoll(panel, ticketId);
+  const other = SEED_ROWS[0].subject;
+  await rowFor(panel, other).click();
+  await expect(title(panel)).toHaveText(other);
+  await poll.deliver();
+  await expect(title(panel)).toHaveText(other);
+  await expect(rowFor(panel, other)).toHaveAttribute("aria-current", "true");
+  expect(ticketIdFromUrl(panel)).not.toBe(ticketId);
+  await poll.end();
+});
+
+test("US-17c: a poll answered after Refresh does not remove what Refresh brought", async ({
+  context,
+}) => {
+  const { chat, panel, ticketId } = await handOffAndOpenPanel(context);
+  const poll = await holdPoll(panel, ticketId);
+  const text = "Is anyone there?";
+  await writeInChat(chat, text);
+  await refreshButton(panel).click();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await poll.deliver();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await poll.end();
+});
+
+test("US-17c: a poll that brings a message keeps the draft, focus, confirm step, tool calls, hint, filter and URL", async ({
+  context,
+}) => {
+  const { chat, panel, ticketId } = await handOffAndOpenPanel(context);
+  await replyField(panel).fill("Good evening.");
+  await sendButton(panel).click();
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await typeFilter(panel).selectOption({ label: "Handoffs" });
+  await details(panel).first().locator("summary").click();
+  await resolveButton(panel).click();
+  await expect(cancelButton(panel)).toBeFocused();
+  const draft = "A draft in progress";
+  await replyField(panel).fill(draft);
+  await expect(replyField(panel)).toBeFocused();
+
+  await writeInChat(chat, "Hello again.");
+  await expect(replyInLog(panel, "Hello again.")).toHaveCount(1, POLL_WAIT);
+  await expect(replyField(panel)).toHaveValue(draft);
+  await expect(replyField(panel)).toBeFocused();
+  await expect(cancelButton(panel)).toBeVisible();
+  await expect(details(panel).first()).toHaveAttribute("open", "");
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await expect(typeFilter(panel)).toHaveValue("handoff");
+  await expect(rows(panel)).toHaveCount(1);
+  expect(ticketIdFromUrl(panel)).toBe(ticketId);
+});
+
+test("US-17c: after a poll a failed reply is resent with the same clientMessageId", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  const ids: string[] = [];
+  await panel.route(REPLY_URL, async (route) => {
+    ids.push(route.request().postDataJSON().clientMessageId);
+    if (ids.length === 1) {
+      await route.fulfill({ status: 500, json: { error: "x" } });
+    } else await route.continue();
+  });
+  const draft = "Your seats are safe.";
+  await replyField(panel).fill(draft);
+  await sendButton(panel).click();
+  await expect(statusWith(panel, CHAT_ERROR)).toBeVisible();
+
+  await writeInChat(chat, "Hello again.");
+  await expect(replyInLog(panel, "Hello again.")).toHaveCount(1, POLL_WAIT);
+  await expect(statusWith(panel, CHAT_ERROR)).toBeVisible();
+  await expect(replyField(panel)).toHaveValue(draft);
+  await tryAgainInPane(panel).click();
+  await expect(replyInLog(panel, draft)).toHaveCount(1);
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toMatch(UUID);
+  expect(ids[1]).toBe(ids[0]);
+});
+
+test("US-17c: a focused queue row keeps focus when a change made in a second tab moves it", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  await expect(rows(panel).first()).toContainText(HANDOFF_SUBJECT);
+  await rowFor(panel, HANDOFF_SUBJECT).focus();
+  const other = await secondPanel(context, ticketId);
+  await markInProgress(other).click();
+  await expect(markInProgress(other)).toHaveCount(0);
+
+  await expect(rows(panel).first()).toContainText(
+    SEED_ROWS[0].subject,
+    POLL_WAIT,
+  );
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toContainText("In progress");
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toBeFocused();
+});
+
+test("US-17c: scrolled to its end the page stays at its end when a message arrives; scrolled up it does not move", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 600 });
+  await sendReplies(panel, 2);
+  await panel.evaluate(scrollToEnd);
+  const scrollY = () => panel.evaluate(() => window.scrollY);
+  const toEnd = () =>
+    panel.evaluate(
+      () =>
+        document.documentElement.scrollHeight -
+        window.innerHeight -
+        window.scrollY,
+    );
+  await expect.poll(toEnd).toBeLessThanOrEqual(1);
+  const before = await scrollY();
+  expect(before).toBeGreaterThan(0);
+
+  await writeInChat(chat, "The first message.");
+  await expect(replyInLog(panel, "The first message.")).toHaveCount(
+    1,
+    POLL_WAIT,
+  );
+  await expect.poll(toEnd).toBeLessThanOrEqual(1);
+  expect(await scrollY()).toBeGreaterThan(before);
+
+  await panel.evaluate(() => window.scrollTo(0, 100));
+  await expect.poll(scrollY).toBe(100);
+  await writeInChat(chat, "The second message.");
+  await expect(replyInLog(panel, "The second message.")).toHaveCount(
+    1,
+    POLL_WAIT,
+  );
+  expect(await scrollY()).toBe(100);
+});
+
+test("US-17c: a running poll shows no busy state, and a failed one shows nothing", async ({
+  page,
+}) => {
+  await openPanel(page);
+  await rowFor(page, SEED_ROWS[0].subject).click();
+  await expect(title(page)).toHaveText(SEED_ROWS[0].subject);
+  const held = gate();
+  await page.route(QUEUE_URL, async (route) => {
+    await held.opened;
+    await route.fulfill({ status: 500, json: { error: "x" } });
+  });
+  const polls = watchRequests(page, QUEUE_PATH);
+  await polls.more(1);
+  await expect(refreshButton(page)).toBeEnabled();
+  await expect(pane(page)).toHaveAttribute("aria-busy", "false");
+  held.release();
+  // The next request: the failure was handled.
+  await polls.more(1);
+  await expect(page.getByText(CHAT_ERROR)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(SEED_ROWS.length);
+  await expect(title(page)).toHaveText(SEED_ROWS[0].subject);
+});
+
+test("US-17c: a poll whose ticket request fails shows nothing and does not move the time; the next successful poll moves it", async ({
+  context,
+}) => {
+  const { panel, ticketId } = await handOffAndOpenPanel(context);
+  const first = gate();
+  const second = gate();
+  let asked = 0;
+  await panel.route(`**/api/operator/tickets/${ticketId}`, async (route) => {
+    asked += 1;
+    if (asked === 1) {
+      await first.opened;
+      await route.fulfill({ status: 503, json: { error: "x" } });
+    } else {
+      await second.opened;
+      await route.continue();
+    }
+  });
+  const tickets = watchRequests(panel, TICKET_PATH);
+  await tickets.more(1);
+  await expect(refreshButton(panel)).toBeEnabled();
+  await expect(pane(panel)).toHaveAttribute("aria-busy", "false");
+  await expect(headerTime(panel)).toBeVisible();
+  const before = await headerTime(panel).innerText();
+  const opened = pane(panel).getByRole("definition").nth(1);
+  await expect(opened).toHaveText(/just now|1 minute ago/);
+
+  // The page's clock moves on by 5 minutes; its timers keep running.
+  const later = new Date(Date.now() + 5 * 60_000);
+  await panel.clock.setFixedTime(later);
+  first.release();
+  // The next poll's ticket request, held: the failure was handled.
+  await tickets.more(1);
+  await expect(opened).toHaveText(/^[56] minutes ago$/);
+  await expect(headerTime(panel)).toHaveText(before);
+  await expect(panel.getByText(CHAT_ERROR)).toHaveCount(0);
+  await expect(title(panel)).toHaveText(HANDOFF_SUBJECT);
+  await expect(conversationLog(panel).getByRole("listitem")).toHaveCount(2);
+  await expect(refreshButton(panel)).toBeEnabled();
+  await expect(pane(panel)).toHaveAttribute("aria-busy", "false");
+
+  second.release();
+  const london = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(later);
+  await expect(headerTime(panel)).toHaveText(`Updated at ${london}`);
+  await expect(header(panel).getByRole("status")).toHaveText("");
+});
+
+test("US-17c: a successful poll removes an earlier refresh error, and focus goes from its button to Refresh", async ({
+  page,
+}) => {
+  await openPanel(page);
+  let failing = true;
+  await page.route(QUEUE_URL, (route) =>
+    failing
+      ? route.fulfill({ status: 500, json: { error: "x" } })
+      : route.continue(),
+  );
+  await refreshButton(page).click();
+  const tryAgain = page
+    .getByRole("main")
+    .getByRole("button", { name: "Try again", exact: true });
+  await expect(tryAgain).toBeEnabled();
+  await tryAgain.focus();
+  await expect(tryAgain).toBeFocused();
+  failing = false;
+  await expect(tryAgain).toHaveCount(0, POLL_WAIT);
+  await expect(page.getByText(CHAT_ERROR)).toHaveCount(0);
+  await expect(refreshButton(page)).toBeFocused();
+  await expect(header(page).getByRole("status")).toHaveText("");
+});
+
+test("US-17c: signed out elsewhere, a poll keeps the page and the draft; the next send goes to the login screen", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const draft = "Do not lose this.";
+  await replyField(panel).fill(draft);
+  let refused = 0;
+  panel.on("response", (response) => {
+    if (response.status() === 401) refused += 1;
+  });
+  const login = await context.newPage();
+  await login.goto("/");
+  await login
+    .getByRole("button", { name: "Sign out (operator)", exact: true })
+    .click();
+  await expect(
+    login.getByRole("button", { name: "Sign in as operator", exact: true }),
+  ).toBeVisible();
+
+  await expect
+    .poll(() => refused, { ...POLL_WAIT, message: "a poll refused with 401" })
+    .toBe(1);
+  await expect(panel).toHaveURL(/\/operator\?ticket=/);
+  await expect(replyField(panel)).toHaveValue(draft);
+  await expect(panel.getByText(CHAT_ERROR)).toHaveCount(0);
+  await sendButton(panel).click();
+  await expect(panel).toHaveURL("/");
+});
+
+test("US-17c: an open ticket that is gone shows 'Ticket not found', and only the queue is polled on", async ({
+  page,
+}) => {
+  await openPanel(page);
+  await rowFor(page, SEED_ROWS[0].subject).click();
+  await expect(title(page)).toHaveText(SEED_ROWS[0].subject);
+  await page.route("**/api/operator/tickets/*", (route) =>
+    route.fulfill({ status: 404, json: { error: "Not found" } }),
+  );
+  const tickets = watchRequests(page, TICKET_PATH);
+  await expect(title(page)).toHaveText(NOT_FOUND, POLL_WAIT);
+  await expect(pane(page)).toContainText(NOT_FOUND_TEXT);
+  await expect(rows(page)).toHaveCount(SEED_ROWS.length);
+  await pollApplied(page);
+  expect(tickets.count()).toBe(1);
+});
+
+test("US-17c: a hidden tab is not polled; visible again it polls at once", async ({
+  context,
+}) => {
+  const panel = await context.newPage();
+  await openPanel(panel);
+  const clock = await context.newPage();
+  await clock.goto("/operator");
+  await expect(refreshButton(clock)).toBeEnabled();
+  await hideTab(panel);
+  const polls = watchRequests(panel, QUEUE_PATH);
+  // The other tab polls twice: more than one interval.
+  await pollApplied(clock);
+  expect(polls.count()).toBe(0);
+  await showTab(panel);
+  // At once: well before one interval has passed.
+  await expect.poll(polls.count, { timeout: 2_000 }).toBeGreaterThan(0);
+});
+
+test("US-17c: a ticket that Refresh brought is not announced by later polls", async ({
+  context,
+}) => {
+  const panel = await context.newPage();
+  await openPanel(panel);
+  await hideTab(panel);
+  const said = await recordAnnouncements(panel);
+  const chat = await context.newPage();
+  await handOffAs(chat, "Olivia Bennett");
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toHaveCount(0);
+  await refreshButton(panel).click();
+  await expect(rowFor(panel, HANDOFF_SUBJECT)).toHaveCount(1);
+  const polls = watchRequests(panel, QUEUE_PATH);
+  await showTab(panel);
+  await polls.more(2);
+  expect(await said()).toEqual([]);
+});
+
+test("US-17c: polling ends when the operator leaves the panel", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  // It was running.
+  await watchRequests(panel, QUEUE_PATH).more(1);
+  await replyAndGoToChat(panel, "Back in a moment.");
+  const requests = watchRequests(panel, ANY_OPERATOR_PATH);
+  // The customer's tab polls twice: more than one interval.
+  await watchRequests(chat, CHAT_POLL_PATH).more(2);
+  expect(requests.count()).toBe(0);
+  await expect(panel).toHaveURL("/chat");
+});
+
+test("US-17c: after browser back polling starts only when the reload has ended", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  const text = "Back in a moment.";
+  await replyAndGoToChat(panel, text);
+  const held = gate();
+  await panel.route("**/api/operator/**", async (route) => {
+    await held.opened;
+    await route.continue();
+  });
+  const requests = watchRequests(panel, ANY_OPERATOR_PATH);
+  await panel.goBack();
+  await expect(queue(panel)).toBeVisible();
+  await expect.poll(requests.count).toBe(1);
+  await watchRequests(chat, CHAT_POLL_PATH).more(2);
+  expect(requests.count()).toBe(1);
+  held.release();
+  await expect(replyInLog(panel, text)).toHaveCount(1);
+  await watchRequests(panel, QUEUE_PATH).more(1);
+});
+
+test("US-17c: on a phone the first poll moves nothing: the header band keeps its height, with Refresh and Sign out in one row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openPanel(page);
+  const layout = async () => ({
+    band: (await boxOf(header(page))).height,
+    content: (await boxOf(page.getByText(BANNER_TEXT, { exact: true }))).y,
+  });
+  const before = await layout();
+  await pollApplied(page);
+  expect(await layout()).toEqual(before);
+
+  const refresh = await boxOf(refreshButton(page));
+  const signOut = await boxOf(
+    header(page).getByRole("button", {
+      name: "Sign out (operator)",
+      exact: true,
+    }),
+  );
+  const name = await boxOf(header(page).getByText("Sam Reed", { exact: true }));
+  expectPx(
+    refresh.y + refresh.height / 2,
+    signOut.y + signOut.height / 2,
+    "the buttons' middle",
+  );
+  expect(name.y).toBeLessThan(bottomOf(refresh));
+  // The time has its own row below them.
+  const time = await boxOf(headerTime(page));
+  expect(time.y).toBeGreaterThanOrEqual(bottomOf(refresh));
+  expect(time.y).toBeGreaterThanOrEqual(bottomOf(signOut));
 });

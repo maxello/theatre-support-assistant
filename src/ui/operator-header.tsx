@@ -2,19 +2,30 @@
 // Decision log "US-17b preview fixes" (6)): the chat's header band,
 // sticky at the top, with "Operator" above the session's name,
 // the "Updated at HH:MM" status, "Refresh" as an icon button and the chat's
-// "Sign out" for the operator only. A failed refresh is shown by the panel
-// on the page below the band. Presentational: the panel passes state and
-// handlers.
+// "Sign out" for the operator only. The time is always visible and moves with
+// every successful poll or refresh; only a refresh is announced, through a
+// visually hidden status (US-17c). Below 480px the time has its own row, and
+// at 320px the buttons stand closer, so both stay beside the name. A failed
+// refresh is shown by the panel on the page below the band. Presentational:
+// the panel passes state and handlers.
 
 import type { Ref } from "react";
 import { HeaderBand } from "./header-band";
 import { londonClock } from "./operator-time";
 import { SignOutButtonView } from "./sign-out-button";
 
+// For the panel's focus moves.
+export const REFRESH_BUTTON_ID = "operator-refresh";
+
+const updatedText = (instant: string) => `Updated at ${londonClock(instant)}`;
+
 export interface OperatorHeaderProps {
   displayName: string;
-  // When the last successful Refresh finished (ISO), or null.
+  // The time to announce: when the last Refresh finished (ISO), or null
+  // before one and after a later poll.
   updatedAt: string | null;
+  // The visible time (ISO): how old the data is.
+  shownAt?: string;
   refreshing: boolean;
   onRefresh: () => void;
   signOutDisabled: boolean;
@@ -27,6 +38,7 @@ export interface OperatorHeaderProps {
 export function OperatorHeader({
   displayName,
   updatedAt,
+  shownAt,
   refreshing,
   onRefresh,
   signOutDisabled,
@@ -41,13 +53,23 @@ export function OperatorHeader({
       name={displayName}
       className="sticky top-0 z-10"
     >
-      <p role="status" className="text-small text-paper">
-        {updatedAt ? `Updated at ${londonClock(updatedAt)}` : ""}
+      <p role="status" className="sr-only">
+        {updatedAt ? updatedText(updatedAt) : ""}
       </p>
+      {shownAt !== undefined && (
+        // Hidden from screen readers while the status has the same text.
+        <p
+          aria-hidden={updatedAt !== null}
+          className="text-small text-paper max-[30rem]:order-last max-[30rem]:w-full"
+        >
+          {updatedText(shownAt)}
+        </p>
+      )}
       <button
         type="button"
+        id={REFRESH_BUTTON_ID}
         aria-label="Refresh"
-        className="inline-flex size-11 items-center justify-center p-0"
+        className="inline-flex size-11 items-center justify-center p-0 max-[22rem]:-mr-2.5"
         disabled={refreshing}
         onClick={onRefresh}
       >
