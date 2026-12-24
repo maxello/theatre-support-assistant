@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-17c (operator panel polling), then `fix/summary-language`, `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
+**Next task:** `chore/e2e-workers` (the full e2e is at its 5-minute limit; note under US-17c), then `fix/summary-language`, `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -28,7 +28,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-14 | Hybrid retrieval (14a: storage, stub embedder, vector and hybrid search, backend selection, done 2026-12-18; 14b: Ollama embedder and comparison, done 2026-12-18; 14c: cloud provider, production on hybrid, done 2026-12-20) | 4 | done | 2026-12-20 |
 | US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human (16a: table changes, `handoff_to_human`, prompt, stored notice; 16b: polling, operator replies, waiting message, demo hint, done 2026-12-21) | 5 | done | 2026-12-21 |
-| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, in progress) | 5 | in progress | |
+| US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, done 2026-12-24) | 5 | done | 2026-12-24 |
 | US-18 | Guided full-flow demo | 5 | todo | |
 | US-19 | Manual eval runner and report | 6 | todo | |
 | US-20 | Portfolio README | 7 | todo | |
@@ -425,7 +425,17 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Not checked: a full run on a slow network. Use `npm run e2e -- --workers=1` there (the flag was tried on `limits.spec.ts` only).
     - Checks on `41e76ff`: lint, typecheck, format check, `npm test` 1817/1817 (tech lead and implementer). No `test:db` (no server or database change). No review agents (tooling only).
     - PR #59 merged 2026-12-24.
-  - US-17c (operator panel polling): decided 2026-12-24, Decision log "US-17c scope", "US-17c plan answers"; branch `feat/us-17c-operator-polling`.
+  - US-17c (operator panel polling; done 2026-12-24, branch `feat/us-17c-operator-polling`, `d909875`, `156b129`), Decision log "US-17c scope", "US-17c plan answers", "US-17c review": the scheduling (interval, visibility, idle stop, one poll at a time, generations) moved from `handoff-poller.ts` to `src/ui/poll-scheduler.ts`, shared by the chat and the panel; `src/ui/operator-poller.ts` polls the queue, then the open ticket; every operator action in `operator-panel.tsx` runs through `act`, which drops a poll in flight. No server change; `handoff-poller.test.ts` and `operator-header.test.tsx` unedited.
+    - Approved test edits: five US-17b tests in `e2e/operator-panel.spec.ts` run with a hidden tab (it does not poll), one of them with an added check that the page reports `hidden`.
+    - Out of plan, approved: a 4px gap between "Refresh" and "Sign out" below 352px (otherwise the band is 163px high at 320px); `ticketUrl` and `QUEUE_URL` in `operator-poller.ts`.
+    - Header band, the same before and after the first poll (measured by the implementer): 111px at 320 and 360px, 83px at 768 and 1280px.
+    - Reviews: security-reviewer one medium (a reply lost after a poll showed a stored one), fixed in `156b129`; code-reviewer one low in round 1 and three low in round 2: two are the known limits in "US-17c review" (2), one was the missing SPEC row, and three branches of the fix (another ticket opened, the panel left, the stored reply was the 10th) were checked with temporary probes only, accepted.
+    - Checks on `156b129`: lint, typecheck, format check, `npm test` 1862/1862 (tech lead and implementer); e2e `operator-panel` 75 passed (implementer). Full e2e on `d909875`: 202 passed in 5:00 (implementer); it runs again in `/open-pr`. No `test:db` (no server or database change).
+    - Preview checks (user):
+      - [ ] Two windows side by side: a complaint in the chat appears in the panel's queue by itself, and a customer message appears in the open ticket while a reply is being typed.
+      - [ ] Back to the panel's tab after a pause: the data updates at once.
+      - [ ] Phone: "Updated at" on its own row, the header does not jump, "Refresh" and "Sign out" side by side.
+  - `chore/e2e-workers` (user, 2026-12-24), next: the full e2e takes 5:00 with 4 workers (202 tests). Try 6 workers (2:45 against 3:59 with 4 workers at 181 tests, one run) and take three full runs in a row for stability; update the worker count in `CLAUDE.md`. Merging tests was rejected: about 15 s saved for less readable tests.
   - Post-merge (production): a foreign ticket (`?ticket=` of another browser, in a private window) signs in and shows "Ticket not found" (moved from the preview, which needs a Vercel login). Done (user, 2026-12-23).
 - US-17a (done 2026-12-21, branch `feat/us-17a-operator-api`, PR #54, `aa8edb4`, `77de905`, `3218a10`): migration `add_operator_actions` (additive: `operator_id` FK Restrict with an index, `resolved_at`); three seed samples on the filler user (scarf `open`, step-free access `in_progress`, foyer noise `resolved`; the last two by Sam Reed), copied on an operator sign-in only, with a copy age per template; data layer `src/server/operator-tickets.ts` (`inScopeWhere`, `listQueue`, `loadTicketView`, `replyToHandoff`, `changeStatus`; conversation locked before ticket, scope rechecked under the locks), schemas `src/server/operator-schema.ts` (client-safe, strict), handlers `src/server/operator-handlers.ts`, routes under `src/app/api/operator/tickets/`; `toModelMessages` sends operator rows as "Duty manager: " assistant text and drops notices; prompt rules for staff replies and relative time words (also in both tool descriptions); `findHandoffNotice` fallback only for a message sent while no handoff was unresolved (`resolved_at`); copies locked in id order in sign-in and both cleanups. Decision log "US-17 scope", "US-17a plan decisions", "US-17a review". Notes:
   - Approved test edits: `run-agent.test.ts` (the labelled operator turn); `plan.test.ts` (B's template by id, `copyAgeHours`); `apply.db.test.ts` (four templates, new keys, `:454` "not toContain" instead of `[]`); `seed-copies.db.test.ts` (`userIds` with filler and operator, "James's copy" instead of the only copy, SC5, SC9, SC11); full-row assertions in `handoffs.db.test.ts` and `support-tickets.db.test.ts`; the US-17a P1 assertion after the review.
