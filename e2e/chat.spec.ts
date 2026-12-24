@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { STUB_REPLY } from "../src/agent/model/stub";
 
 // US-5c Chat page (SPEC §3.4, §5.5, §9.1, §9.2; Decision log "Chat page
@@ -638,4 +640,211 @@ test("US-17b: the chat's error frame draws both lines inside its box", async ({
   const text = page.getByText(ERROR_TEXT, { exact: true });
   await expect(text).toBeVisible();
   expect(await text.locator("..").evaluate(frameLines)).toEqual(FRAME_INSIDE);
+});
+
+// Chat error scroll (Decision log "Chat error scroll"; DESIGN.md §5.11): a
+// failed turn scrolls the log so the whole error frame is in view.
+
+const pageScroll = (page: Page) =>
+  page.evaluate(() => ({
+    y: window.scrollY,
+    overflows:
+      document.documentElement.scrollHeight >
+      document.documentElement.clientHeight,
+  }));
+
+// The whole error frame is in the visible log, with the log's bottom scroll
+// padding (16px) under it, above the composer band (the log's next sibling);
+// the log overflows and the page does not scroll. 1px for fractions.
+async function expectErrorInView(page: Page) {
+  const text = conversation(page).getByText(ERROR_TEXT, { exact: true });
+  await expect(text).toBeVisible();
+  const spaces = () =>
+    text.evaluate((el) => {
+      const frame = el.parentElement!.getBoundingClientRect();
+      const section = el.closest("section")!;
+      const log = section.getBoundingClientRect();
+      const band = section.nextElementSibling!.getBoundingClientRect();
+      return {
+        aboveFrame: frame.top - log.top,
+        underFrame: log.bottom - frame.bottom,
+        logToBand: band.top - log.bottom,
+      };
+    });
+  await expect
+    .poll(async () => (await spaces()).underFrame, {
+      message: "space under the error frame in the visible log",
+    })
+    .toBeGreaterThanOrEqual(15);
+  const { aboveFrame, logToBand } = await spaces();
+  expect(aboveFrame).toBeGreaterThanOrEqual(0);
+  expect(logToBand).toBeGreaterThanOrEqual(-1);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  expect(
+    await conversation(page).evaluate(
+      (el) => el.scrollHeight > el.clientHeight,
+    ),
+  ).toBe(true);
+  expect(await pageScroll(page)).toEqual({ y: 0, overflows: false });
+}
+
+const ndjson = (...events: object[]) =>
+  events.map((event) => `${JSON.stringify(event)}\n`).join("");
+
+const fail = (route: Route) =>
+  route.fulfill({ status: 500, json: { error: "Something went wrong" } });
+
+// Answers the sends to /api/chat in order, one handler per send.
+async function answerSends(
+  page: Page,
+  handlers: ((route: Route) => Promise<void>)[],
+) {
+  let sends = 0;
+  await page.route("**/api/chat", (route) => handlers[sends++](route));
+}
+
+// A mocked reply longer than the log.
+const longReply = (route: Route) =>
+  route.fulfill({
+    status: 200,
+    contentType: "application/x-ndjson",
+    body: ndjson(
+      {
+        type: "text_delta",
+        text: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"),
+      },
+      { type: "done", messageId: randomUUID(), unsourced: false },
+    ),
+  });
+
+// A chat longer than the log on a phone; its first send gets longReply.
+async function openLongChat(page: Page) {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openChatAs(page, "Emma Carter");
+  await composer(page).fill("Tell me everything, please");
+  await sendButton(page).click();
+  await expect(messages(page)).toHaveCount(2);
+  await expect(messages(page).last()).toContainText("Line 40");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
+}
+
+test("US-5: in a long chat the error after a failed send is scrolled into view", async ({
+  page,
+}) => {
+  await answerSends(page, [longReply, fail]);
+  await openLongChat(page);
+  // The error's status is in the log before there is an error.
+  const status = conversation(page).getByRole("status");
+  await expect(status).toHaveCount(1);
+  await expect(status).toHaveText("");
+
+  await composer(page).fill("Hello there");
+  await sendButton(page).click();
+
+  await expectErrorInView(page);
+  await expect(status).toContainText(ERROR_TEXT);
+  await expect(composer(page)).toBeFocused();
+});
+
+test("US-5: the error is scrolled into view again when Try again fails after scrolling up", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await answerSends(page, [
+    longReply,
+    fail,
+    async (route) => {
+      await held;
+      await fail(route);
+    },
+  ]);
+  await openLongChat(page);
+  await composer(page).fill("Hello there");
+  await sendButton(page).click();
+  await tryAgain(page).click();
+
+  // The retry is on its way: the error is gone and the visitor scrolls up.
+  const log = conversation(page);
+  await expect(log).toHaveAttribute("aria-busy", "true");
+  await expect(tryAgain(page)).toHaveCount(0);
+  await log.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(messages(page).first()).toBeInViewport();
+  await expect(messages(page).last()).not.toBeInViewport();
+
+  release();
+  await expectErrorInView(page);
+  await expect(composer(page)).toBeFocused();
+});
+
+test("US-5: the error is scrolled into view when a reply fails while streaming", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // route.fulfill sends a whole body at once, so the held stream comes from
+  // a local server. The partial reply is short: removing a long one would
+  // leave the log scrolled to its end, with the error in view by chance.
+  const partial = "Let me look that up.";
+  const server = createServer((request, response) => {
+    request.resume();
+    response.writeHead(200, { "content-type": "application/x-ndjson" });
+    response.write(ndjson({ type: "text_delta", text: partial }));
+    void held.then(() =>
+      response.end(ndjson({ type: "error", message: "Something went wrong" })),
+    );
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  try {
+    const { port } = server.address() as AddressInfo;
+    await answerSends(page, [
+      longReply,
+      (route) => route.continue({ url: `http://127.0.0.1:${port}/` }),
+    ]);
+    await openLongChat(page);
+    await composer(page).fill("Hello there");
+    await sendButton(page).click();
+
+    // The reply has started streaming.
+    await expect(messages(page)).toHaveCount(4);
+    await expect(messages(page).last()).toContainText(partial);
+    await expect(conversation(page)).toHaveAttribute("aria-busy", "true");
+
+    release();
+    await expectErrorInView(page);
+    await expect(messages(page)).toHaveCount(3);
+    await expect(conversation(page)).not.toContainText(partial);
+    await expect(composer(page)).toBeFocused();
+  } finally {
+    release();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("US-5: in a short chat an error scrolls nothing", async ({ page }) => {
+  await answerSends(page, [fail]);
+  await openChatAs(page, "Emma Carter");
+  await composer(page).fill("Hello there");
+  await sendButton(page).click();
+
+  await expect(statusWith(page, ERROR_TEXT)).toBeVisible();
+  await expect(tryAgain(page)).toBeInViewport({ ratio: 1 });
+  expect(
+    await conversation(page).evaluate((el) => ({
+      top: el.scrollTop,
+      overflows: el.scrollHeight > el.clientHeight,
+    })),
+  ).toEqual({ top: 0, overflows: false });
+  expect(await pageScroll(page)).toEqual({ y: 0, overflows: false });
 });

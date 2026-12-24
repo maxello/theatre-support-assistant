@@ -126,9 +126,11 @@ export function Chat({
   const streamRef = useRef<HTMLLIElement>(null);
   const closedRef = useRef<HTMLDivElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const replying = isReplying(state);
   const closed = state.closed !== null;
+  const failed = isFailed(state);
   const streaming =
     replying &&
     state.turn !== null &&
@@ -204,6 +206,12 @@ export function Chat({
         ?.focus({ preventScroll: true });
     }
   }, [closed]);
+  // The error ends the log: when a turn fails, a failed "Try again" included,
+  // its whole frame is scrolled into view (Decision log "Chat error scroll").
+  // Focus does not move.
+  useEffect(() => {
+    if (failed) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [failed]);
 
   // The state guard: a send during a turn is ignored, and the typed text
   // stays (the button's `disabled` is only the visible cue).
@@ -337,8 +345,8 @@ export function Chat({
             </div>
           )}
 
-          <div role="status">
-            {isFailed(state) && (
+          <div role="status" ref={errorRef}>
+            {failed && (
               <ErrorFrame
                 text={CHAT_ERROR}
                 onRetry={tryAgain}
