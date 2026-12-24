@@ -8,6 +8,7 @@ import {
   counterText,
   editDraft,
   filterQueue,
+  isReplayOfOtherText,
   messageLabel,
   newDraft,
   operatorErrorText,
@@ -451,6 +452,36 @@ describe("applyReply", () => {
     const once = applyReply(view({}), reply);
     const twice = applyReply(once, reply);
     expect(twice.conversation!.messages).toHaveLength(2);
+  });
+});
+
+describe("isReplayOfOtherText", () => {
+  const stored = (text: string) => ({
+    message: {
+      id: "0193a6f0-0000-7000-8000-0000000000f1",
+      role: "operator" as const,
+      text,
+      createdAt: minutesAgo(0),
+    },
+    ticket: { status: "in_progress" as const, operatorName: "Sam Reed" },
+  });
+
+  it("is true when the stored reply has another text", () => {
+    expect(isReplayOfOtherText(stored("First."), "Second.")).toBe(true);
+    expect(isReplayOfOtherText(stored("First."), "  Second.\n")).toBe(true);
+    expect(isReplayOfOtherText(stored("First."), "First. And more.")).toBe(
+      true,
+    );
+  });
+
+  it("is false for the same text, also with whitespace around it", () => {
+    expect(isReplayOfOtherText(stored("First."), "First.")).toBe(false);
+    expect(isReplayOfOtherText(stored("First."), " \n First.\t\n")).toBe(false);
+  });
+
+  it("compares whitespace inside the text", () => {
+    expect(isReplayOfOtherText(stored("One\ntwo"), "One two")).toBe(true);
+    expect(isReplayOfOtherText(stored("One\ntwo"), "One\ntwo\n")).toBe(false);
   });
 });
 

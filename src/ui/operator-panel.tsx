@@ -34,6 +34,7 @@ import {
   applyStatusToQueue,
   canRetryReply,
   editDraft,
+  isReplayOfOtherText,
   newDraft,
   operatorErrorText,
   pollAnnouncement,
@@ -44,6 +45,7 @@ import {
   type OperatorResult,
   type QueueFilters,
   type QueueRow,
+  type ReplyResult,
   type TicketStatus,
 } from "./operator-panel-state";
 import {
@@ -172,7 +174,8 @@ export function OperatorPanel({
     shownPayloads.add(renderedNow);
   }, [renderedNow]);
   // False once the operator has left the panel: a response that arrives
-  // later changes no URL, navigates nowhere and starts no request.
+  // later changes no URL, navigates nowhere and starts no request, except
+  // the one that delivers a sent reply (`send`).
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -625,23 +628,56 @@ export function OperatorPanel({
     setFocusId(OPERATOR_FOCUS_IDS.resolve);
   }
 
+  function showReply(id: string, reply: ReplyResult) {
+    setPaneState((current) =>
+      current.kind === "view" && current.view.ticket.id === id
+        ? { kind: "view", view: applyReply(current.view, reply) }
+        : current,
+    );
+  }
+
   async function send() {
     // Also reached from "Try again", which has no disabled state of its own.
     // No reply-limit check here (the composer has it): a 10th reply that was
     // stored, but whose response was lost, can still be replayed.
     if (!openView || sending || draft.text.trim() === "") return;
     const id = openView.ticket.id;
+    const { text, clientMessageId } = draft;
+    const post = async (messageId: string) => {
+      const result = await request(`${ticketUrl(id)}/reply`, {
+        clientMessageId: messageId,
+        text,
+      });
+      const parsed =
+        result.kind === "ok" ? ReplyResponse.safeParse(result.body) : null;
+      return { result, parsed };
+    };
     setSending(true);
     setReplyError(null);
-    const result = await request(`${ticketUrl(id)}/reply`, {
-      clientMessageId: draft.clientMessageId,
-      text: draft.text,
-    });
+    let { result, parsed } = await post(clientMessageId);
+    // An earlier attempt with this id was stored with another text, so this
+    // text was not: show the stored reply and send the text once more with a
+    // new id. Also after leaving the panel or opening another ticket: the
+    // text belongs to this ticket (US-17c review, security finding 1).
+    if (parsed?.success && isReplayOfOtherText(parsed.data, text)) {
+      const stored = parsed.data;
+      const newId = crypto.randomUUID();
+      setQueue((rows) => applyStatusToQueue(rows, id, stored.ticket));
+      if (showsTicket(id)) {
+        setNow(new Date().toISOString());
+        showReply(id, stored);
+      }
+      // Only this draft: another ticket's has its own id.
+      setDraft((d) =>
+        d.clientMessageId === clientMessageId
+          ? { ...d, clientMessageId: newId }
+          : d,
+      );
+      ({ result, parsed } = await post(newId));
+    }
     if (!mounted.current) return;
     setSending(false);
     if (handleUnauthorized(result)) return;
-    const parsed =
-      result.kind === "ok" ? ReplyResponse.safeParse(result.body) : null;
     // The queue row is keyed by id: it takes the result in any case.
     if (parsed?.success) {
       setQueue((rows) => applyStatusToQueue(rows, id, parsed.data.ticket));
@@ -669,11 +705,7 @@ export function OperatorPanel({
       return;
     }
     setNow(new Date().toISOString());
-    setPaneState((current) =>
-      current.kind === "view" && current.view.ticket.id === id
-        ? { kind: "view", view: applyReply(current.view, parsed.data) }
-        : current,
-    );
+    showReply(id, parsed.data);
     setDraft(newDraft(crypto.randomUUID()));
     setReplySent(true);
     setFocusRequest({

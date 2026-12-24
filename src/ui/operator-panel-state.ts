@@ -240,6 +240,14 @@ export const editDraft = (draft: Draft, text: string): Draft => ({
   text,
 });
 
+// Whether a successful reply request brought back another text than the one
+// sent: an earlier attempt with the same clientMessageId had been stored, and
+// the sent text was not. The server stores a reply trimmed.
+export const isReplayOfOtherText = (
+  reply: ReplyResult,
+  sentText: string,
+): boolean => reply.message.text !== sentText.trim();
+
 export function applyReply(view: TicketView, reply: ReplyResult): TicketView {
   const conversation = view.conversation;
   const known = conversation?.messages.some((m) => m.id === reply.message.id);

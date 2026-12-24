@@ -6,6 +6,7 @@ import {
   type Locator,
   type Page,
   type Request,
+  type Route,
 } from "@playwright/test";
 import {
   STUB_HANDOFF_INPUT,
@@ -2766,4 +2767,99 @@ test("US-17c: on a phone the first poll moves nothing: the header band keeps its
   const time = await boxOf(headerTime(page));
   expect(time.y).toBeGreaterThanOrEqual(bottomOf(refresh));
   expect(time.y).toBeGreaterThanOrEqual(bottomOf(signOut));
+});
+
+// US-17c review, security finding 1: a reply is stored but its response is
+// lost; the operator then sends another text from the same draft.
+
+// The first reply is stored, but the browser sees a failure. Returns the
+// bodies of all reply requests; `answer` handles the later ones, counted
+// from 2.
+async function loseFirstReplyResponse(
+  panel: Page,
+  answer: (route: Route, count: number) => Promise<void>,
+) {
+  const bodies: { clientMessageId: string; text: string }[] = [];
+  await panel.route(REPLY_URL, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length === 1) {
+      expect((await route.fetch()).status()).toBe(201);
+      await route.fulfill({ status: 500, json: { error: "x" } });
+    } else await answer(route, bodies.length);
+  });
+  return bodies;
+}
+
+test("US-17c: another text sent after a poll showed a reply whose response was lost is sent as a new reply", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const resend = gate();
+  const bodies = await loseFirstReplyResponse(panel, async (route, count) => {
+    if (count === 3) await resend.opened;
+    await route.continue();
+  });
+  const first = "Your seats are safe.";
+  const second = "The doors open at seven.";
+  await replyField(panel).fill(first);
+  await sendButton(panel).click();
+  await expect(statusWith(panel, CHAT_ERROR)).toBeVisible();
+  await expect(replyInLog(panel, first)).toHaveCount(1, POLL_WAIT);
+
+  await replyField(panel).fill(second);
+  await sendButton(panel).click();
+  // The stored reply came back: the new text goes out again by itself, and
+  // nothing says "sent" before that is answered.
+  await expect.poll(() => bodies.length).toBe(3);
+  await expect(statusWith(panel, HINT)).toHaveCount(0);
+  await expect(sendButton(panel)).toBeDisabled();
+  await expect(replyField(panel)).toHaveValue(second);
+  resend.release();
+
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await expect(replyField(panel)).toHaveValue("");
+  await expect(statusWith(panel, CHAT_ERROR)).toHaveCount(0);
+  // Also in what the server has.
+  await pollApplied(panel);
+  await expect(replyInLog(panel, first)).toHaveCount(1);
+  await expect(replyInLog(panel, second)).toHaveCount(1);
+  expect(bodies.map((b) => b.text)).toEqual([first, second, second]);
+  expect(bodies[1].clientMessageId).toBe(bodies[0].clientMessageId);
+  expect(bodies[2].clientMessageId).toMatch(UUID);
+  expect(bodies[2].clientMessageId).not.toBe(bodies[0].clientMessageId);
+});
+
+test("US-17c: when that new reply fails the draft stays, and 'Try again' sends it with the new clientMessageId", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  const bodies = await loseFirstReplyResponse(panel, async (route, count) => {
+    if (count === 3) {
+      await route.fulfill({ status: 500, json: { error: "x" } });
+    } else await route.continue();
+  });
+  const first = "Your seats are safe.";
+  const second = "The doors open at seven.";
+  await replyField(panel).fill(first);
+  await sendButton(panel).click();
+  const error = statusWith(panel, CHAT_ERROR);
+  await expect(error).toBeVisible();
+  await expect(replyInLog(panel, first)).toHaveCount(1, POLL_WAIT);
+
+  await replyField(panel).fill(second);
+  await sendButton(panel).click();
+  await expect.poll(() => bodies.length).toBe(3);
+  await expect(error).toBeVisible();
+  await expect(statusWith(panel, HINT)).toHaveCount(0);
+  await expect(replyField(panel)).toHaveValue(second);
+
+  await tryAgainInPane(panel).click();
+  await expect(statusWith(panel, HINT)).toBeVisible();
+  await expect(replyField(panel)).toHaveValue("");
+  await pollApplied(panel);
+  await expect(replyInLog(panel, first)).toHaveCount(1);
+  await expect(replyInLog(panel, second)).toHaveCount(1);
+  expect(bodies.map((b) => b.text)).toEqual([first, second, second, second]);
+  expect(bodies[2].clientMessageId).not.toBe(bodies[0].clientMessageId);
+  expect(bodies[3].clientMessageId).toBe(bodies[2].clientMessageId);
 });
