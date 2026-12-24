@@ -282,3 +282,47 @@ describe("Handoff in the chat (US-16b)", () => {
     expect(html).toMatch(/<div id="chat-announcer"[^>]*><\/div>/);
   });
 });
+
+// Decision log "Chat browser back" (2); DESIGN.md §5.11 "Loading after
+// browser back": the blank chat while a restored page loads its data. "Send"
+// is disabled before hydration anyway, so e2e checks it.
+
+describe("Loading after browser back", () => {
+  const chat = (loading: boolean) =>
+    renderToStaticMarkup(
+      <Chat
+        persona="a"
+        initial={EMPTY}
+        now={NOW}
+        maxMessageChars={1000}
+        closedNotice={null}
+        loading={loading}
+        onSend={() => {}}
+        onUnauthorized={() => {}}
+        onPersonaSwitched={() => {}}
+      />,
+    );
+  const log = (html: string) => tag(html, /<section[^>]*>/);
+
+  it("the log is busy and not a tab stop, and the field is disabled", () => {
+    const loading = chat(true);
+    expect(log(loading)).toContain('aria-busy="true"');
+    expect(log(loading)).not.toMatch(/tabindex/i);
+    expect(textarea(loading)).toMatch(/\sdisabled=""/);
+
+    const loaded = chat(false);
+    expect(log(loaded)).toContain('aria-busy="false"');
+    expect(log(loaded)).toMatch(/tabindex="0"/i);
+    expect(textarea(loaded)).not.toMatch(/\sdisabled=""/);
+  });
+
+  it("the log shows no empty state", () => {
+    const loading = chat(true);
+    expect(loading).not.toContain("Good evening");
+    expect(loading).not.toContain('aria-label="Suggested questions"');
+
+    const loaded = chat(false);
+    expect(loaded).toContain("Good evening");
+    expect(loaded).toContain('aria-label="Suggested questions"');
+  });
+});

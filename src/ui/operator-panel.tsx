@@ -47,6 +47,7 @@ import {
   OperatorTicketPane,
   type TicketPaneState,
 } from "./operator-ticket";
+import { createShownPayloads } from "./shown-payloads";
 import { useHydrated } from "./sign-in-button";
 import { useSignOut } from "./sign-out-button";
 
@@ -117,11 +118,9 @@ async function request(url: string, body?: unknown): Promise<OperatorResult> {
   return readOperatorResponse(response.status, json);
 }
 
-// The render times (`now`) of the page payloads this document has already
-// shown. On browser back Next reuses the page's old payload, so a panel that
-// mounts with a known `now` is restored with old data; every load from the
-// server has a new one. Written only in an effect, so never on the server.
-const shownPayloads = new Set<string>();
+// A panel that mounts with an already shown payload was restored by browser
+// back with old data.
+const shownPayloads = createShownPayloads();
 
 // What the panel starts with. Restored, the URL names the ticket: the
 // payload may hold the one the page was first loaded with. A cached ticket

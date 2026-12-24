@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
 import { STUB_REPLY } from "../src/agent/model/stub";
+import { holdPageData, isPageData } from "./page-data";
 
 // US-5c Chat page (SPEC §3.4, §5.5, §9.1, §9.2; Decision log "Chat page
 // behaviour", "Chat live regions"; DESIGN.md §5.9-§5.11). The test server
@@ -847,4 +854,214 @@ test("US-5: in a short chat an error scrolls nothing", async ({ page }) => {
     })),
   ).toEqual({ top: 0, overflows: false });
   expect(await pageScroll(page)).toEqual({ y: 0, overflows: false });
+});
+
+// Chat after browser back (Decision log "Chat browser back"; DESIGN.md §5.11
+// "Loading after browser back"). The page was first loaded with an empty
+// conversation, so its old payload has no entries unless a test reloads it.
+
+const goodEvening = (page: Page) =>
+  conversation(page).getByText("Good evening", { exact: true });
+
+const isChatPost = (request: Request) =>
+  request.method() === "POST" &&
+  new URL(request.url()).pathname === "/api/chat";
+
+test("US-5: after Switch persona and browser back the chat shows the current conversation and continues it, twice", async ({
+  page,
+}) => {
+  await openChatAs(page, "Emma Carter");
+  const firstTurn = page.waitForResponse((r) => isChatPost(r.request()));
+  await sendAndWait(page, "First question");
+  const conversationId = (await firstTurn).headers()["x-conversation-id"];
+  expect(conversationId).toBeTruthy();
+
+  await switchPersona(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(messages(page)).toHaveCount(2);
+  await expect(messages(page).nth(0)).toContainText("First question");
+  await expect(messages(page).nth(1)).toContainText(STUB_REPLY);
+  await expect(chips(page)).toHaveCount(0);
+
+  const secondTurn = page.waitForRequest(isChatPost);
+  await sendAndWait(page, "Second question");
+  expect((await secondTurn).postDataJSON().conversationId).toBe(conversationId);
+
+  await switchPersona(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(messages(page)).toHaveCount(4);
+  await expect(messages(page).nth(2)).toContainText("Second question");
+});
+
+test("US-5: a first load, a reload and Continue as make no extra page-data request", async ({
+  page,
+}) => {
+  let requests = 0;
+  page.on("request", (request) => {
+    if (isPageData(request)) requests += 1;
+  });
+  // A whole turn before each count: a late extra request has gone out by then.
+  await openChatAs(page, "Emma Carter");
+  await sendAndWait(page, "After signing in");
+  expect(requests).toBe(1);
+
+  requests = 0;
+  await page.reload();
+  await expect(messages(page)).toHaveCount(2);
+  await sendAndWait(page, "After a reload");
+  expect(requests).toBe(0);
+
+  await switchPersona(page);
+  await continueAs(page, "Emma Carter").click();
+  await expect(page).toHaveURL("/chat");
+  await expect(messages(page)).toHaveCount(4);
+  await sendAndWait(page, "After Continue as");
+  expect(requests).toBe(1);
+});
+
+test("US-5: while the restored chat loads, the log is blank and busy and nothing can be sent", async ({
+  page,
+}) => {
+  await openChatAs(page, "Emma Carter");
+  await expect(goodEvening(page)).toBeVisible();
+  await expect(chips(page)).toHaveCount(4);
+  await sendAndWait(page, "Remember this, please");
+  await switchPersona(page);
+
+  const held = await holdPageData(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "true");
+  await expect(messages(page)).toHaveCount(0);
+  await expect(goodEvening(page)).toHaveCount(0);
+  await expect(chips(page)).toHaveCount(0);
+  await expect(conversation(page)).toHaveText("");
+  await expect(composer(page)).toBeDisabled();
+  await expect(sendButton(page)).toBeDisabled();
+  held.release();
+
+  await expect(messages(page)).toHaveCount(2);
+  await expect(messages(page).nth(0)).toContainText("Remember this, please");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
+  await expect(composer(page)).toBeEnabled();
+  await expect(sendButton(page)).toBeEnabled();
+});
+
+test("US-5: browser back after another persona signed in shows that persona's chat, never the old messages", async ({
+  page,
+  context,
+}) => {
+  await openChatAs(page, "Emma Carter");
+  await sendAndWait(page, "Emma's question");
+  // The page's payload now holds Emma's messages.
+  await page.reload();
+  await expect(conversation(page)).toContainText("Emma's question");
+  await switchPersona(page);
+
+  const other = await context.newPage();
+  await openChatAs(other, "James Whitaker");
+  await sendAndWait(other, "James's question");
+
+  const held = await holdPageData(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "true");
+  await expect(conversation(page)).not.toContainText("Emma's question");
+  held.release();
+
+  await expect(conversation(page)).toContainText("James's question");
+  await expectSignedInAs(page, "James Whitaker");
+  await expect(messages(page)).toHaveCount(2);
+  await expect(conversation(page)).not.toContainText("Emma's question");
+  await expect(switchedStatus(page, "James Whitaker")).toHaveCount(0);
+});
+
+test("US-5: browser back without a customer session goes to the login screen", async ({
+  page,
+  context,
+}) => {
+  await openChatAs(page, "Emma Carter");
+  await sendAndWait(page, "Before the sign-out");
+  await switchPersona(page);
+  await expect(continueAs(page, "Emma Carter")).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await other
+    .getByRole("button", { name: "Sign out (customer)", exact: true })
+    .click();
+  await expect(continueAs(other, "Emma Carter")).toHaveCount(0);
+
+  await page.goBack();
+  // Only the refreshed login screen offers the sign-in: the one the user
+  // left still said "Continue as".
+  await expect(
+    page.getByRole("button", { name: "Sign in as Emma Carter", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL("/");
+});
+
+test("US-5: after browser back the log is at its end and focus has not moved", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 480 });
+  await openChatAs(page, "Emma Carter");
+  await sendAndWait(page, "First question");
+  const long = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n");
+  await sendAndWait(page, long);
+  await switchPersona(page);
+
+  const held = await holdPageData(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/chat");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "true");
+  await switchPersonaLink(page).focus();
+  await expect(switchPersonaLink(page)).toBeFocused();
+  held.release();
+
+  await expect(messages(page)).toHaveCount(4);
+  await expect(messages(page).last()).toBeInViewport({ ratio: 1 });
+  await expect(messages(page).first()).not.toBeInViewport();
+  await expect(switchPersonaLink(page)).toBeFocused();
+});
+
+test("US-5: when the page-data request after browser back fails, a full page load shows the current chat", async ({
+  page,
+}) => {
+  await openChatAs(page, "Emma Carter");
+  await sendAndWait(page, "Remember this, please");
+  await switchPersona(page);
+
+  // Every page-data request from here on is aborted and counted.
+  let aborted = 0;
+  let documentsAfterAbort = 0;
+  page.on("request", (request) => {
+    if (
+      aborted > 0 &&
+      request.resourceType() === "document" &&
+      new URL(request.url()).pathname === "/chat"
+    ) {
+      documentsAfterAbort += 1;
+    }
+  });
+  await page.route(
+    (url) => url.pathname === "/chat",
+    async (route) => {
+      if (!isPageData(route.request())) return route.continue();
+      aborted += 1;
+      await route.abort();
+    },
+  );
+  await page.goBack();
+  await expect.poll(() => aborted).toBe(1);
+  await expect.poll(() => documentsAfterAbort).toBe(1);
+
+  await expect(messages(page)).toHaveCount(2);
+  await expect(messages(page).nth(0)).toContainText("Remember this, please");
+  await expect(conversation(page)).toHaveAttribute("aria-busy", "false");
+  await expect(composer(page)).toBeEnabled();
+  await expect(sendButton(page)).toBeEnabled();
+  expect(aborted).toBe(1);
 });

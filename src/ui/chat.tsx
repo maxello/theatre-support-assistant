@@ -61,6 +61,9 @@ interface ChatProps {
   maxMessageChars: number;
   // The budget notice when the chat opens closed (US-9b), else null.
   closedNotice: string | null;
+  // A chat restored by browser back that waits for its current data: blank
+  // and unusable (Decision log "Chat browser back").
+  loading?: boolean;
   onSend: () => void;
   onUnauthorized: () => void;
   onPersonaSwitched: (displayName: string) => void;
@@ -73,6 +76,7 @@ export function Chat({
   clock = () => new Date(),
   maxMessageChars,
   closedNotice,
+  loading = false,
   onSend,
   onUnauthorized,
   onPersonaSwitched,
@@ -237,15 +241,16 @@ export function Chat({
           their place below the visible log stretched the page and /chat
           showed a second scrollbar (US-17b preview fixes). From xl the
           scrollbar's width is reserved on both sides, so the column lines
-          up with the header and the composer (DESIGN.md §5.11). */}
+          up with the header and the composer (DESIGN.md §5.11). Blank while
+          loading, it is no tab stop, so the remount never takes focus. */}
       <section
         aria-label="Conversation"
-        aria-busy={replying}
-        tabIndex={0}
+        aria-busy={replying || loading}
+        tabIndex={loading ? undefined : 0}
         className="relative min-h-0 flex-1 scroll-pt-4 scroll-pb-4 overflow-y-auto xl:[scrollbar-gutter:stable_both-edges]"
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6">
-          {showsChips(state) && (
+          {!loading && showsChips(state) && (
             <div className="flex flex-col gap-4">
               <p className="font-script text-script text-gold">Good evening</p>
               <p>Ask me about the playbill, your tickets or house rules.</p>
@@ -366,8 +371,8 @@ export function Chat({
         value={text}
         onChange={setText}
         onSubmit={() => submit(text, true)}
-        inputDisabled={closed}
-        sendDisabled={!hydrated || replying || closed}
+        inputDisabled={closed || loading}
+        sendDisabled={!hydrated || replying || closed || loading}
         describedBy={closed ? "chat-closed" : undefined}
         describeSend
       >
