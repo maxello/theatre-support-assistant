@@ -29,7 +29,7 @@ When a spec becomes a good example of another convention below (two visitors, op
 - With no specs, Playwright doesn't start `webServer`, so a green `npm run e2e` on an empty `e2e/` builds nothing.
 - `next build` type-checks spec files too: in a red phase add the stubs the plan names, so tests fail on assertions, not on "build failed".
 - The test server uses the **stub model**: `CHAT_MODEL=stub` selects it (`src/server/chat-model.ts`, refused with `VERCEL_ENV=production`; SPEC §5.9). `playwright.config.ts` does not set it yet: US-5c adds it to the `webServer` env. Specs never call the real Claude API, and nothing adds a bypass for limits, sessions or authorization: the stub replaces only the model.
-- Serial (`workers: 1`, `fullyParallel: false`): parallel runs haven't been verified; don't change it in a spec task.
+- Parallel (`workers: 4`, `fullyParallel: true`), tests of one file included: a test changes only its own visitor's rows. A spec that must change shared rows (`e2e/limits.spec.ts`) declares `test.describe.configure({ lock: "-exclusive-" })` at file level, so its tests run only when no other test is running. On a slow network: `npm run e2e -- --workers=1`. Don't change the workers in a spec task.
 - Never run alongside `npm run test:db`: both use the `test` branch, and one reseed wipes the other's data mid-run.
 
 ## Personas, visitors and data
