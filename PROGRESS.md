@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `fix/chat-browser-back` (after the merge of PR #57, `fix/chat-error-scroll`), then `chore/e2e-speed`, US-17c (operator panel polling), `fix/summary-language`, `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
+**Next task:** `fix/chat-browser-back` (in progress), then `chore/e2e-speed`, US-17c (operator panel polling), `fix/summary-language`, `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -407,7 +407,8 @@ Statuses: `todo`, `in progress`, `review`, `done`.
       - [x] Wide screen, a long chat, offline: the whole error frame is above the composer and focus stays in the field; back online, "Try again" gets the reply.
       - [x] Phone, offline: the frame is in view with the on-screen keyboard open and closed, and again after a failed "Try again".
       - [x] Phone on its side: the frame, or its top when it does not fit, is in view.
-  - `fix/chat-browser-back` (user, 2026-12-23), after `fix/chat-error-scroll`: `/chat` shows old data after "Switch persona" and browser back (reproduced: 0 log entries until a reload, then 2). Display only: the conversation itself continues.
+    - PR #57 merged 2026-12-24. Production check (user, 2026-12-24), ok.
+  - `fix/chat-browser-back` (user, 2026-12-23), after `fix/chat-error-scroll`: `/chat` shows old data after "Switch persona" and browser back (reproduced: 0 log entries until a reload, then 2). Display only: the conversation itself continues. Decided 2026-12-24, Decision log "Chat browser back".
   - `chore/e2e-speed` (user, 2026-12-23), after it and before US-17c: the full e2e took 10.9 min (153 tests; 12.4 min with 171 tests on 2026-12-24), over the 5-minute limit set in the "E2E run time" note; try 2-3 workers first.
   - Post-merge (production): a foreign ticket (`?ticket=` of another browser, in a private window) signs in and shows "Ticket not found" (moved from the preview, which needs a Vercel login). Done (user, 2026-12-23).
 - US-17a (done 2026-12-21, branch `feat/us-17a-operator-api`, PR #54, `aa8edb4`, `77de905`, `3218a10`): migration `add_operator_actions` (additive: `operator_id` FK Restrict with an index, `resolved_at`); three seed samples on the filler user (scarf `open`, step-free access `in_progress`, foyer noise `resolved`; the last two by Sam Reed), copied on an operator sign-in only, with a copy age per template; data layer `src/server/operator-tickets.ts` (`inScopeWhere`, `listQueue`, `loadTicketView`, `replyToHandoff`, `changeStatus`; conversation locked before ticket, scope rechecked under the locks), schemas `src/server/operator-schema.ts` (client-safe, strict), handlers `src/server/operator-handlers.ts`, routes under `src/app/api/operator/tickets/`; `toModelMessages` sends operator rows as "Duty manager: " assistant text and drops notices; prompt rules for staff replies and relative time words (also in both tool descriptions); `findHandoffNotice` fallback only for a message sent while no handoff was unresolved (`resolved_at`); copies locked in id order in sign-in and both cleanups. Decision log "US-17 scope", "US-17a plan decisions", "US-17a review". Notes:
