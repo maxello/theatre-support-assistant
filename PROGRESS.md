@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `fix/chat-error-scroll` (after the merge of PR #56, `fix/handoff-after-resolve`), then `fix/chat-browser-back`, `chore/e2e-speed`, US-17c (operator panel polling), `fix/summary-language`, `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
+**Next task:** `fix/chat-error-scroll` (in progress, branch `fix/chat-error-scroll`), then `fix/chat-browser-back`, `chore/e2e-speed`, US-17c (operator panel polling), `fix/summary-language`, `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -396,6 +396,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
       - [x] A complaint, a resolve without a reply, "What's on this weekend?": the playbill, no new ticket in the queue.
       - [x] A complaint, an operator reply, a resolve, "Hello": a normal greeting, no new ticket.
       - [x] Then "That doesn't help me at all. Can I speak to someone about it?": a new handoff in the queue.
+    - PR #56 merged 2026-12-23. Production check (user, 2026-12-23), ok: a complaint, a resolve without a reply, then a playbill question.
   - `fix/budget-check-after-resolve` (security review of `fix/handoff-after-resolve`, 2026-12-23; older than that fix, from the code, not reproduced): `handleChat` decides on the daily budget check from the conversation status it read first (`checkBudget`), and `runAgent` reads the status again. When an operator's resolve commits between the two reads, one turn runs the model without the budget check. The visitor and IP limits still count, and the usage is recorded.
   - `fix/chat-error-scroll` (user, 2026-12-23), after it: in a long chat the error after a failed send is not scrolled into view (reproduced by the implementer at 360x800: the frame starts below the composer's top edge). `chat.tsx` scrolls messages, the stream and the handoff group, but not the error. Older than US-17b.
   - `fix/chat-browser-back` (user, 2026-12-23), after `fix/chat-error-scroll`: `/chat` shows old data after "Switch persona" and browser back (reproduced: 0 log entries until a reload, then 2). Display only: the conversation itself continues.
