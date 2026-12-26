@@ -38,7 +38,7 @@ Portfolio project: an AI support assistant for a fictional chamber theatre, with
 - Prisma migrations are append-only: change `prisma/schema.prisma` and create a new migration; never edit files in `prisma/migrations/` (a hook enforces this). If Prisma reports drift or asks to reset a database, stop and ask.
 - Tests never call the real Claude API: they use the stub model. The app must refuse the stub in production.
 - Evals run only manually (`npm run evals`). Never add them to CI, hooks or schedules, and never run them (or anything else that calls the paid API) without asking first.
-- `proxy.ts` (Next.js 16, formerly middleware) may do optimistic redirects only. It is never the security check. Auth, role and limit checks run in route handlers and server code.
+- `proxy.ts` (Next.js 16, formerly middleware) may do optimistic redirects and set security headers (the CSP nonce, SPEC §8.4) only. It is never the security check. Auth, role and limit checks run in route handlers and server code.
 - One module is the only source of the current session and `userId`. Do not read session cookies anywhere else.
 
 ## Next.js conventions
