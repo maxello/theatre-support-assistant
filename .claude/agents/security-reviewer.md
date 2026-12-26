@@ -31,7 +31,7 @@ Read the parts of `SPEC.md` the change touches: Users and demo mode (§3, sessio
 - Secrets: API keys, `CRON_SECRET` and database URLs never reach client code or `NEXT_PUBLIC_*`; the browser never calls the model; the stub model is refused in production.
 - Logs and errors: no message text in application logs; users never see stack traces, database or library messages, or hints that another user's record exists.
 - Requests and cookies: mutating routes check same-origin; cookies are httpOnly, Secure, SameSite=Lax; `/api/cron/daily` requires `CRON_SECRET`; no open redirects from request values.
-- `proxy.ts` does optimistic redirects only: a route, page or query that relies on it instead of checking the session itself is a finding.
+- `proxy.ts` does optimistic redirects and sets security headers (the CSP nonce) only: a route, page or query that relies on it instead of checking the session itself is a finding.
 
 Items SPEC.md assigns to a later stage than the change's (e.g. demo limits before stage 3, CSP before the public link) go under "Known, deferred", not as new findings.
 
