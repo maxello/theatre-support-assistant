@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** the PR and preview checks of `chore/security-headers` (accepted 2026-12-26), then US-18.
+**Next task:** US-18 (branch `feat/us-18-full-flow`; designed 2026-12-26, Decision log "Full flow block"), then stage 6 (US-19).
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -29,7 +29,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human (16a: table changes, `handoff_to_human`, prompt, stored notice; 16b: polling, operator replies, waiting message, demo hint, done 2026-12-21) | 5 | done | 2026-12-21 |
 | US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, done 2026-12-24) | 5 | done | 2026-12-24 |
-| US-18 | Guided full-flow demo | 5 | todo | |
+| US-18 | Guided full-flow demo | 5 | in progress | |
 | US-19 | Manual eval runner and report | 6 | todo | |
 | US-20 | Portfolio README | 7 | todo | |
 
@@ -485,13 +485,15 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Different from the plan: removing the CSP from the request headers in the proxy broke no test, because `next start` copies the proxy's response headers into the request. The fixture was proved with a policy without the nonce instead. So the local tests do not prove that the nonce reaches the scripts on Vercel (first preview check).
     - Reviews: code-reviewer and security-reviewer, no findings.
     - Checks on `41edf42`: lint, typecheck, format check, `npm test` 1874/1874 (tech lead and implementer); full e2e 219/219 (implementer). No `test:db` (no server data or database change).
-    - Preview checks:
-      - [ ] `/`, `/chat`, `/operator`: no CSP error from our own code in the console (one from `vercel.live`, the toolbar, is expected).
-      - [ ] An unknown URL: status 404, our page, a CSP, another nonce after a reload.
-      - [ ] A `/_next/static/` file and `/api/me`: the three headers, no `X-Powered-By`.
-      - [ ] `/chat/`: which headers the redirect has.
-      - [ ] Sign-in, a chat reply, "Expand map", a complaint and "Open operator panel" work.
-      - [ ] The look of the 404 page on a phone.
+    - Preview checks, all passed (user, 2026-12-26):
+      - [x] `/`, `/chat`, `/operator`: no CSP error from our own code in the console (one from `vercel.live`, the toolbar, is expected).
+      - [x] An unknown URL: status 404, our page, a CSP, another nonce after a reload.
+      - [x] A `/_next/static/` file and `/api/me`: the three headers, no `X-Powered-By`.
+      - [x] `/chat/`: which headers the redirect has. No `X-Frame-Options` on Vercel either (accepted limit).
+      - [x] Sign-in, a chat reply, "Expand map", a complaint and "Open operator panel" work.
+      - [x] The look of the 404 page on a phone.
+    - Also seen on the preview: the nonce is on every script on Vercel; the only CSP violation is the `vercel.live` toolbar script, blocked as decided.
+    - PR #64 merged 2026-12-26; production check ok (user, 2026-12-26).
   - Chore to propose after US-17: `test:db` setup failures against Neon ("Unable to start a transaction in the given time" in a `beforeAll`, a websocket close, `prisma db execute` exiting 1 with no output) happened three times in this story and passed on rerun each time; not measured.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
