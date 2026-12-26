@@ -280,4 +280,15 @@ describe("handoff_to_human description: language in staff texts", () => {
       "Never say which language the visitor writes in; keep a language the visitor names as part of the request, such as a tour in French.",
     );
   });
+
+  // What the API receives, after toStrictSchema.
+  it("SL5: the summary field itself says to leave out the language of the visitor's message, with an example", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    const schema = definition.input_schema as {
+      properties?: Record<string, { description?: string }>;
+    };
+    expect(schema.properties?.summary?.description).toBe(
+      'The visitor\'s matter in English. Leave out the language of the visitor\'s message: write "The visitor asked to speak to the manager.", not "The visitor asked in French to speak to the manager." Keep a language only when it is part of the request itself, such as a tour in French.',
+    );
+  });
 });

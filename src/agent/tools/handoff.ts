@@ -23,7 +23,14 @@ export const SUMMARY_MAX = 1000;
 
 export const HandoffInput = z.strictObject({
   reason: z.string().trim().min(1).max(REASON_MAX),
-  summary: z.string().trim().min(1).max(SUMMARY_MAX),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SUMMARY_MAX)
+    .describe(
+      'The visitor\'s matter in English. Leave out the language of the visitor\'s message: write "The visitor asked to speak to the manager.", not "The visitor asked in French to speak to the manager." Keep a language only when it is part of the request itself, such as a tour in French.',
+    ),
 });
 
 // The full output, for the core; the model gets HandoffModelView.
