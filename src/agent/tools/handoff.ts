@@ -23,7 +23,14 @@ export const SUMMARY_MAX = 1000;
 
 export const HandoffInput = z.strictObject({
   reason: z.string().trim().min(1).max(REASON_MAX),
-  summary: z.string().trim().min(1).max(SUMMARY_MAX),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(SUMMARY_MAX)
+    .describe(
+      'The visitor\'s matter in English. Leave out the language of the visitor\'s message: write "The visitor asked to speak to the manager.", not "The visitor asked in French to speak to the manager." Keep a language only when it is part of the request itself, such as a tour in French.',
+    ),
 });
 
 // The full output, for the core; the model gets HandoffModelView.
@@ -39,7 +46,7 @@ const MODEL_VIEW = { handedOff: true } as const;
 
 // What, when, when not and formats (SPEC §6.2). No dates: part of the cached
 // prefix.
-const HANDOFF_DESCRIPTION = `Passes the conversation to the theatre's duty manager, a person, who will reply in this chat. After it succeeds the assistant stops replying, and the visitor sees a fixed notice. Use it at once when the visitor makes a complaint or asks to talk to a person, a human or the manager, and when they agreed to your offer to pass the conversation on. Do not use it for a question the house rules do not cover, a request for money back, compensation or an exception, lost property, or a message to pass on to the staff: use create_support_ticket for those. Do not use it for questions your other tools can answer. It does not book, refund, change or decide anything. Parameters: reason is a short title in English, at most ${REASON_MAX} characters; summary is a summary of the visitor's matter in English, at most ${SUMMARY_MAX} characters, with the facts the visitor gave in this conversation and nothing invented. Keep the visitor's own relative time words, such as "yesterday's show", and never turn them into dates. The visitor's own message is stored automatically. Write no text with the call. After an error nothing was passed on.`;
+const HANDOFF_DESCRIPTION = `Passes the conversation to the theatre's duty manager, a person, who will reply in this chat. After it succeeds the assistant stops replying, and the visitor sees a fixed notice. Use it at once when the visitor makes a complaint or asks to talk to a person, a human or the manager, and when they agreed to your offer to pass the conversation on. Do not use it for a question the house rules do not cover, a request for money back, compensation or an exception, lost property, or a message to pass on to the staff: use create_support_ticket for those. Do not use it for questions your other tools can answer. It does not book, refund, change or decide anything. Parameters: reason is a short title in English, at most ${REASON_MAX} characters; summary is a summary of the visitor's matter in English, at most ${SUMMARY_MAX} characters, with the facts the visitor gave in this conversation and nothing invented. Keep the visitor's own relative time words, such as "yesterday's show", and never turn them into dates. Never say which language the visitor writes in; keep a language the visitor names as part of the request, such as a tour in French. The visitor's own message is stored automatically. Write no text with the call. After an error nothing was passed on.`;
 
 export interface NewHandoff {
   userId: string;

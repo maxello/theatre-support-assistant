@@ -271,3 +271,24 @@ describe("handoff_to_human description (US-17a)", () => {
     expect(text).not.toMatch(/\b20\d{2}\b|\b\d{4}-\d{2}-\d{2}\b/);
   });
 });
+
+// Decision log "Language in staff texts".
+describe("handoff_to_human description: language in staff texts", () => {
+  it("SL3: never says which language the visitor writes in; a language named in the request stays", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    expect(definition.description).toContain(
+      "Never say which language the visitor writes in; keep a language the visitor names as part of the request, such as a tour in French.",
+    );
+  });
+
+  // What the API receives, after toStrictSchema.
+  it("SL5: the summary field itself says to leave out the language of the visitor's message, with an example", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    const schema = definition.input_schema as {
+      properties?: Record<string, { description?: string }>;
+    };
+    expect(schema.properties?.summary?.description).toBe(
+      'The visitor\'s matter in English. Leave out the language of the visitor\'s message: write "The visitor asked to speak to the manager.", not "The visitor asked in French to speak to the manager." Keep a language only when it is part of the request itself, such as a tour in French.',
+    );
+  });
+});
