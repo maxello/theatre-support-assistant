@@ -1557,4 +1557,78 @@ describe("POST /api/chat: handoff (US-16a)", () => {
     expect(data.deleteUserMessage).toHaveBeenCalledWith(USER_MESSAGE_ID);
     expect(runAgent).not.toHaveBeenCalled();
   });
+
+  // Decision log "Message during a resolve": the route's first read decides,
+  // so runAgent (here one that would reply) is never called.
+  const HANDED_OFF: ChatConversation = {
+    id: CONVERSATION_ID,
+    status: "handed_off",
+  };
+
+  it("CH9: when the first read says handed_off, the turn never runs: one done for the user message, no history read", async () => {
+    const { deps, data, limits, runAgent, tasks } = makeDeps({
+      conversation: HANDED_OFF,
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual([
+      { type: "done", messageId: USER_MESSAGE_ID, unsourced: false },
+    ]);
+    await Promise.all(tasks);
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(data.loadHistory).not.toHaveBeenCalled();
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+    expect(limits.admitMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ checkBudget: false }),
+    );
+  });
+
+  it("CH10: when the first read says handed_off, a notice that answers the message is the whole stream", async () => {
+    const { deps, data, runAgent, tasks } = makeDeps({
+      conversation: HANDED_OFF,
+      handoff: { userMessageId: USER_MESSAGE_ID, notice: HANDED_OFF_NOTICE },
+    });
+
+    const response = await handleChat(post(body()), deps);
+
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual([
+      { type: "notice", text: HANDED_OFF_NOTICE },
+    ]);
+    await Promise.all(tasks);
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("CH11: when the first read says handed_off and the notice lookup fails once, one error event, the message stays and only the error's name is logged", async () => {
+    const { deps, data, runAgent, tasks } = makeDeps({
+      conversation: HANDED_OFF,
+    });
+    // Only the first lookup fails: a second one followed by a delete would
+    // lose the message.
+    data.findHandoffNotice.mockRejectedValueOnce(
+      Object.assign(new Error(`lookup failed for "${TEXT}"`), {
+        code: "P1001",
+      }),
+    );
+
+    const response = await handleChat(post(body()), deps);
+
+    expectStreamHeaders(response);
+    expect(await readEvents(response)).toEqual([
+      {
+        type: "error",
+        message:
+          "I'm sorry, something went wrong on our side. Please try again in a moment.",
+      },
+    ]);
+    await Promise.all(tasks);
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(data.deleteUserMessage).not.toHaveBeenCalled();
+    expect(consoleError.mock.calls).toEqual([
+      ["chat failed", { name: "Error", code: "P1001" }],
+    ]);
+  });
 });

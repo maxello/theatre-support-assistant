@@ -12,8 +12,9 @@ import { RESOLVED_HANDOFF_MARKER } from "@/agent/history";
 import { HANDOFF_NOTICE } from "@/agent/tools/handoff";
 import { getDb } from "@/db/client";
 import { applySeed } from "@/db/seed/apply";
-import { createChatDeps, handleChat } from "./chat-handlers";
+import { createChatDeps, handleChat, type ChatDeps } from "./chat-handlers";
 import { handleGetConversationMessages } from "./conversation-messages-handlers";
+import { GLOBAL_KEY, utcDay } from "./limits/counters";
 import { handleOperatorReply, handleOperatorStatus } from "./operator-handlers";
 import { signIn, type PersonaChoice } from "./session";
 
@@ -89,6 +90,8 @@ async function send(
   text: string,
   conversationId: string | null,
   now = tick(),
+  // Changes the real wiring for one request.
+  adjust: (deps: ChatDeps) => ChatDeps = (deps) => deps,
 ) {
   const tasks: Promise<void>[] = [];
   const response = await handleChat(
@@ -100,14 +103,16 @@ async function send(
         text,
       }),
     }),
-    createChatDeps({
-      db: getDb(),
-      now,
-      model,
-      runInBackground: (task) => {
-        tasks.push(task);
-      },
-    }),
+    adjust(
+      createChatDeps({
+        db: getDb(),
+        now,
+        model,
+        runInBackground: (task) => {
+          tasks.push(task);
+        },
+      }),
+    ),
   );
   const raw = await response.text();
   await Promise.all(tasks);
@@ -386,6 +391,156 @@ describe("the turn after a resolve knows the handoff is resolved", () => {
         { role: "assistant", content: "Good to hear from you." },
         { role: "user", content: "Thank you." },
       ]);
+    },
+    TIMEOUT,
+  );
+});
+
+// Decision log "Message during a resolve" (SPEC §6.3 step 4): the chat
+// route's first read of the conversation decides. A resolve that commits
+// after it never lets the model run without the budget check.
+describe("a message that arrives while the operator resolves the handoff", () => {
+  const COMPLAINT = "I want to complain about the usher.";
+  const DURING = "Is anyone there?";
+
+  const globalRow = () =>
+    getDb().usageCounter.findUnique({
+      where: {
+        scope_key_windowDate: {
+          scope: "global",
+          key: GLOBAL_KEY,
+          windowDate: new Date(`${utcDay(NOW)}T00:00:00Z`),
+        },
+      },
+    });
+  const storedMessages = (conversationId: string) =>
+    getDb().message.findMany({
+      where: { conversationId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, role: true, text: true },
+    });
+
+  it(
+    "I5: gets no bot reply when the resolve commits after the first read; the next message does, with the budget check",
+    async () => {
+      const customer = await login("a");
+      const operator = await login("operator", customer);
+      const handoff = await send(
+        customer,
+        createStubModel([
+          step(
+            [
+              {
+                type: "tool_use",
+                id: "tu_h",
+                name: "handoff_to_human",
+                input: {
+                  reason: "Complaint about an usher",
+                  summary: "The visitor says an usher was rude.",
+                },
+              },
+            ],
+            "tool_use",
+          ),
+        ]),
+        COMPLAINT,
+        null,
+      );
+      const conversationId = handoff.conversationId!;
+      const waiting = await poll(customer, conversationId);
+      expect(waiting.status).toBe("handed_off");
+      const ticketId: string = waiting.handoffTicketId;
+      const globalBefore = await globalRow();
+
+      // The race: admitMessage runs between the route's first read and the
+      // agent's own read; the resolve commits right after it.
+      let resolveStatus: number | null = null;
+      const resolveAfterAdmission = (deps: ChatDeps): ChatDeps => ({
+        ...deps,
+        limits: {
+          ...deps.limits,
+          counters: {
+            ...deps.limits.counters,
+            admitMessage: async (args) => {
+              const admission = await deps.limits.counters.admitMessage(args);
+              const resolved = await handleOperatorStatus(
+                request(`/api/operator/tickets/${ticketId}/status`, operator, {
+                  method: "POST",
+                  body: JSON.stringify({ status: "resolved" }),
+                }),
+                ticketId,
+                { db: getDb(), now: tick() },
+              );
+              resolveStatus = resolved.status;
+              return admission;
+            },
+          },
+        },
+      });
+      const raceModel = createStubModel([
+        step([textBlock("The bot answered.")], "end_turn"),
+      ]);
+      const during = await send(
+        customer,
+        raceModel,
+        DURING,
+        conversationId,
+        tick(),
+        resolveAfterAdmission,
+      );
+
+      expect(resolveStatus).toBe(200);
+      expect(during.status).toBe(200);
+      expect(raceModel.requests).toHaveLength(0);
+      const stored = await storedMessages(conversationId);
+      expect(stored.map((message) => message.role)).toEqual([
+        "user",
+        "notice",
+        "user",
+      ]);
+      expect(stored[2].text).toBe(DURING);
+      expect(during.events).toEqual([
+        { type: "done", messageId: stored[2].id, unsourced: false },
+      ]);
+      const globalAfter = await globalRow();
+      expect(globalAfter).toEqual(globalBefore);
+
+      // The next message: a bot reply, with the budget check.
+      const budgetChecks: boolean[] = [];
+      const model = createStubModel([
+        step([textBlock("Glad that is sorted.")], "end_turn"),
+      ]);
+      const next = await send(
+        customer,
+        model,
+        "Thank you.",
+        conversationId,
+        tick(),
+        (deps) => ({
+          ...deps,
+          limits: {
+            ...deps.limits,
+            counters: {
+              ...deps.limits.counters,
+              admitMessage: (args) => {
+                budgetChecks.push(args.checkBudget);
+                return deps.limits.counters.admitMessage(args);
+              },
+            },
+          },
+        }),
+      );
+      expect(next.status).toBe(200);
+      expect(next.events).toContainEqual({
+        type: "text_delta",
+        text: "Glad that is sorted.",
+      });
+      expect(next.events.at(-1)?.type).toBe("done");
+      expect(model.requests).toHaveLength(1);
+      expect(budgetChecks).toEqual([true]);
+      expect((await globalRow())?.messages).toBe(
+        (globalAfter?.messages ?? 0) + 1,
+      );
     },
     TIMEOUT,
   );
