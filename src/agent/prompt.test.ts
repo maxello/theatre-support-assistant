@@ -998,3 +998,20 @@ describe("STATIC_SYSTEM_PROMPT: resolved handoffs", () => {
     );
   });
 });
+
+// Decision log "Language in staff texts" (SPEC §6.4 item 5): a handoff
+// summary called a visitor's Ukrainian "Russian".
+describe("STATIC_SYSTEM_PROMPT: language in staff texts", () => {
+  const RULE =
+    "- In the reason and summary of handoff_to_human and the subject and text of create_support_ticket, never say which language the visitor writes in, and never infer a language from how the message is written.";
+
+  it("SL1: the texts for the staff never say which language the visitor writes in", () => {
+    expect(STATIC_SYSTEM_PROMPT).toContain(RULE);
+  });
+
+  it("SL2: in the same rule: a language named as part of the request stays", () => {
+    expect(STATIC_SYSTEM_PROMPT).toContain(
+      `${RULE} A language that the visitor names as part of the request, such as a tour in French, stays in the text.\n`,
+    );
+  });
+});

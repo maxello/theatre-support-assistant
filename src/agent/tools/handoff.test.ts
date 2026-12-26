@@ -271,3 +271,13 @@ describe("handoff_to_human description (US-17a)", () => {
     expect(text).not.toMatch(/\b20\d{2}\b|\b\d{4}-\d{2}-\d{2}\b/);
   });
 });
+
+// Decision log "Language in staff texts".
+describe("handoff_to_human description: language in staff texts", () => {
+  it("SL3: never says which language the visitor writes in; a language named in the request stays", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    expect(definition.description).toContain(
+      "Never say which language the visitor writes in; keep a language the visitor names as part of the request, such as a tour in French.",
+    );
+  });
+});
