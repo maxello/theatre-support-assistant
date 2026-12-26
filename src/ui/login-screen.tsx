@@ -210,10 +210,7 @@ export function LoginScreen({
             </h2>
             <ul className="grid gap-2">
               {SUGGESTED_QUESTIONS.map((question) => (
-                <li
-                  key={question}
-                  className="quote font-display text-body text-paper"
-                >
+                <li key={question} className="quote text-body text-paper">
                   {question}
                 </li>
               ))}
