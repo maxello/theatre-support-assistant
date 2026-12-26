@@ -7,7 +7,7 @@ import {
   type Page,
   type Request,
   type Route,
-} from "@playwright/test";
+} from "./fixtures";
 import {
   STUB_HANDOFF_INPUT,
   STUB_HANDOFF_TRIGGER,

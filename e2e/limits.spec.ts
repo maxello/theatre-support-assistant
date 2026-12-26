@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { addUsage } from "../src/db/test-global-setup";
 import { DEFAULT_LIMITS } from "../src/server/limits/config";
 import { noticeText } from "../src/server/limits/notice";

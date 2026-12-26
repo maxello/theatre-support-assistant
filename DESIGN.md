@@ -401,6 +401,17 @@ Prototype: the "Operator panel (US-17)" section of the direction 2 artifact, var
 - **Focus:** Tab order follows the DOM: header, filters, rows, then the ticket column. Focus moves only as in SPEC Decision log "US-17b details" (7) and "US-17b plan answers" (5). Scroll padding at the top equals the header band's height, so a focused element is never under the band. Every action is at least 44px tall.
 - **Reflow:** no horizontal scroll at 320px; subjects, messages and JSON wrap.
 
+### 5.16 Page not found
+
+Any unknown URL (`src/app/not-found.tsx`; SPEC Decision log "Security headers"). On the page background, no card and no new tokens. One left-aligned `main`, at most 768px wide (`max-w-3xl`), padding 28px top, 16px sides, 32px bottom:
+
+1. `h1` "Page not found" (base layer, `display`).
+2. The flourish (§5.5), 14px below.
+3. "There is nothing at this address." in body text, 14px below.
+4. The link "Back to the start page" to `/`, framed like a base button (`.button-link`), 26px below.
+
+The tab title is "Page not found".
+
 ## 6. Base layer (in `globals.css` now)
 
 What existing screens inherit: `color-scheme: dark`, `font-synthesis: none`, `curtain` page and `paper` text, Inter body with lining figures, Prata 400 headings on the scale, underlined links, framed buttons (1px `paper-muted`, transparent, hover `crimson-deep` with a `paper` frame, min-height 44px) and the focus ring.

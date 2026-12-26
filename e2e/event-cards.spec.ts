@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { STUB_LEAD_IN, STUB_TRIGGER } from "../src/agent/model/stub";
 import { cardDayLabel } from "../src/agent/tools/labels";
 import { addDays, londonDay } from "../src/db/seed/london-time";
