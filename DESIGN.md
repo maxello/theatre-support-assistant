@@ -281,9 +281,9 @@ The first page a visitor sees (SPEC §3.2, §3.3, §9.2; Decision log "Login scr
 4. The disclaimer "All data is fictional. Do not enter personal information." in `small` `paper` text, with a 1px `paper-muted` rule on its left and 12px between the rule and the text.
 5. `h2` "Choose a guest", then the guest grid: a `ul` with one `li` per stub, personas A, B, C, then the operator.
 6. `h2` "Things to ask", then the suggested questions.
-7. The reserved "Try the full flow" place (US-18; position only, below).
+7. `h2` "Try the full flow", then its three steps (below).
 
-Both `h2`s are set in the label style (Inter 600, upper case via CSS, `text-label`, `paper-muted`, 12px above their content). This is a deliberate departure from the base-layer `h2` (Prata `title`): on this short page the section titles work as labels, and the names in Prata carry the weight. Persona and operator names are `h3` in Prata `heading`. The outline reads h1, h2, h3, h2 with no skipped level.
+All three `h2`s are set in the label style (Inter 600, upper case via CSS, `text-label`, `paper-muted`, 12px above their content). This is a deliberate departure from the base-layer `h2` (Prata `title`): on this short page the section titles work as labels, and the names in Prata carry the weight. Persona and operator names are `h3` in Prata `heading`. The outline reads h1, h2, h3, h2, h2 with no skipped level.
 
 **Page layout.** The page wrapper is a size container (`container-type: inline-size`), at most 1100px wide and centred. Narrow: padding 28px top, 16px sides, 32px bottom, 26px between the blocks above. From a container width of 640px: 40px top, 36px sides, 44px bottom, 32px between blocks. All of these are Tailwind steps (`pt-7 px-4 pb-8 gap-6.5`, then `pt-10 px-9 pb-11 gap-8`).
 
@@ -329,9 +329,17 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 - **Action errors:** a failed sign-in or sign-out shows the existing generic alert, "Something went wrong. Please try again.", in the stub on its own line below the actions, full width, in `small` `paper` text. It never sits inside the actions row.
 - The other persona stubs keep "Sign in as <name>". Customer and operator can be signed in at once; each stub shows its own state.
 
-**Things to ask.** A `ul` with no markers, 8px between items. Each question in Prata `body`, `paper`, between curly quotation marks in `paper-muted` added in CSS (`::before`, `::after`), so the string itself stays plain. The questions are text, not controls (the chips in the empty chat are the controls, §5.11).
+**Things to ask.** A `ul` with no markers, 8px between items. Each question in Inter `body`, `paper`, like the intro and the steps beside it (SPEC Decision log "Login questions font"), between curly quotation marks in `paper-muted` added in CSS (`::before`, `::after`), so the string itself stays plain. The questions are text, not controls (the chips in the empty chat are the controls, §5.11).
 
-**"Try the full flow" place (US-18).** From a container width of 720px, "Things to ask" and this place are two equal columns, 32px apart and aligned at the top; narrower, the place sits under the questions. Until US-18 nothing is rendered there, and "Things to ask" takes the full width. Its content is US-18's.
+**Try the full flow.** Prototype: the "Login screen: "Try the full flow" (US-18)" section of the direction 2 artifact (SPEC Decision log "Full flow block").
+
+- **Place:** from a container width of 720px, "Things to ask" and this block are two equal columns, 32px apart and aligned at the top; narrower, the block sits under the questions with the page's usual gap between blocks.
+- **Markup:** a `section` named by its `h2`, and an `ol` (`role="list"`, because the markers are removed) with three `li`, 12px apart. Text only: no button, no link.
+- **Step:** the number with a full stop ("1."), then the text, on one baseline: a 16px column for the number and 8px between them, so wrapped lines align with the text. Both in Inter `body`; the text `paper`, the number `paper-muted` with tabular figures. No Prata numerals (they read as separate from the text) and no gold.
+- **Copy:**
+  1. "Sign in as any guest and send the complaint from “Things to ask”."
+  2. "The assistant passes it to the duty manager. Press “Open operator panel” under its notice and reply."
+  3. "Go back to the chat: your reply appears there."
 
 **Focus and targets.** Tab order follows the DOM: the stubs A, B, C, then the operator; inside a stub, the main action, then "Sign out". Nothing else on the page takes focus (not the monograms, questions or headings). After a successful "Sign out" here, focus moves to the same stub's "Sign in as …" button (Decision log "Focus after sign-out on the login screen"). Every action is at least 44px tall. The focus ring is the base ring (2px `paper`, offset 3px), checked on the pinstripe and on the page (§8).
 

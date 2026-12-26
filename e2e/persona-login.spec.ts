@@ -33,6 +33,11 @@ function personaShow(personaKey: "a" | "b", status: "valid" | "returned") {
 const guests = (page: Page) =>
   page.getByRole("region", { name: "Choose a guest", exact: true });
 
+const thingsToAsk = (page: Page) =>
+  page.getByRole("region", { name: "Things to ask", exact: true });
+const fullFlow = (page: Page) =>
+  page.getByRole("region", { name: "Try the full flow", exact: true });
+
 // One ticket stub in the guest grid, by its h3 name.
 function guestStub(page: Page, displayName: string) {
   return guests(page)
@@ -174,12 +179,15 @@ test("US-21: the login screen has the §5.12 order and heading outline", async (
       - region "Things to ask":
         - heading "Things to ask" [level=2]
         - list
+      - region "Try the full flow":
+        - heading "Try the full flow" [level=2]
+        - list
   `);
 
-  // h1, two h2, four h3: nothing else (no "Active sessions", no "Operator").
-  await expect(page.getByRole("heading")).toHaveCount(7);
+  // h1, three h2, four h3: nothing else (no "Active sessions", no "Operator").
+  await expect(page.getByRole("heading")).toHaveCount(8);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(2);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(3);
   await expect(page.getByRole("heading", { level: 3 })).toHaveCount(4);
   await expect(guests(page).getByRole("listitem")).toHaveCount(4);
   await expect(page.getByText("Active sessions")).toHaveCount(0);
@@ -590,6 +598,99 @@ test("US-1: the disclaimer and the questions to ask are shown", async ({
   // Questions are text, not controls.
   await expect(suggestions.getByRole("button")).toHaveCount(0);
   await expect(suggestions.getByRole("link")).toHaveCount(0);
+});
+
+// US-18: DESIGN.md §5.12 "Try the full flow", word for word.
+const FULL_FLOW_STEPS = [
+  "Sign in as any guest and send the complaint from “Things to ask”.",
+  "The assistant passes it to the duty manager. Press “Open operator panel” under its notice and reply.",
+  "Go back to the chat: your reply appears there.",
+];
+
+test("US-18: the full flow block lists its three steps, as text only", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const block = fullFlow(page);
+  await expect(block).toBeVisible();
+  await expect(block.getByRole("list")).toHaveCount(1);
+  await expect(block.getByRole("listitem")).toHaveText(
+    FULL_FLOW_STEPS.map((step, i) => `${i + 1}. ${step}`),
+  );
+  await expect(block.getByRole("button")).toHaveCount(0);
+  await expect(block.getByRole("link")).toHaveCount(0);
+});
+
+// Resizes the window and checks that the page container (`main`) is exactly
+// that wide, so the widths below are container widths. Then the boxes of the
+// questions and of the full flow block.
+async function boxesAtContainerWidth(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await expect
+    .poll(async () => (await page.getByRole("main").boundingBox())?.width)
+    .toBe(width);
+  const ask = (await thingsToAsk(page).boundingBox())!;
+  const flow = (await fullFlow(page).boundingBox())!;
+  return { ask, flow };
+}
+
+function expectWithin1px(actual: number, expected: number, what: string) {
+  expect(Math.abs(actual - expected), what).toBeLessThanOrEqual(1);
+}
+
+test("US-18: the questions and the full flow block are two columns from a 720px container, stacked below it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(thingsToAsk(page)).toBeVisible();
+  await expect(fullFlow(page)).toBeVisible();
+
+  // At the switch: two equal columns, 32px apart, aligned at the top.
+  const wide = await boxesAtContainerWidth(page, 720);
+  expectWithin1px(wide.flow.y, wide.ask.y, "720px: tops");
+  expectWithin1px(wide.flow.width, wide.ask.width, "720px: widths");
+  expectWithin1px(
+    wide.flow.x - (wide.ask.x + wide.ask.width),
+    32,
+    "720px: gap between the columns",
+  );
+
+  // Just below it, and below 640px: stacked, with the page's gap between
+  // blocks (32px, then 26px).
+  for (const [width, gap] of [
+    [719, 32],
+    [600, 26],
+  ]) {
+    const { ask, flow } = await boxesAtContainerWidth(page, width);
+    expectWithin1px(flow.x, ask.x, `${width}px: left edges`);
+    expectWithin1px(
+      flow.y - (ask.y + ask.height),
+      gap,
+      `${width}px: gap between the blocks`,
+    );
+  }
+
+  // At 320px every step wraps: its lines share one left edge, to the right
+  // of the number.
+  await boxesAtContainerWidth(page, 320);
+  for (const [i, step] of FULL_FLOW_STEPS.entries()) {
+    const number = fullFlow(page).getByText(`${i + 1}.`, { exact: true });
+    const numberBox = (await number.boundingBox())!;
+    const lefts = await fullFlow(page)
+      .getByText(step, { exact: true })
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return Array.from(range.getClientRects(), (rect) => rect.left);
+      });
+    expect(lefts.length, `step ${i + 1}: lines`).toBeGreaterThan(1);
+    for (const left of lefts) {
+      expectWithin1px(left, lefts[0], `step ${i + 1}: left edge of a line`);
+    }
+    expect(lefts[0], `step ${i + 1}: text after number`).toBeGreaterThanOrEqual(
+      numberBox.x + numberBox.width,
+    );
+  }
 });
 
 test("US-1: sign-out on /operator and /chat ends only that role's session", async ({

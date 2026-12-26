@@ -622,6 +622,20 @@
     }
   }
 
+  /* "Things to ask" and "Try the full flow": stacked with the page's gap
+     between blocks, two equal columns from a container width of 720px. */
+  .login-more {
+    display: grid;
+    gap: inherit;
+    align-items: start;
+  }
+
+  @container (min-width: 720px) {
+    .login-more {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   /* The guest grid: every stub spans three rows (top, tear line, stub)
      through subgrid, so tear lines and actions line up across a row. The
      space between stubs is a margin: a subgrid inherits the row gap. */

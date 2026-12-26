@@ -2,7 +2,7 @@
 // ticket stub, who they are above the tear line and what they hold below
 // it. Everything on a stub comes from typed server data (src/server/
 // personas.ts); the signed-in state comes from the sessions read by the
-// page. "Try the full flow" (US-18) renders nothing yet.
+// page. "Try the full flow" (US-18) is text only: no button, no link.
 
 import type { OperatorCard, PersonaCard } from "@/server/personas";
 import { GuestActions } from "./guest-actions";
@@ -14,6 +14,13 @@ interface LoginScreenProps {
   signedInPersona: string | null;
   operatorSignedIn: boolean;
 }
+
+// The steps of "Try the full flow" (SPEC Decision log "Full flow block").
+const FULL_FLOW_STEPS: readonly string[] = [
+  "Sign in as any guest and send the complaint from “Things to ask”.",
+  "The assistant passes it to the duty manager. Press “Open operator panel” under its notice and reply.",
+  "Go back to the chat: your reply appears there.",
+];
 
 const sectionHeading = "font-sans text-label text-paper-muted uppercase";
 
@@ -196,21 +203,37 @@ export function LoginScreen({
           </ul>
         </section>
 
-        <section aria-labelledby="ask-heading">
-          <h2 id="ask-heading" className={`mb-3 ${sectionHeading}`}>
-            Things to ask
-          </h2>
-          <ul className="grid gap-2">
-            {SUGGESTED_QUESTIONS.map((question) => (
-              <li
-                key={question}
-                className="quote font-display text-body text-paper"
-              >
-                {question}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="login-more">
+          <section aria-labelledby="ask-heading">
+            <h2 id="ask-heading" className={`mb-3 ${sectionHeading}`}>
+              Things to ask
+            </h2>
+            <ul className="grid gap-2">
+              {SUGGESTED_QUESTIONS.map((question) => (
+                <li key={question} className="quote text-body text-paper">
+                  {question}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="flow-heading">
+            <h2 id="flow-heading" className={`mb-3 ${sectionHeading}`}>
+              Try the full flow
+            </h2>
+            {/* role="list": Safari drops the role of a list with no markers. */}
+            <ol role="list" className="grid gap-3">
+              {FULL_FLOW_STEPS.map((step, index) => (
+                <li key={step} className="flex items-baseline gap-2">
+                  <span className="w-4 shrink-0 text-paper-muted lining-nums tabular-nums">
+                    {index + 1}.
+                  </span>{" "}
+                  <span className="min-w-0 text-paper">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
       </div>
     </main>
   );
