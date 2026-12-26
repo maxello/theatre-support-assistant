@@ -2,8 +2,8 @@
 
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
-**Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** the PR and preview checks of US-18 (accepted 2026-12-27, branch `feat/us-18-full-flow`), then stage 6 (US-19).
+**Current stage:** 6. Evals (stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
+**Next task:** US-19 (manual eval runner and report); not prepared yet: check its size and the open questions of SPEC §13 first.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -29,7 +29,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-15 | Create a support ticket (15a: table, `create_support_ticket`, prompt and fallback offer, done 2026-12-20; 15b: seed ticket, per-visitor copies, login line, `get_my_support_tickets`, done 2026-12-20) | 5 | done | 2026-12-20 |
 | US-16 | Handoff to a human (16a: table changes, `handoff_to_human`, prompt, stored notice; 16b: polling, operator replies, waiting message, demo hint, done 2026-12-21) | 5 | done | 2026-12-21 |
 | US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, done 2026-12-24) | 5 | done | 2026-12-24 |
-| US-18 | Guided full-flow demo | 5 | review | |
+| US-18 | Guided full-flow demo | 5 | done | 2026-12-27 |
 | US-19 | Manual eval runner and report | 6 | todo | |
 | US-20 | Portfolio README | 7 | todo | |
 
@@ -495,15 +495,15 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Also seen on the preview: the nonce is on every script on Vercel; the only CSP violation is the `vercel.live` toolbar script, blocked as decided.
     - PR #64 merged 2026-12-26; production check ok (user, 2026-12-26).
   - Chore to propose after US-17: `test:db` setup failures against Neon ("Unable to start a transaction in the given time" in a `beforeAll`, a websocket close, `prisma db execute` exiting 1 with no output) happened three times in this story and passed on rerun each time; not measured.
-- US-18 (accepted 2026-12-27, branch `feat/us-18-full-flow`): the text-only "Try the full flow" block on the login screen (`bb485d0`), Decision log "Full flow block", DESIGN.md §5.12: `FULL_FLOW_STEPS` in `src/ui/login-screen.tsx`, the `.login-more` wrapper in `globals.css` (two columns from a 720px container). Notes:
+- US-18 (done 2026-12-27, PR #65, branch `feat/us-18-full-flow`): the text-only "Try the full flow" block on the login screen (`bb485d0`), Decision log "Full flow block", DESIGN.md §5.12: `FULL_FLOW_STEPS` in `src/ui/login-screen.tsx`, the `.login-more` wrapper in `globals.css` (two columns from a 720px container). Notes:
   - Design step first: prototype artifact section "Login screen: "Try the full flow" (US-18)"; the user chose text only, and small step numbers close to the text.
   - Tests: two new in `e2e/persona-login.spec.ts` (copy and text only; layout at 720, 719, 600 and 320px). Approved test edit: the outline test (the new region, 8 headings, three h2). 20 of 20 breakages failed on the intended assertion (implementer).
   - Reviews: code-reviewer and security-reviewer, no findings.
   - Checks on `bb485d0`: lint, typecheck, format check, `npm test` 1874/1874 (tech lead and implementer); `persona-login.spec.ts` 22/22 (implementer). The full e2e runs in `/open-pr`. No `test:db` (no server or database change).
-  - Preview checks:
-    - [ ] The look on a phone and on a desktop: numbers close to the text, not gold; wrapped lines align.
-    - [ ] The three steps as written, real model: the complaint chip gives the handoff notice, "Open operator panel" opens the ticket, the reply appears in the chat.
-  - From the PR #65 preview (user, 2026-12-27): the "Things to ask" questions go from Prata to Inter `body`, like the steps beside them (Decision log "Login questions font"); one class in `login-screen.tsx`, no test change.
+  - Preview checks, all passed (user, 2026-12-27):
+    - [x] The look on a phone and on a desktop: numbers close to the text, not gold; wrapped lines align.
+    - [x] The three steps as written, real model: the complaint chip gives the handoff notice, "Open operator panel" opens the ticket, the reply appears in the chat.
+  - From the PR #65 preview (user, 2026-12-27): the "Things to ask" questions go from Prata to Inter `body`, like the steps beside them (Decision log "Login questions font"); one class in `login-screen.tsx` (`b36c87b`), no test change. Checks on it: lint, typecheck, format check, `npm test` 1874/1874 (tech lead and implementer); `persona-login.spec.ts` 22/22 (implementer).
   - For US-19: the eval case for the suggested complaint (it must lead to `handoff_to_human`).
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
