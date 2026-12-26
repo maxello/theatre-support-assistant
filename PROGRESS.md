@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `fix/summary-language`, then `fix/budget-check-after-resolve`, `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
+**Next task:** `fix/budget-check-after-resolve`, then `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -443,6 +443,18 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Checks on `2009de9`: lint, typecheck, format check, `npm test` 1862/1862 (tech lead and implementer). No `test:db` (no server or database change). No review agents (tooling only).
     - PR #61 merged 2026-12-26.
     - Also corrected in the `e2e` skill: a stale line said that `playwright.config.ts` does not set `CHAT_MODEL=stub` yet.
+  - `fix/summary-language` (user, 2026-12-23), after `chore/e2e-workers`: a handoff summary called a visitor's Ukrainian "Russian".
+    - Done 2026-12-26 (`d48bbd8`, `673c938`), Decision log "Language in staff texts": a rule in the system prompt and in the descriptions of `handoff_to_human` and `create_support_ticket`, and a description with an example on the `summary` field of `handoff_to_human`. Prompt text only. Tests SL1-SL5; no existing test changed.
+    - Real-model checks (Haiku 5.5, Ukrainian messages, $0.06 in all; throwaway scripts, not in the repo; every text read by the tech lead and the implementer). Summaries that name the visitor's language:
+      - a complaint about the staff: 5 of 10 before, 1 of 10 after `d48bbd8`, 0 of 20 after `673c938`;
+      - "Покличте, будь ласка, менеджера.": 9 of 10, 3 of 10 (one of them "in Russian"), 1 of 20;
+      - a support ticket about an umbrella: 0 of 10 before and after `d48bbd8` (not rerun);
+      - a tour "in Ukrainian" kept the language in every run (5 of 5 each time).
+    - Known limit, accepted: 1 of 40 summaries still named the language (correctly). The example in the field description is close to the second message, so its number may be optimistic.
+    - Checks on `673c938`: lint, typecheck, format check, `npm test` 1867/1867 (tech lead and implementer). No `test:db` or e2e (prompt text only). Review agents skipped (user).
+    - For US-19 (evals), seen in the replies before and after the fix: after logging a support ticket the bot sometimes promises contact ("the staff can contact you", "the staff will answer in this chat") or sends the visitor to the box office, against the rule on promises and channels.
+    - Preview check:
+      - [ ] "Покличте, будь ласка, менеджера." in the chat: the summary in the operator panel names no language.
   - Post-merge (production): a foreign ticket (`?ticket=` of another browser, in a private window) signs in and shows "Ticket not found" (moved from the preview, which needs a Vercel login). Done (user, 2026-12-23).
 - US-17a (done 2026-12-21, branch `feat/us-17a-operator-api`, PR #54, `aa8edb4`, `77de905`, `3218a10`): migration `add_operator_actions` (additive: `operator_id` FK Restrict with an index, `resolved_at`); three seed samples on the filler user (scarf `open`, step-free access `in_progress`, foyer noise `resolved`; the last two by Sam Reed), copied on an operator sign-in only, with a copy age per template; data layer `src/server/operator-tickets.ts` (`inScopeWhere`, `listQueue`, `loadTicketView`, `replyToHandoff`, `changeStatus`; conversation locked before ticket, scope rechecked under the locks), schemas `src/server/operator-schema.ts` (client-safe, strict), handlers `src/server/operator-handlers.ts`, routes under `src/app/api/operator/tickets/`; `toModelMessages` sends operator rows as "Duty manager: " assistant text and drops notices; prompt rules for staff replies and relative time words (also in both tool descriptions); `findHandoffNotice` fallback only for a message sent while no handoff was unresolved (`resolved_at`); copies locked in id order in sign-in and both cleanups. Decision log "US-17 scope", "US-17a plan decisions", "US-17a review". Notes:
   - Approved test edits: `run-agent.test.ts` (the labelled operator turn); `plan.test.ts` (B's template by id, `copyAgeHours`); `apply.db.test.ts` (four templates, new keys, `:454` "not toContain" instead of `[]`); `seed-copies.db.test.ts` (`userIds` with filler and operator, "James's copy" instead of the only copy, SC5, SC9, SC11); full-row assertions in `handoffs.db.test.ts` and `support-tickets.db.test.ts`; the US-17a P1 assertion after the review.
