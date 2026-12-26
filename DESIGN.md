@@ -329,7 +329,7 @@ The vertical space between stubs is a margin, not `row-gap`, because a subgrid i
 - **Action errors:** a failed sign-in or sign-out shows the existing generic alert, "Something went wrong. Please try again.", in the stub on its own line below the actions, full width, in `small` `paper` text. It never sits inside the actions row.
 - The other persona stubs keep "Sign in as <name>". Customer and operator can be signed in at once; each stub shows its own state.
 
-**Things to ask.** A `ul` with no markers, 8px between items. Each question in Prata `body`, `paper`, between curly quotation marks in `paper-muted` added in CSS (`::before`, `::after`), so the string itself stays plain. The questions are text, not controls (the chips in the empty chat are the controls, §5.11).
+**Things to ask.** A `ul` with no markers, 8px between items. Each question in Inter `body`, `paper`, like the intro and the steps beside it (SPEC Decision log "Login questions font"), between curly quotation marks in `paper-muted` added in CSS (`::before`, `::after`), so the string itself stays plain. The questions are text, not controls (the chips in the empty chat are the controls, §5.11).
 
 **Try the full flow.** Prototype: the "Login screen: "Try the full flow" (US-18)" section of the direction 2 artifact (SPEC Decision log "Full flow block").
 
