@@ -20,6 +20,10 @@
 // message (no notice again), live and on retry; a message sent before
 // another tab's handoff gets that notice. After a failed turn the user
 // message is kept when a notice answers it, so a retry replays the notice.
+// The first read of the conversation decides (Decision log "Message during a
+// resolve"): when it says `handed_off`, the budget is not checked and the
+// core is never called, even if a resolve commits right after. The core's own
+// status check is for a handoff that commits after a first read of `bot`.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { AgentEventSchema, type AgentEvent } from "@/agent/events";
@@ -351,6 +355,15 @@ export async function handleChat(
     await forgetUserMessage();
   };
 
+  // How this message ends in a handed-off conversation.
+  const findHandedOffEvents = async () =>
+    handedOffEvents(
+      (await deps.data.findHandoffNotice({
+        conversationId,
+        clientMessageId: body.clientMessageId,
+      })) ?? { userMessageId, notice: null },
+    );
+
   // Counted right before the model. A limiter or database failure is a
   // generic 500, never a skipped limit (Decision log "US-9a plan review").
   let messages: HistoryMessage[];
@@ -366,6 +379,19 @@ export async function handleChat(
       await forgetUserMessage();
       logLimitHit(ROUTE, admission.kind);
       return limitResponse(admission.kind, config);
+    }
+
+    // The budget was not checked, so the model must not run. The message is
+    // kept even when the lookup fails.
+    if (conversation.status === "handed_off") {
+      let events: AgentEvent[];
+      try {
+        events = await findHandedOffEvents();
+      } catch (error) {
+        logError(ROUTE, error);
+        events = [{ type: "error", message: ERROR_MESSAGE }];
+      }
+      return fixedResponse(events, conversationId);
     }
 
     // The stored history, ending with the new user message.
@@ -409,15 +435,7 @@ export async function handleChat(
         },
       );
       if (result.outcome === "handed_off") {
-        const found = await deps.data.findHandoffNotice({
-          conversationId,
-          clientMessageId: body.clientMessageId,
-        });
-        for (const event of handedOffEvents(
-          found ?? { userMessageId, notice: null },
-        )) {
-          write(event);
-        }
+        for (const event of await findHandedOffEvents()) write(event);
       }
       if (result.outcome === "error") await forgetUnansweredMessage();
     } catch (error) {

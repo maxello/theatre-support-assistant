@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 5. Support tickets and operator (stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `fix/budget-check-after-resolve`, then `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), US-18.
+**Next task:** `chore/security-headers` (CSP with `frame-ancestors`, SPEC §8.4), then US-18.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -397,7 +397,14 @@ Statuses: `todo`, `in progress`, `review`, `done`.
       - [x] A complaint, an operator reply, a resolve, "Hello": a normal greeting, no new ticket.
       - [x] Then "That doesn't help me at all. Can I speak to someone about it?": a new handoff in the queue.
     - PR #56 merged 2026-12-23. Production check (user, 2026-12-23), ok: a complaint, a resolve without a reply, then a playbill question.
-  - `fix/budget-check-after-resolve` (security review of `fix/handoff-after-resolve`, 2026-12-23; older than that fix, from the code, not reproduced): `handleChat` decides on the daily budget check from the conversation status it read first (`checkBudget`), and `runAgent` reads the status again. When an operator's resolve commits between the two reads, one turn runs the model without the budget check. The visitor and IP limits still count, and the usage is recorded.
+  - `fix/budget-check-after-resolve` (security review of `fix/handoff-after-resolve`, 2026-12-23; older than that fix, from the code, not reproduced): `handleChat` decides on the daily budget check from the conversation status it read first (`checkBudget`), and `runAgent` reads the status again. When an operator's resolve commits between the two reads, one turn runs the model without the budget check. The visitor and IP limits still count, and the usage is recorded. Decided 2026-12-26, Decision log "Message during a resolve": the route's first read decides, so such a message gets no bot reply.
+    - Done 2026-12-26 (`248b8d8`): when the first read says `handed_off`, `handleChat` ends the stream right after the visitor and IP limits (the notice that answers the message, or `done`) and never calls `runAgent`; the history is not loaded. A failed notice lookup gives the generic error and keeps the message. Only `src/server/chat-handlers.ts` changed.
+    - Tests: CH9-CH11 (unit) and I5 (DB, `operator-chat.db.test.ts`: a real resolve between the two reads). Before the fix I5 failed with 1 model request instead of 0, the first reproduction of the gap. No existing test changed; `send()` in that file got an optional last parameter.
+    - Reviews: code-reviewer and security-reviewer, no findings.
+    - Checks on `248b8d8`: lint, typecheck, format check, `npm test` 1870/1870 (tech lead and implementer); `test:db` 486/486 (implementer). No e2e (no UI change).
+    - Preview checks (the race itself cannot be caught by hand):
+      - [ ] A complaint, then "Is anyone there?": the notice, then no reply and no error.
+      - [ ] The operator resolves the ticket, then "Hello": a normal bot reply.
   - `fix/chat-error-scroll` (user, 2026-12-23), after it: in a long chat the error after a failed send is not scrolled into view (reproduced by the implementer at 360x800: the frame starts below the composer's top edge). `chat.tsx` scrolls messages, the stream and the handoff group, but not the error. Older than US-17b.
     - Done 2026-12-24 (`c5f4de7`, PR #57), Decision log "Chat error scroll": when a turn fails, `chat.tsx` scrolls the log so that the whole error frame is in view, 16px above the composer; focus does not move. Five new e2e tests (four in `chat.spec.ts`, one in `handoff.spec.ts`); no existing test changed.
     - Known limit, accepted (from the code, not reproduced): in a handed-off conversation an operator reply, or a ticket id that arrives by polling after the failure, can move the error out of view again.
@@ -453,8 +460,9 @@ Statuses: `todo`, `in progress`, `review`, `done`.
     - Known limit, accepted: 1 of 40 summaries still named the language (correctly). The example in the field description is close to the second message, so its number may be optimistic.
     - Checks on `673c938`: lint, typecheck, format check, `npm test` 1867/1867 (tech lead and implementer). No `test:db` or e2e (prompt text only). Review agents skipped (user).
     - For US-19 (evals), seen in the replies before and after the fix: after logging a support ticket the bot sometimes promises contact ("the staff can contact you", "the staff will answer in this chat") or sends the visitor to the box office, against the rule on promises and channels.
-    - Preview check:
-      - [ ] "Покличте, будь ласка, менеджера." in the chat: the summary in the operator panel names no language.
+    - Preview check (real model; user, 2026-12-26, PR #62):
+      - [x] "Покличте, будь ласка, менеджера." in the chat: the summary in the operator panel names no language ("The visitor asked to speak to the manager or a person.").
+    - PR #62 merged 2026-12-26.
   - Post-merge (production): a foreign ticket (`?ticket=` of another browser, in a private window) signs in and shows "Ticket not found" (moved from the preview, which needs a Vercel login). Done (user, 2026-12-23).
 - US-17a (done 2026-12-21, branch `feat/us-17a-operator-api`, PR #54, `aa8edb4`, `77de905`, `3218a10`): migration `add_operator_actions` (additive: `operator_id` FK Restrict with an index, `resolved_at`); three seed samples on the filler user (scarf `open`, step-free access `in_progress`, foyer noise `resolved`; the last two by Sam Reed), copied on an operator sign-in only, with a copy age per template; data layer `src/server/operator-tickets.ts` (`inScopeWhere`, `listQueue`, `loadTicketView`, `replyToHandoff`, `changeStatus`; conversation locked before ticket, scope rechecked under the locks), schemas `src/server/operator-schema.ts` (client-safe, strict), handlers `src/server/operator-handlers.ts`, routes under `src/app/api/operator/tickets/`; `toModelMessages` sends operator rows as "Duty manager: " assistant text and drops notices; prompt rules for staff replies and relative time words (also in both tool descriptions); `findHandoffNotice` fallback only for a message sent while no handoff was unresolved (`resolved_at`); copies locked in id order in sign-in and both cleanups. Decision log "US-17 scope", "US-17a plan decisions", "US-17a review". Notes:
   - Approved test edits: `run-agent.test.ts` (the labelled operator turn); `plan.test.ts` (B's template by id, `copyAgeHours`); `apply.db.test.ts` (four templates, new keys, `:454` "not toContain" instead of `[]`); `seed-copies.db.test.ts` (`userIds` with filler and operator, "James's copy" instead of the only copy, SC5, SC9, SC11); full-row assertions in `handoffs.db.test.ts` and `support-tickets.db.test.ts`; the US-17a P1 assertion after the review.
