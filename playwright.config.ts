@@ -15,7 +15,7 @@ export default defineConfig({
   // Tests run in parallel; limits.spec.ts takes Playwright's exclusive lock.
   // On a slow network: `npm run e2e -- --workers=1`.
   fullyParallel: true,
-  workers: 4,
+  workers: 6,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: "list",
