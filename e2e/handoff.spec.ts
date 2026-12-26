@@ -5,7 +5,7 @@ import {
   type Page,
   type Request,
   type Response,
-} from "@playwright/test";
+} from "./fixtures";
 import { STUB_HANDOFF_TRIGGER } from "../src/agent/model/stub";
 import { HANDOFF_NOTICE } from "../src/agent/tools/handoff";
 import { runTestSql } from "../src/db/test-global-setup";

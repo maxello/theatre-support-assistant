@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { STUB_FAQ_REPLY, STUB_FAQ_TRIGGER } from "../src/agent/model/stub";
 
 // US-11c Citation block in the chat (SPEC §7.4, §9.1; DESIGN.md §5.13;

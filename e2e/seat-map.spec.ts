@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import {
   STUB_TICKETS_LEAD_IN,
   STUB_TICKETS_TRIGGER,

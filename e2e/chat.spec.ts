@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import {
-  expect,
-  test,
-  type Page,
-  type Request,
-  type Route,
-} from "@playwright/test";
+import { expect, test, type Page, type Request, type Route } from "./fixtures";
 import { STUB_REPLY } from "../src/agent/model/stub";
 import { holdPageData, isPageData } from "./page-data";
 

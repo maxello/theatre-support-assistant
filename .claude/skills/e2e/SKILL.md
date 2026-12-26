@@ -13,6 +13,12 @@ Reference specs:
 
 When a spec becomes a good example of another convention below (two visitors, operator and customer in one browser, waiting on a streamed reply, accessibility checks), name it here.
 
+## Imports
+
+- Specs import `test` and `expect` from `./fixtures` (`e2e/fixtures.ts`), never from `"@playwright/test"`; type-only imports in helpers are fine. Its automatic fixture fails a test when the browser reports a Content-Security-Policy violation (SPEC §8.4), and a spec that imports from `"@playwright/test"` silently loses that check.
+- The fixture covers every page and popup of the test's own `context`, not a context opened with `browser.newContext()`.
+- A test that causes a violation on purpose checks `cspViolations` and empties it (`e2e/security-headers.spec.ts`).
+
 ## Environment
 
 - e2e and `test:db` run only against the Neon branch `test`, database `theatre_test` (SPEC §5.9).
