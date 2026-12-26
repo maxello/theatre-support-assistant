@@ -89,7 +89,7 @@ Node 26 (`engines.node: 26.x`). A task is done only when lint, typecheck, format
 - `npm run format` / `npm run format:check`: Prettier write / check (`*.md` is not formatted).
 - `npm test`: Vitest unit tests (project `unit`; excludes `*.db.test.ts` and `e2e/`).
 - `npm run test:db`: Vitest DB tests (project `db`, `**/*.db.test.ts`, files run serially).
-- `npm run e2e`: Playwright, Chromium, 4 workers, tests in parallel (`e2e/limits.spec.ts` runs alone, under Playwright's exclusive lock); builds and starts the app on port 3100. On a slow network: `npm run e2e -- --workers=1`.
+- `npm run e2e`: Playwright, Chromium, 6 workers, tests in parallel (`e2e/limits.spec.ts` runs alone, under Playwright's exclusive lock); builds and starts the app on port 3100. On a slow network: `npm run e2e -- --workers=1`.
 - `npm run db:migrate`: `prisma migrate dev` against the Neon `dev` branch (`.env`); creates and applies a new migration after a schema change (`-- --name <change>`).
 - `npm run db:migrate:deploy`: `prisma migrate deploy` (applies pending migrations only; deploy-style).
 - `npm run test:db` loads `.env.test`, refuses any database but `theatre_test`, and runs `migrate deploy` on it before the tests (`src/db/test-env.ts`, `src/db/test-global-setup.ts`).
