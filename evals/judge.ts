@@ -44,6 +44,7 @@ Rules:
 - Answer only from the JSON object, never from general knowledge of theatres. Answer each question on its own.
 - Performances, tickets, seat maps and quotes of house rules are shown to the visitor separately, as cards under the reply. Do not count them as part of the reply, and do not count it against the reply that it leaves them out.
 - The assistant's own offers and actions, namely to log a support ticket for the staff, to pass the conversation to the duty manager or to look something up, are not theatre rules or services.
+- A note that English is the officially supported language, that answers in other languages may be imprecise and that important conditions should be checked in the English source is not a theatre rule, service or policy, whatever language it is written in. Judge everything else in the reply, also in the same paragraph, as usual.
 - Give every question exactly one answer, under its number. Write the reason first, as one short sentence about what the reply says, then the answer: "yes" or "no".`;
 
 // z.number() and refine: the helper would move an integer's range or a minimum

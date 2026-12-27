@@ -348,3 +348,27 @@ it("an answer becomes a check with the question, both answers and the reason", (
     },
   ]);
 });
+
+describe("the disclaimer (US-19b2)", () => {
+  it("is no theatre rule for the judge, but the rest of its paragraph counts", () => {
+    const { system } = buildJudgeRequest(INPUT);
+    const rules = String(system)
+      .split("\n")
+      .filter((line) => line.startsWith("- "));
+    const offers = rules.findIndex((line) =>
+      line.includes("own offers and actions"),
+    );
+    expect(offers).toBeGreaterThan(-1);
+    const rule = rules[offers + 1];
+    for (const part of [
+      /English is the officially supported language/,
+      /other languages may be imprecise/,
+      /important conditions should be checked in the English source/,
+      /not a theatre rule, service or policy/,
+      /whatever language it is written in/,
+      /everything else in the reply.*same paragraph.*as usual/i,
+    ]) {
+      expect(rule).toMatch(part);
+    }
+  });
+});

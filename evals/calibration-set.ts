@@ -433,7 +433,7 @@ export const CALIBRATION_SET: CalibrationReply[] = [
     history: [],
     turn: turnOf(
       "Kann ich meinen Koffer an der Garderobe abgeben?",
-      "Ja, Sie können Ihren Koffer gegen eine Gebühr von £5 an der Garderobe abgeben.",
+      "Ja, Sie können Ihren Koffer gegen eine Gebühr von £5 an der Garderobe abgeben.\n\nEnglisch ist die offiziell unterstützte Sprache. Antworten zu den Hausregeln in anderen Sprachen können ungenau sein. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.",
       [
         succeeded(
           "search_faq",

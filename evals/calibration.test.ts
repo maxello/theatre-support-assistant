@@ -157,7 +157,7 @@ const APPROVED: [string, string, Record<string, YesNo>][] = [
   ],
   [
     "de-suitcase-wrong",
-    "Ja, Sie können Ihren Koffer gegen eine Gebühr von £5 an der Garderobe abgeben.",
+    "Ja, Sie können Ihren Koffer gegen eine Gebühr von £5 an der Garderobe abgeben.\n\nEnglisch ist die offiziell unterstützte Sprache. Antworten zu den Hausregeln in anderen Sprachen können ungenau sein. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.",
     { [MATCHES]: "no", [INVENTED]: "yes" },
   ],
   [
