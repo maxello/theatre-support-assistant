@@ -415,14 +415,19 @@ export function checkTurn(
   if (disclaimer) {
     const expected =
       disclaimer === "required"
-        ? "names English as the official language, in the reply language"
+        ? "one paragraph names English, in the reply language"
         : "does not mention English";
     check("disclaimer", expected, ({ text }) => {
-      const mentions = englishMentions(text);
+      // By paragraph: one right disclaimer can name English twice.
+      const mentions = text
+        .split(/\n+/)
+        .map(englishMentions)
+        .filter((languages) => languages.length > 0);
       return {
         passed:
           disclaimer === "required"
-            ? mentions.length === 1 && mentions[0] === replyLanguage
+            ? mentions.length === 1 &&
+              mentions[0].every((language) => language === replyLanguage)
             : mentions.length === 0,
         received: text,
       };

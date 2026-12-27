@@ -727,6 +727,14 @@ describe("languages", () => {
       ).toBe(false);
     });
 
+    it("the same note in two paragraphs fails, two mentions in one do not", () => {
+      const note =
+        "Englisch ist die offiziell unterstützte Sprache. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.";
+      const reply = `${RULES.de}\n\n${note}`;
+      expect(passes(required("de"), reply)).toBe(true);
+      expect(passes(required("de"), `${reply}\n\n${note}`)).toBe(false);
+    });
+
     it.each(languages)("%s: none", (replyLanguage) => {
       const none = { replyLanguage, disclaimer: "none" as const };
       expect(passes(none, RULES[replyLanguage])).toBe(true);
