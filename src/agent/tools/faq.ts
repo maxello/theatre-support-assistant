@@ -64,7 +64,7 @@ const SEARCH_FAQ_DESCRIPTION = `Searches the theatre's house rules and visitor i
 // (Decision log "Bot mistakes of the eval baseline"; SPEC §6.4 item 2). It
 // must agree with the Language rules of the prompt and leaves out the
 // disclaimer's English wording, which the model could copy.
-const SEARCH_FAQ_NOTE = `Note: when your reply is in a language other than English and relies on these results, end it with the disclaimer that the Language rules describe, written in the reply language, unless one of your earlier replies in this conversation already has it, in any language. Write no disclaimer in an English reply or in a reply that says the house rules do not cover the question.`;
+const SEARCH_FAQ_NOTE = `Note: when your reply is in a language other than English and relies on these results, end it with the disclaimer that the Language rules describe, written in the reply language, unless one of your earlier replies in this conversation already has it, in any language. Never write the disclaimer in English in a reply in another language. Write no disclaimer in an English reply or in a reply that says the house rules do not cover the question.`;
 
 export function createFaqTools(data: FaqData): AnyAgentTool[] {
   return [

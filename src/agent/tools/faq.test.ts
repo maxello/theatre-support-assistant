@@ -334,4 +334,11 @@ describe("search_faq result note", () => {
       expect(note, words).not.toContain(words);
     }
   });
+
+  // Decision log "Bot mistakes: first runs after the fix" (3).
+  it("FN4: never in English in a reply in another language", () => {
+    expect(note).toContain(
+      "never write the disclaimer in english in a reply in another language.",
+    );
+  });
 });

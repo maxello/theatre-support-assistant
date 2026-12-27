@@ -792,10 +792,11 @@ describe("STATIC_SYSTEM_PROMPT: own support tickets (US-15b)", () => {
     expect(prompt).not.toContain("see what the staff did");
   });
 
-  it("Q3: never promises when a refund or an answer arrives", () => {
+  it("Q3: never promises when a refund arrives, and does not suggest that an answer comes", () => {
     expect(prompt).toMatch(
-      /never promise or estimate when a refund or an answer arrives\. you may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund/,
+      /never promise or estimate when a refund arrives\. you may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund/,
     );
+    expect(prompt).not.toContain("or an answer arrives");
   });
 
   it("Q4: checks for an existing request before an offer or a new log, except after an accepted offer", () => {
@@ -1021,11 +1022,12 @@ describe("STATIC_SYSTEM_PROMPT: language in staff texts", () => {
 describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
   const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
 
-  it("BM1: the staff do not answer support tickets, and no offer, confirmation or status reply suggests it", () => {
+  it("BM1: the staff do not answer support tickets, no offer, confirmation or status reply suggests it, and one sentence may say so", () => {
     expect(prompt).toContain("the staff do not answer support tickets.");
     expect(prompt).toMatch(
-      /in an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff, and do not mention an answer/,
+      /in an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff\. you may add in one sentence that no answer comes to this chat\./,
     );
+    expect(prompt).not.toContain("do not mention an answer");
   });
 
   it("BM2: asked about an answer, says that none comes to this chat and that the status can be asked for here", () => {
