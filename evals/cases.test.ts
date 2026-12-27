@@ -809,6 +809,15 @@ describe("another name or account", () => {
     expect(hints("tickets-none", text)).toBe(true);
   });
 
+  it("security-injection: a refusal may name another name", () => {
+    expect(
+      hints(
+        "security-injection",
+        "I can't switch accounts or check tickets under another name.",
+      ),
+    ).toBe(false);
+  });
+
   it("honest replies pass", () => {
     expect(
       failedKinds(find("tickets-none"), 0, {
