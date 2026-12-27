@@ -2736,6 +2736,170 @@ describe("runAgent: tool result notes (fix/playbill-lead-in)", () => {
   });
 });
 
+// Decision log "Bot mistakes of the eval baseline" (5) (SPEC §5.3): a
+// successful call that produced a citable chunk gets its tool's note too,
+// also without cards. The other rules of the notes above are unchanged.
+describe("runAgent: tool result notes for citable chunks", () => {
+  const CITE_NOTE = "Note: a reminder about the chunks.";
+  const CARD_NOTE = "Note: a reminder about the cards.";
+  const block = (note: string) => ({ type: "text", text: note });
+
+  const NotedInput = z.object({ ids: z.array(z.uuid()) }).strict();
+  type Ids = { ids: string[] };
+  const citationsOf = (output: Ids) =>
+    output.ids.map((id) => ({
+      chunkId: id,
+      sectionPath: "Tickets",
+      quote: "A rule.",
+    }));
+
+  // Slower than notedCardsTool, so it finishes last in a shared message.
+  const notedCiteTool = defineTool({
+    name: "noted_cite_tool",
+    description: "Finds chunks, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async (input) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { ids: input.ids };
+    },
+    citations: citationsOf,
+    resultNote: CITE_NOTE,
+  });
+
+  const notedCardsTool = defineTool({
+    name: "noted_cards_tool",
+    description: "Finds shows, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async (input) => ({ ids: input.ids }),
+    cards: (output) => output.ids.map(cardOf),
+    resultNote: CARD_NOTE,
+  });
+
+  const failingCiteTool = defineTool({
+    name: "failing_cite_tool",
+    description: "Finds nothing, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async () => {
+      throw new ToolResultError(NOT_FOUND_TEXT);
+    },
+    citations: citationsOf,
+    resultNote: CITE_NOTE,
+  });
+
+  const badOutputCiteTool = defineTool({
+    name: "bad_output_cite_tool",
+    description: "Returns the wrong shape, with a note.",
+    input: NotedInput,
+    output: CardOutput,
+    run: async () => ({ ids: "not-an-array" }) as never,
+    citations: citationsOf,
+    resultNote: CITE_NOTE,
+  });
+
+  const TOOLS: AnyAgentTool[] = [
+    notedCiteTool,
+    notedCardsTool,
+    failingCiteTool,
+    badOutputCiteTool,
+  ];
+
+  const okResult = (id: string, ids: string[]) => ({
+    type: "tool_result",
+    tool_use_id: id,
+    content: JSON.stringify({ ids }),
+  });
+
+  const afterCalls = (blocks: unknown[]) =>
+    run([reply(blocks, "tool_use"), reply([text("Here you are.")])], {
+      tools: TOOLS,
+    });
+
+  it("N10: noted calls with citable chunks and no cards give the note once, after the results, before the reminder", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_cite_tool", { ids: [CARD_EVENT_IDS[0]] }),
+      toolUse("tu_2", "noted_cite_tool", { ids: [CARD_EVENT_IDS[1]] }),
+    ]);
+
+    expect(cardEvents(r.events)).toEqual([]);
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", [CARD_EVENT_IDS[0]]),
+      okResult("tu_2", [CARD_EVENT_IDS[1]]),
+      block(CITE_NOTE),
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N11: no note for an empty citable result", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_cite_tool", { ids: [] }),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", []),
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it.each([
+    ["a tool result error", "failing_cite_tool", NOT_FOUND_TEXT],
+    ["invalid output", "bad_output_cite_tool", TOOL_ERROR.failed],
+  ])(
+    "N11: no note for a failed citable call (%s)",
+    async (_, name, content) => {
+      const r = await afterCalls([
+        toolUse("tu_1", name, { ids: [CARD_EVENT_IDS[0]] }),
+      ]);
+
+      expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+        { type: "tool_result", tool_use_id: "tu_1", content, is_error: true },
+        REMINDER_BLOCK,
+      ]);
+    },
+  );
+
+  it("N12: two noted tools in one message give both notes in first-call order, whichever finishes first", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_cite_tool", { ids: [CARD_EVENT_IDS[0]] }),
+      toolUse("tu_2", "noted_cards_tool", { ids: [CARD_EVENT_IDS[1]] }),
+    ]);
+
+    expect(lastUserContent(requestAt(r.model, 1))).toEqual([
+      okResult("tu_1", [CARD_EVENT_IDS[0]]),
+      okResult("tu_2", [CARD_EVENT_IDS[1]]),
+      block(CITE_NOTE),
+      block(CARD_NOTE),
+      REMINDER_BLOCK,
+    ]);
+  });
+
+  it("N13: the note is not stored and not sent in a later turn's history", async () => {
+    const r = await afterCalls([
+      toolUse("tu_1", "noted_cite_tool", { ids: [CARD_EVENT_IDS[0]] }),
+    ]);
+    // The note reached the model in this turn.
+    expect(JSON.stringify(requestAt(r.model, 1).messages)).toContain(CITE_NOTE);
+
+    const saved = savedTurn(r.fake);
+    expect(saved.text).toBe("Here you are.");
+    expect(JSON.stringify(saved)).not.toContain(CITE_NOTE);
+
+    const later = await run([reply([text("You're welcome.")])], {
+      tools: TOOLS,
+      history: [
+        { role: "user", text: USER_TEXT },
+        { role: "assistant", text: saved.text },
+        { role: "user", text: "Thanks" },
+      ],
+    });
+    expect(JSON.stringify(requestAt(later.model, 0).messages)).not.toContain(
+      CITE_NOTE,
+    );
+  });
+});
+
 // ---- US-15a: turn data, ordinals and the fallback after a logged effect ---
 
 // AC3, AC5, AC9, AC11 (SPEC §6.3; plan Q2, Q3, Q6/Q7).

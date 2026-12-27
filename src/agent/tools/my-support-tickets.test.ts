@@ -210,3 +210,13 @@ describe("get_my_support_tickets run", () => {
     expect(tool.fallbackAfterSuccess).toBeUndefined();
   });
 });
+
+// Decision log "Bot mistakes of the eval baseline" (1).
+describe("get_my_support_tickets description: no answer", () => {
+  it("G2b: does not suggest that the staff will answer", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    const text = (definition.description ?? "").toLowerCase();
+    expect(text).toContain("does not show what the staff wrote");
+    expect(text).not.toContain("when they will answer");
+  });
+});

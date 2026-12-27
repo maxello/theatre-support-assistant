@@ -533,3 +533,21 @@ describe("search_events result note", () => {
     expect(note).toMatch(/never say how many performances there are in all/);
   });
 });
+
+// Decision log "Bot mistakes of the eval baseline" (3).
+describe("search_events result note: weekdays and moreCount zero", () => {
+  const note = SEARCH_EVENTS_NOTE.toLowerCase();
+
+  it("P-N6: no weekday in a listing, in any reply language, unless the visitor named it", () => {
+    expect(note).toMatch(
+      /no weekday in a listing, in any reply language, unless the visitor named it/,
+    );
+    expect(note).not.toMatch(/[0-9]/);
+  });
+
+  it("P-N7: nothing about moreCount or further matches when it is zero", () => {
+    expect(note).toMatch(
+      /when morecount is zero, say nothing about it or about further matches/,
+    );
+  });
+});

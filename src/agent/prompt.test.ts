@@ -1015,3 +1015,46 @@ describe("STATIC_SYSTEM_PROMPT: language in staff texts", () => {
     );
   });
 });
+
+// Decision log "Bot mistakes of the eval baseline" (SPEC §6.1, §6.5). Prompt
+// rules only; the behaviour is checked by evals.
+describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("BM1: the staff do not answer support tickets, and no offer, confirmation or status reply suggests it", () => {
+    expect(prompt).toContain("the staff do not answer support tickets.");
+    expect(prompt).toMatch(
+      /in an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff, and do not mention an answer/,
+    );
+  });
+
+  it("BM2: asked about an answer, says that none comes to this chat and that the status can be asked for here", () => {
+    expect(prompt).toMatch(
+      /asks whether or when the staff will answer a support ticket, say plainly that no answer comes to this chat and that they can ask you here for the status of the request/,
+    );
+  });
+
+  it("BM3: only for support tickets: after a handoff the duty manager does reply here", () => {
+    expect(prompt).toMatch(
+      /only about support tickets: after a handoff the duty manager does reply in this chat/,
+    );
+  });
+
+  it("BM4: nothing on: the visitor's own words, no weekday or date from the range label", () => {
+    expect(prompt).toMatch(
+      /when nothing is on, name the day or range only in the visitor's own words[^.]*never add a weekday or a date from the range label/,
+    );
+  });
+
+  it("BM5: the visitor's own refund: get_my_support_tickets together with search_faq; an unresolved request is named with its status", () => {
+    expect(prompt).toMatch(
+      /asks about their own refund[^.]*call get_my_support_tickets too, together with search_faq\. if an open or in_progress request about that refund is there, name it and give its status/,
+    );
+  });
+
+  it("BM6: no tickets: never told to check a date, a booking or a confirmation", () => {
+    expect(prompt).toMatch(
+      /when get_my_tickets returns none, never tell the visitor to check a date, a booking or a confirmation/,
+    );
+  });
+});

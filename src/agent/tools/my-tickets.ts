@@ -246,6 +246,12 @@ function toModelView(output: GetMyTicketsOutput) {
 // the cached prefix.
 const GET_MY_TICKETS_DESCRIPTION = `Lists the visitor's own tickets for performances that have not started yet, both valid and returned, with the performance, hall and seat. Use it for every question about the visitor's tickets, seats or bookings, and again whenever the visitor refers to a ticket from an earlier answer. Optional range: date_from and date_to, London calendar days as YYYY-MM-DD, both or neither, from date_from to date_to inclusive; for one day give the same day twice. With a range the result holds only tickets in that range; leave both out for a question without a time. Returns at most ${MY_TICKETS_LIMIT} tickets in start order, each with its status (valid, or returned and no longer valid), the performance's eventId, title, genre and status, the hall, a when label, the seat, its zone label, a description of the view from the seat (the view can be missing) and a price label, plus moreCount, the number of further tickets. Quote dates, times and prices only from these labels. The visitor sees every ticket in the result as a card, and a seat map card for each performance with a valid ticket. Do not use it for the playbill (use search_events) or for free seats (use get_availability).`;
 
+// Appended by the core after the tool results when there are ticket cards
+// (Decision log "Bot mistakes of the eval baseline"; SPEC §6.5). The same
+// text every time, no dates: it must agree with the ticket rules of the
+// prompt.
+const GET_MY_TICKETS_NOTE = `Note: the tickets in these results are already shown to the visitor as cards under your reply, so never say that the cards are above. Write a lead-in of one or two sentences that does not retell the hall, zone, row, seat, day, date, time or price, in any reply language; you may name the show by its title. When the visitor asks about a particular detail, such as the price, the view or the seat, answer it from these results. If one of these tickets is returned, say plainly that it is no longer valid; if one of these performances is cancelled, say plainly that it is cancelled. Mention neither when there is none. When moreCount is above zero, also say that the visitor has more tickets and ask them to narrow down by day.`;
+
 export function createMyTicketsTools(data: MyTicketsData): AnyAgentTool[] {
   return [
     defineTool({
@@ -319,6 +325,7 @@ export function createMyTicketsTools(data: MyTicketsData): AnyAgentTool[] {
         };
       },
       cards: toMyTicketsCards,
+      resultNote: GET_MY_TICKETS_NOTE,
       forModel: { schema: GetMyTicketsModelView, view: toModelView },
     }),
   ];

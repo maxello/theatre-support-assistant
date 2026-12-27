@@ -248,3 +248,13 @@ describe("create_support_ticket description: language in staff texts", () => {
     );
   });
 });
+
+// Decision log "Bot mistakes of the eval baseline" (1).
+describe("create_support_ticket description: no answer", () => {
+  it("T10: the staff do not answer a support ticket", () => {
+    const [definition] = toToolDefinitions([setup().tool]);
+    expect(definition.description).toContain(
+      "The staff do not answer a support ticket, so never tell the visitor that they will.",
+    );
+  });
+});
