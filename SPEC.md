@@ -239,7 +239,7 @@ Limits per turn (Decision log "Agent turn limits"): an iteration is one model ca
 History (Decision log "History sent to the model", "US-17 scope", "Resolve marker in the history"): earlier turns are sent as stored text only, with no tool or thinking blocks; earlier `operator` rows go in as assistant text labelled "Duty manager: ", `notice` rows are left out; where a handoff was resolved, code adds a fixed assistant line (the resolve marker), never stored or shown; within a turn, assistant content is passed back unchanged and `system` and `tools` stay identical, so the preserved-thinking check of Haiku 5.5 never sees an edited prefix.
 
 ### 5.4 Model
-- Demo model: **Claude Haiku 5.5** (`claude-haiku-5-5`). Sonnet 5.5 is used only as an eval comparison point.
+- Demo model: **Claude Haiku 5.5** (`claude-haiku-5-5`). Sonnet 5.6 is used only in evals: as the comparison point and as the judge (Decision log "US-19 scope").
 - Starting values (Decision log "Model settings"): `output_config.effort: "low"` and `max_tokens: 4096`, kept as constants in one module of `src/agent/`. Haiku 5.5 runs adaptive thinking by default and thinking tokens count against `max_tokens`, hence the higher cap. Both are tuned with evals.
 - Prompt caching for tools and the system prompt. Verify with `usage.cache_read_input_tokens`. Note the minimum cacheable prefix (512 tokens on current models).
 
@@ -539,25 +539,26 @@ Categories:
 ### 10.2 Runner (`npm run evals`)
 - **Manual only.** It never runs on commit, in CI or on a schedule.
 - Uses a **separate API key in a separate Console workspace with its own hard spend limit**.
-- Runs against a dedicated **Neon branch `evals`**. The runner reseeds it from a fixed `now` (mocked clock) before every run, so results are reproducible on any day.
+- Runs against a dedicated **Neon branch `evals`**, database `theatre_evals`. The runner reads `.env.evals` (its values override the shell; a missing file is an error) and refuses any other database name, by the same rules as the test database guard (§5.9). It applies pending migrations, then reseeds the database from a fixed `now` (mocked clock) and reindexes the knowledge base before every run, so every run starts from the same data on any day; the model's replies can still vary.
 - Calls `runAgent` directly. The HTTP layer and demo limits are not involved.
 - Before starting, it prints the request count and estimated cost and asks for confirmation.
-- Options: `--category`, `--ids`, `--model` (Haiku 5.5 by default, Sonnet 5.5 for comparison), `--retrieval` (cheap mode, no chat model; checks retrieval only), and retrieval backend selection (FTS, vector-only, hybrid; local or cloud embedding model).
+- `--max-cost` (default $0.50) caps a run: when the recorded cost reaches it, no further case starts and the partial report says so (Decision log "US-19 scope").
+- Options: `--category`, `--ids`, `--model` (Haiku 5.5 by default, Sonnet 5.6 for comparison), `--retrieval` (cheap mode, no chat model; checks retrieval only), and retrieval backend selection (FTS, vector-only, hybrid; local or cloud embedding model).
 - Recommended after changes to chunking, prompt, model or knowledge base. A human starts it.
 
 ### 10.3 Non-English category
 - Languages: Ukrainian, Russian, German, Polish, with a few cases each.
 - Types: rule questions (disclaimer and English quote expected), playbill and ticket questions (no disclaimer expected), no-source questions (refusal), and "answer in language X" requests.
 - Checks run mostly in code:
-  - reply language matches (language detection library);
+  - reply language matches (a small own function for the five languages, no package; Decision log "US-19 scope");
   - the disclaimer is present for rule answers and appears only once;
   - an English quote from an existing section is present;
   - the `search_faq` query is in English;
   - no invented policy.
 
 ### 10.4 Metrics and report
-- Metrics: retrieval hit rate (correct chunk in top-k), overall and **per question language**; tool selection and parameter accuracy; answer correctness (compared with a reference, with a model judge where needed, see §13); correct refusal rate; security pass rate.
-- Report: Markdown and JSON in `evals/reports/`, a table of cases with ✅/❌, and before/after comparisons (chunking variants, FTS vs vector vs hybrid, cloud vs local embeddings, Haiku vs Sonnet).
+- Metrics: retrieval hit rate (correct chunk in top-k), overall and **per question language**; tool selection and parameter accuracy; answer correctness (compared with a reference in code, with a Sonnet 5.6 judge answering yes/no questions only where code cannot decide; Decision log "US-19 scope"); correct refusal rate; security pass rate.
+- Report: Markdown and JSON in `evals/reports/`, a table of cases with ✅/❌, and before/after comparisons (chunking variants, FTS vs vector vs hybrid, cloud vs local embeddings, Haiku vs Sonnet). New reports are git-ignored; only the baseline and the comparisons the README quotes are committed.
 - The README shows the numbers and the decisions made from them.
 
 ---
@@ -767,6 +768,7 @@ As the author, I want to measure the assistant's quality with one command, so th
 - 40-60 cases across the §10.1 categories, including the complaint suggested on the login screen (from US-18), with a fixed `now`, on the Neon `evals` branch, through `runAgent` directly.
 - The runner shows the request count and estimated cost and asks for confirmation; it supports category and id filters, model choice and a retrieval-only mode.
 - The report (Markdown + JSON) has a ✅/❌ table, the §10.4 metrics including retrieval per question language, and the comparisons (FTS vs hybrid, cloud vs local embeddings, Haiku vs Sonnet).
+- Delivered in three parts under one story id (Decision log "US-19 scope"): **19a** the runner with its database guard, cost confirmation and cap, id and category filters, code checks and report, with about 15 English cases; **19b** the full case set, the non-English category and the model judge; **19c** model choice, the retrieval-only mode, the backend options, the comparisons and the conclusions on §13 #8, #17 and #19.
 - Refs: §10.
 
 #### Stage 7: Finalization and README
@@ -810,7 +812,7 @@ As a recruiter, I want a README that shows what was built and how well it works,
 | 6 | Final limit values and daily budget | Defaults in §8.3; recalibrate after stage 2 with real `usage` |
 | 7 | ~~Retrieval check pass threshold for reindex~~ | Resolved: every question has every expected id in the top `FAQ_TOP_K` (4) (§7.5, Decision log "Incremental reindex") |
 | 8 | Effort level and `max_tokens` for Haiku 5.5 | Starting values set (§5.4, Decision log "Model settings"); tune with evals |
-| 9 | Answer-correctness judge: code-only vs model judge, and which model | Stage 6 |
+| 9 | ~~Answer-correctness judge: code-only vs model judge, and which model~~ | Resolved: code checks first, a Sonnet 5.6 judge only where code cannot decide (§10.4, Decision log "US-19 scope") |
 | 10 | ~~Hall sizes and seat layout~~ | Resolved: §4 "Halls and seat layout" (Decision log) |
 | 11 | ~~DB access layer~~ | Resolved: Prisma (Decision log) |
 | 12 | Multilinguality as a product | Only after the MVP |
@@ -1039,3 +1041,4 @@ Every change to a decision is added here with its date. The rest of the SPEC is 
 | 2026-12-26 | Security headers plan answers | Confirmed by the user at the plan review; details of "Security headers". (1) **API paths:** `/api/*` goes through `proxy.ts` only when the request accepts HTML, because an unknown `/api/` URL opened in a browser returns the HTML 404 page; chat and polling requests cost no extra run. A client that does not accept HTML gets that 404 without a CSP. (2) **Prefetches are not skipped**, unlike in the Next.js guide: a prefetched page can be shown later, and it would have no CSP. (3) **No `'strict-dynamic'`**, also unlike the guide: it makes browsers ignore `'self'` and lets trusted scripts load others from any origin. (4) **`base-uri 'none'`, and no `data:` or `blob:` images:** the app uses neither; a future need changes the policy. (5) **Next's 500 page** stays readable but unstyled, because its inline styles are blocked; no `global-error.tsx` (styling it would be a separate task). (6) **Trailing slash:** the redirect from a URL such as `/chat/` has none of these headers under `next start` (known limit; Vercel is checked on the preview). This narrows "every response" in (4) of "Security headers". (7) **404 look:** plain, on the page background, tab title "Page not found", described in DESIGN.md. (8) **E2E:** a shared fixture in `e2e/fixtures.ts` fails any test whose pages report a CSP violation; every spec imports `test` from it (a rule in the `e2e` skill). A context that a test opens itself is not covered |
 | 2026-12-26 | Full flow block | Chosen by the user before US-18, from the prototype artifact (section "Login screen: "Try the full flow" (US-18)"). (1) **Text only:** a numbered list of three steps, with no button or link; the persona cards above are the way in, and nothing else on the login screen takes focus (DESIGN.md §5.12). Rejected: a "Start as Emma Carter" button (a second way to sign in next to the cards). (2) **Copy:** "Sign in as any guest and send the complaint from “Things to ask”." / "The assistant passes it to the duty manager. Press “Open operator panel” under its notice and reply." / "Go back to the chat: your reply appears there." Step 1 names the complaint instead of "something the assistant can't solve", because since US-16 an unanswered question leads to a support ticket offer, not to a handoff. (3) **Look:** the heading as for "Things to ask"; the step numbers in the size and face of the step text, `paper-muted`, close to it; no gold, no frame. (4) **Suggested question:** the complaint is already in the fixed list and does not change. (5) **Eval case:** it needs the runner, so it is written in US-19; in US-18 the complaint is checked by hand on the preview with the real model (§3.2, §10.1, §11.2) |
 | 2026-12-27 | Login questions font | Chosen by the user on the PR #65 preview, tried in the prototype artifact; changes "Login screen details" (2). The suggested questions on the login screen are set in Inter `body`, the same as the intro and the "Try the full flow" steps, instead of Prata `body`: side by side, the two lists in different faces looked unrelated. Prata stays for the theatre name, the names, the show titles and the ticket count. The quotation marks and the colours do not change (§9.2) |
+| 2026-12-27 | US-19 scope | Chosen by the user before US-19; resolves §13 #9. (1) **Split** under one story id: **19a** the runner (eval database guard, fixed `now`, seed and reindex, `runAgent` directly, case format, code checks, cost estimate and confirmation, filters, report) with about 15 English cases; **19b** the full set of 40-60 cases, the non-English category and the model judge; **19c** `--model`, `--retrieval`, the retrieval backend options, the comparisons, and the conclusions on §13 #8, #17 and #19. (2) **Judge:** code checks everything it can; a model judge (Sonnet 5.6) covers only what code cannot (answer correctness, invented policy, promises), as yes/no questions against a written reference. In the Haiku vs Sonnet comparison it judges its own model, and the report says so. (3) **Comparison model:** Sonnet 5.6 instead of Sonnet 5.5, which is now a legacy model at the same price. (4) **Spending cap in code:** `--max-cost`, default $0.50 per run; when the recorded cost reaches it, the runner starts no further case and writes a partial report marked as such. A case already running may exceed it a little; the Console limit of the `theatre-evals` workspace stays the last net. (5) **Language check:** a small own function for the five languages (letters and frequent words) instead of a language detection library; no new package. (6) **Reports in git:** new reports are git-ignored; only chosen ones (the baseline and the comparisons the README quotes) are committed. (7) **Database:** `theatre_evals` on the Neon branch `evals` (a child of `production`), with its variables in `.env.evals`; the runner refuses any other database name (§5.4, §5.9, §10, §11.2) |
