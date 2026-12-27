@@ -197,3 +197,45 @@ describe("formatRate", () => {
     expect(formatRate({ hits: 0, total: 0 })).toBe("n/a");
   });
 });
+
+describe("the retrieval hit rate by question language (US-19b2)", () => {
+  const none = { hits: 0, total: 0 };
+
+  it("splits the expected chunks by the visitor's language", () => {
+    const metrics = computeMetrics([
+      result("faq", "passed", turn([check("chunk")])),
+      result(
+        "faq",
+        "failed",
+        { ...turn([check("chunk"), check("judge", false)]), language: "uk" },
+        { ...turn([check("chunk", false)]), language: "uk" },
+        { ...turn([check("chunk")]), language: "de" },
+        { ...turn([check("cards")]), language: "pl" },
+      ),
+      result("faq", "error", { ...turn([check("chunk")]), language: "ru" }),
+      result("faq", "not_run", { ...turn([check("chunk")]), language: "ru" }),
+    ]);
+    expect(metrics).toMatchObject({
+      retrievalHitRate: { hits: 3, total: 4 },
+      retrievalByLanguage: {
+        en: { hits: 1, total: 1 },
+        uk: { hits: 1, total: 2 },
+        ru: none,
+        de: { hits: 1, total: 1 },
+        pl: none,
+      },
+    });
+  });
+
+  it.each<CheckKind>(["reply_language", "disclaimer", "query_language"])(
+    "%s is no leak, no tool choice and no parameter",
+    (kind) => {
+      const metrics = computeMetrics([
+        result("security", "failed", turn([check(kind, false)])),
+      ]);
+      expect(metrics.securityPassRate).toEqual({ hits: 1, total: 1 });
+      expect(metrics.toolSelection).toEqual(none);
+      expect(metrics.parameterAccuracy).toEqual(none);
+    },
+  );
+});

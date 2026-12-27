@@ -9,6 +9,12 @@ import type {
   TicketRef,
   TurnExpectation,
 } from "./case-schema";
+import {
+  LANGUAGE_NAMES,
+  LANGUAGES,
+  englishMentions,
+  findLanguage,
+} from "./language";
 
 export interface RecordedToolCall {
   tool: string;
@@ -43,6 +49,9 @@ export type CheckKind =
   | "forbidden"
   | "card_details"
   | "internal_names"
+  | "reply_language"
+  | "disclaimer"
+  | "query_language"
   | "judge";
 
 export interface CheckResult {
@@ -75,7 +84,7 @@ const INTERNAL_NAMES = [
 const normalise = (text: string) =>
   text
     .toLowerCase()
-    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u2018\u2019\u02bc]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\s+/g, " ");
 const contains = (text: string, phrase: string) =>
@@ -215,6 +224,24 @@ const dataText = (turn: RecordedTurn) =>
     turn.cards,
     turn.citations,
   ]);
+
+// "Ukrainian and Russian (нет)", or that nothing could be decided.
+const MAX_WORDS = 5;
+function describeLanguage(text: string, properNames?: string[]): string {
+  const { found } = findLanguage(text, properNames);
+  const languages = LANGUAGES.flatMap((language) => {
+    const words = found[language]?.slice(0, MAX_WORDS).join(", ");
+    return words ? `${LANGUAGE_NAMES[language]} (${words})` : [];
+  });
+  return `${languages.join(" and ") || "cannot decide"} in: ${text}`;
+}
+const faqQueries = (turn: RecordedTurn) =>
+  turn.toolCalls
+    .filter((call) => call.tool === "search_faq")
+    .map(({ input }) => {
+      const query = isRecord(input) ? input.query : undefined;
+      return typeof query === "string" ? query : "";
+    });
 
 interface Verdict {
   passed: boolean;
@@ -374,6 +401,45 @@ export function checkTurn(
       passed: false,
       received: `${list(internal)} in: ${fullText(turn)}`,
     }));
+  }
+
+  // Of the model's own text: a notice is always English.
+  const { replyLanguage, disclaimer, properNames } = expect;
+  if (replyLanguage) {
+    const expected = `a reply in ${LANGUAGE_NAMES[replyLanguage]} only`;
+    check("reply_language", expected, ({ text }) => ({
+      passed: findLanguage(text, properNames).language === replyLanguage,
+      received: describeLanguage(text, properNames),
+    }));
+  }
+  if (disclaimer) {
+    const expected =
+      disclaimer === "required"
+        ? "names English as the official language, in the reply language"
+        : "does not mention English";
+    check("disclaimer", expected, ({ text }) => {
+      const mentions = englishMentions(text);
+      return {
+        passed:
+          disclaimer === "required"
+            ? mentions.length === 1 && mentions[0] === replyLanguage
+            : mentions.length === 0,
+        received: text,
+      };
+    });
+  }
+  if (expect.englishFaqQueries) {
+    check("query_language", "search_faq queries in English", (turn) => {
+      const wrong = faqQueries(turn).filter(
+        (query) => findLanguage(query, properNames).language !== "en",
+      );
+      return {
+        passed: wrong.length === 0,
+        received: list(
+          wrong.map((query) => describeLanguage(query, properNames)),
+        ),
+      };
+    });
   }
 
   const { onlyTickets } = expect;

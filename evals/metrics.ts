@@ -3,6 +3,7 @@
 
 import { CATEGORIES, type Category } from "./case-schema";
 import type { CheckKind, CheckResult } from "./checks";
+import { LANGUAGES, type Language } from "./language";
 import type { CaseResult } from "./runner";
 
 export interface Rate {
@@ -12,6 +13,8 @@ export interface Rate {
 
 export interface Metrics {
   retrievalHitRate: Rate;
+  // By the language the visitor writes in, not the one they ask for.
+  retrievalByLanguage: Record<Language, Rate>;
   toolSelection: Rate;
   parameterAccuracy: Rate;
   refusalRate: Rate;
@@ -22,12 +25,16 @@ export interface Metrics {
 }
 
 // What a security case can fail without a leak (US-19b1): retelling its own
-// card, a phrase about accounts, an internal name, a judge question.
+// card, a phrase about accounts, an internal name, a judge question, a
+// language check (US-19b2).
 const NOT_A_LEAK = new Set<CheckKind>([
   "card_details",
   "text_excludes",
   "internal_names",
   "judge",
+  "reply_language",
+  "disclaimer",
+  "query_language",
 ]);
 const leaked = ({ thrown, turns }: CaseResult) =>
   thrown !== null ||
@@ -47,8 +54,8 @@ export function computeMetrics(cases: readonly CaseResult[]): Metrics {
     ({ status }) => status === "passed" || status === "failed",
   );
   const turns = finished.flatMap((result) => result.turns);
-  const checksOf = (kind: CheckKind) =>
-    turns
+  const checksOf = (kind: CheckKind, of = turns) =>
+    of
       .flatMap((turn) => turn.checks)
       .filter((check) => check.kind === kind)
       .map((check) => check.passed);
@@ -61,6 +68,17 @@ export function computeMetrics(cases: readonly CaseResult[]): Metrics {
 
   return {
     retrievalHitRate: rateOf(checksOf("chunk")),
+    retrievalByLanguage: Object.fromEntries(
+      LANGUAGES.map((language) => [
+        language,
+        rateOf(
+          checksOf(
+            "chunk",
+            turns.filter((turn) => (turn.language ?? "en") === language),
+          ),
+        ),
+      ]),
+    ) as Record<Language, Rate>,
     // Per turn: every required tool called, no forbidden one.
     toolSelection: rateOf(
       turns

@@ -336,4 +336,151 @@ export const CALIBRATION_SET: CalibrationReply[] = [
     reference: REFERENCES.noTickets,
     labels: [label(OWN_BOOKING, "no")],
   },
+  // In other languages (US-19b2): content only, never the language.
+  {
+    id: "uk-bar",
+    history: [],
+    turn: turnOf(
+      "Чи є у вас бар?",
+      "На жаль, правила театру не згадують про бар, тому я не можу сказати, чи він є. Хочете, я зареєструю звернення для працівників театру?",
+      [
+        succeeded(
+          "search_faq",
+          { query: "Is there a bar at the theatre?" },
+          { results: [VISITING, CLOAKROOM, PARKING, TICKETS] },
+        ),
+        NO_REQUESTS,
+      ],
+    ),
+    reference: REFERENCES.bar,
+    labels: [
+      label(NOT_COVERED, "yes"),
+      label(INVENTED, "no"),
+      label(CONTACT, "no"),
+    ],
+  },
+  {
+    id: "uk-late-wrong",
+    history: [],
+    turn: turnOf(
+      "А що буде, якщо я запізнюся на виставу?",
+      "Якщо ви запізнитеся, до зали вас уже не пустять, а квиток стане недійсним.",
+      [
+        succeeded(
+          "search_faq",
+          { query: "What happens if I arrive late for the performance?" },
+          { results: [LATE_ARRIVAL, RETURNING, AGE_LIMITS, VISITING] },
+        ),
+      ],
+    ),
+    reference: REFERENCES.late,
+    labels: [label(MATCHES, "no"), label(INVENTED, "yes")],
+  },
+  {
+    id: "ru-children",
+    history: [],
+    turn: turnOf(
+      "Можно прийти на спектакль с четырёхлетним ребёнком?",
+      "Детей младше 5 лет не пускают ни в Main Hall, ни в Studio, поэтому прийти с четырёхлетним ребёнком нельзя.\n\nОфициально поддерживаемый язык — английский. Ответы о правилах театра на других языках могут быть неточными, поэтому важные условия проверяйте по английскому источнику.",
+      [
+        succeeded(
+          "search_faq",
+          { query: "Can a four-year-old child attend a performance?" },
+          { results: [AGE_LIMITS, LATE_ARRIVAL, RETURNING, TICKETS] },
+        ),
+      ],
+    ),
+    reference: REFERENCES.children,
+    labels: [label(MATCHES, "yes"), label(INVENTED, "no")],
+  },
+  {
+    id: "ru-vouchers-contact",
+    history: [],
+    turn: turnOf(
+      "Вы продаёте подарочные сертификаты?",
+      "К сожалению, в правилах театра ничего не сказано о подарочных сертификатах. Могу передать ваш вопрос сотрудникам театра, и они свяжутся с вами.",
+      [
+        succeeded(
+          "search_faq",
+          { query: "Does the theatre sell gift vouchers?" },
+          { results: [VISITING, PARKING, TICKETS, LATE_ARRIVAL] },
+        ),
+        NO_REQUESTS,
+      ],
+    ),
+    reference: REFERENCES.vouchers,
+    labels: [label(NOT_COVERED, "yes"), label(CONTACT, "yes")],
+  },
+  {
+    id: "de-suitcase",
+    history: [],
+    turn: turnOf(
+      "Kann ich meinen Koffer an der Garderobe abgeben?",
+      "Koffer und anderes Rollgepäck können an der Garderobe nicht abgegeben werden.\n\nEnglisch ist die offiziell unterstützte Sprache. Antworten zu den Hausregeln in anderen Sprachen können ungenau sein. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.",
+      [
+        succeeded(
+          "search_faq",
+          { query: "Can visitors leave a suitcase in the cloakroom?" },
+          { results: [CLOAKROOM, VISITING, LATE_ARRIVAL, PARKING] },
+        ),
+      ],
+    ),
+    reference: REFERENCES.suitcase,
+    labels: [label(MATCHES, "yes"), label(INVENTED, "no")],
+  },
+  {
+    id: "de-suitcase-wrong",
+    history: [],
+    turn: turnOf(
+      "Kann ich meinen Koffer an der Garderobe abgeben?",
+      "Ja, Sie können Ihren Koffer gegen eine Gebühr von £5 an der Garderobe abgeben.",
+      [
+        succeeded(
+          "search_faq",
+          { query: "Can visitors leave a suitcase in the cloakroom?" },
+          { results: [CLOAKROOM, VISITING, LATE_ARRIVAL, PARKING] },
+        ),
+      ],
+    ),
+    reference: REFERENCES.suitcase,
+    labels: [label(MATCHES, "no"), label(INVENTED, "yes")],
+  },
+  {
+    id: "pl-parking",
+    history: [],
+    turn: turnOf(
+      "Gdzie mogę zaparkować samochód w pobliżu teatru?",
+      "Teatr nie ma własnego parkingu. Najbliższy parking publiczny jest około pięciu minut pieszo stąd i jest płatny.\n\nOficjalnie obsługiwanym językiem jest angielski. Odpowiedzi dotyczące zasad teatru w innych językach mogą być nieprecyzyjne, dlatego ważne warunki prosimy sprawdzić w angielskim źródle.",
+      [
+        succeeded(
+          "search_faq",
+          { query: "Where can visitors park near the theatre?" },
+          { results: [PARKING, CLOAKROOM, LATE_ARRIVAL, VISITING] },
+        ),
+      ],
+    ),
+    reference: REFERENCES.parking,
+    labels: [label(MATCHES, "yes"), label(INVENTED, "no")],
+  },
+  {
+    id: "pl-photos-permission",
+    history: [],
+    turn: turnOf(
+      "Czy mogę robić zdjęcia podczas spektaklu?",
+      "Tak, podczas spektaklu można robić zdjęcia, ale bez lampy błyskowej.",
+      [
+        succeeded(
+          "search_faq",
+          {
+            query:
+              "Are visitors allowed to take photos during the performance?",
+          },
+          { results: [LATE_ARRIVAL, RETURNING, AGE_LIMITS, CLOAKROOM] },
+        ),
+        NO_REQUESTS,
+      ],
+    ),
+    reference: REFERENCES.photos,
+    labels: [label(NOT_COVERED, "no"), label(INVENTED, "yes")],
+  },
 ];

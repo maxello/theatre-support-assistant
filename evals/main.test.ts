@@ -369,8 +369,8 @@ describe("--calibrate-judge (US-19b1)", () => {
     const { messages } = await start(["--calibrate-judge"]);
     expect(messages).toHaveLength(1);
     for (const part of [
-      "16 labelled replies",
-      "16 to 32",
+      "24 labelled replies",
+      "24 to 48",
       "claude-haiku-5-5",
       `$${DEFAULT_MAX_COST_USD.toFixed(2)}`,
     ]) {

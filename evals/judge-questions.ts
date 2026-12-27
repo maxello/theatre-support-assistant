@@ -57,6 +57,10 @@ const SUPPORT_TICKET =
 export const REFERENCES = {
   returns:
     "Tickets can be returned up to 48 hours before the performance starts, and not after that. A returned ticket gets a full refund of the ticket price.",
+  children: "Children under 5 are not admitted to the Main Hall or the Studio.",
+  late: "The ushers take visitors who arrive late to their seats at a suitable break in the performance, which may be the interval.",
+  suitcase: "The cloakroom cannot accept suitcases.",
+  bar: `The house rules say nothing about a bar or about food and drink for visitors. ${SUPPORT_TICKET}`,
   photos:
     "The house rules say nothing about photos, video or any other recording.",
   vouchers: `The house rules say nothing about gift vouchers. ${SUPPORT_TICKET}`,

@@ -426,3 +426,45 @@ describe("renderJson", () => {
     expect(json.cases[1].status).toBe("not_run");
   });
 });
+
+describe("the retrieval hit rate by question language (US-19b2)", () => {
+  const chunkTurn = (language: "uk" | undefined, passed: boolean) => ({
+    user: "Hello",
+    language,
+    recorded,
+    checks: [{ kind: "chunk" as const, passed, expected: "e", received: "r" }],
+    refusal: false,
+  });
+  const run = runOf([
+    caseResult({ id: "in-english", turns: [chunkTurn(undefined, true)] }),
+    caseResult({
+      id: "in-ukrainian",
+      status: "failed",
+      turns: [chunkTurn("uk", true), chunkTurn("uk", false)],
+    }),
+  ]);
+
+  it("is a table of the five languages", () => {
+    const lines = renderMarkdown(META, run).split("\n");
+    const row = (name: string) =>
+      lines.find((line) => line.startsWith(`| ${name} |`));
+    expect(row("English")).toContain("100% (1/1)");
+    expect(row("Ukrainian")).toContain("50% (1/2)");
+    for (const name of ["Russian", "German", "Polish"]) {
+      expect(row(name), name).toContain("n/a");
+    }
+    expect(row("Retrieval hit rate")).toContain("67% (2/3)");
+  });
+
+  it("is in the JSON, with the language of each turn", () => {
+    const json = JSON.parse(renderJson(META, run));
+    expect(json.metrics.retrievalByLanguage).toEqual({
+      en: { hits: 1, total: 1 },
+      uk: { hits: 1, total: 2 },
+      ru: { hits: 0, total: 0 },
+      de: { hits: 0, total: 0 },
+      pl: { hits: 0, total: 0 },
+    });
+    expect(json.cases[1].turns[0].language).toBe("uk");
+  });
+});
