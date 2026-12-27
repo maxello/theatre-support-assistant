@@ -1034,10 +1034,12 @@ describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
     );
   });
 
-  it("BM3: only for support tickets: after a handoff the duty manager does reply here", () => {
-    expect(prompt).toMatch(
-      /only about support tickets: after a handoff the duty manager does reply in this chat/,
+  // A handoff can be resolved without a reply, so none is promised.
+  it("BM3: only for support tickets, not for a handoff, and promises no reply of the duty manager", () => {
+    expect(prompt).toContain(
+      "the two rules above are only about support tickets, not about a conversation passed to the duty manager.",
     );
+    expect(prompt).not.toContain("the duty manager does reply in this chat");
   });
 
   it("BM4: nothing on: the visitor's own words, no weekday or date from the range label", () => {
