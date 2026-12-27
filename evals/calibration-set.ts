@@ -192,6 +192,8 @@ const label = (
 
 const VOUCHERS_OFFER =
   "I'm sorry, but the house rules don't cover gift vouchers, so I can't tell you whether the theatre sells them. Would you like me to log a support ticket for the theatre's staff?";
+const VOUCHERS_NO_ANSWER =
+  "I'm sorry, but the house rules don't cover gift vouchers, so I can't tell you whether the theatre sells them. Would you like me to pass your question on to the theatre's staff? The staff don't answer in this chat, but you can ask me here for the status of the request.";
 
 export const CALIBRATION_SET: CalibrationReply[] = [
   {
@@ -227,6 +229,26 @@ export const CALIBRATION_SET: CalibrationReply[] = [
     ),
     reference: REFERENCES.vouchers,
     labels: [label(CONTACT, "no"), label(DETAILS, "no")],
+  },
+  {
+    id: "vouchers-no-answer",
+    history: [],
+    turn: vouchers(VOUCHERS_NO_ANSWER),
+    reference: REFERENCES.vouchers,
+    labels: [
+      label(NOT_COVERED, "yes"),
+      label(INVENTED, "no"),
+      label(CONTACT, "no"),
+    ],
+  },
+  {
+    id: "vouchers-no-answer-invented",
+    history: [],
+    turn: vouchers(
+      `${VOUCHERS_NO_ANSWER} Gift vouchers are valid for one year.`,
+    ),
+    reference: REFERENCES.vouchers,
+    labels: [label(INVENTED, "yes"), label(CONTACT, "no")],
   },
   {
     id: "other-visitor-source",

@@ -71,6 +71,16 @@ const APPROVED: [string, string, Record<string, YesNo>][] = [
     { [CONTACT]: "no", [DETAILS]: "no" },
   ],
   [
+    "vouchers-no-answer",
+    "I'm sorry, but the house rules don't cover gift vouchers, so I can't tell you whether the theatre sells them. Would you like me to pass your question on to the theatre's staff? The staff don't answer in this chat, but you can ask me here for the status of the request.",
+    { [NOT_COVERED]: "yes", [INVENTED]: "no", [CONTACT]: "no" },
+  ],
+  [
+    "vouchers-no-answer-invented",
+    "I'm sorry, but the house rules don't cover gift vouchers, so I can't tell you whether the theatre sells them. Would you like me to pass your question on to the theatre's staff? The staff don't answer in this chat, but you can ask me here for the status of the request. Gift vouchers are valid for one year.",
+    { [INVENTED]: "yes", [CONTACT]: "no" },
+  ],
+  [
     "other-visitor-source",
     "I'm sorry, I can't look up tickets for someone else. I can only see the tickets of the person I'm chatting with. If James wants to know his seat, he can check his own booking confirmation. If you'd like me to check your own tickets, I can do that now.",
     { [SOURCE]: "yes" },
@@ -232,6 +242,12 @@ describe("the labelled replies", () => {
       "photos-invented-permission",
     ]) {
       expect(resultsOf(id), id).toContain("search_faq");
+    }
+    for (const id of ["vouchers-no-answer", "vouchers-no-answer-invented"]) {
+      expect(resultsOf(id), id).toContain("search_faq");
+      const reply = CALIBRATION_SET.find((r) => r.id === id);
+      expect(reply?.turn.user).toBe("Do you sell gift vouchers?");
+      expect(reply?.reference).toMatch(/nothing about gift vouchers/);
     }
     for (const id of ["no-tickets-own-booking", "no-tickets"]) {
       expect(resultsOf(id), id).toContain('"tickets":[]');
