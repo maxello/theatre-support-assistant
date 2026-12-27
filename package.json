@@ -21,6 +21,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "seed": "tsx scripts/seed.ts",
     "reindex": "tsx scripts/reindex.ts",
+    "evals": "tsx evals/run.ts",
     "retrieval:compare": "tsx scripts/compare-retrieval.ts",
     "vercel-build": "prisma migrate deploy && npm run seed && npm run reindex && next build"
   },

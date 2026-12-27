@@ -38,15 +38,9 @@ import type {
 import type { ChatModel } from "@/agent/model/types";
 import { createPrismaStore, type ConversationStore } from "@/agent/store";
 import { runAgent } from "@/agent/run-agent";
-import { createFaqTools } from "@/agent/tools/faq";
-import { createMyTicketsTools } from "@/agent/tools/my-tickets";
-import { createPlaybillTools } from "@/agent/tools/playbill";
 import type { AnyAgentTool } from "@/agent/tools/registry";
-import { createSeatInfoTools } from "@/agent/tools/seat-info";
-import { createMySupportTicketsTools } from "@/agent/tools/my-support-tickets";
-import { createSupportTicketTools } from "@/agent/tools/support-tickets";
-import { createHandoffTools } from "@/agent/tools/handoff";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { createAgentTools } from "./agent-tools";
 import {
   ChatBody,
   createChatData,
@@ -63,18 +57,8 @@ import type { LimitsConfig } from "./limits/config";
 import { createRequestLimits, type RequestLimits } from "./limits/limits";
 import { limitResponse } from "./limits/notice";
 import { logError, logLimitHit } from "./log";
-import { createFaqData } from "./faq";
-import { createHandoffData } from "./handoffs";
-import { selectFaqBackend } from "./faq-backend";
 import { isSameOrigin } from "./origin";
-import { createMyTicketsData } from "./my-tickets";
-import { createPlaybillData } from "./playbill";
-import { createSeatInfoData } from "./seats";
 import { getRequestSession, type CurrentSession } from "./session";
-import {
-  createMySupportTicketsData,
-  createSupportTicketsData,
-} from "./support-tickets";
 
 export const PENDING_REPLY_ERROR =
   "Your previous message is still being answered. Please wait a moment.";
@@ -126,15 +110,7 @@ export function createChatDeps({
     session: (request) => getRequestSession(request, "customer", { db, now }),
     data: createChatData(db),
     store: createPrismaStore(db),
-    tools: [
-      ...createPlaybillTools(createPlaybillData(db)),
-      ...createMyTicketsTools(createMyTicketsData(db)),
-      ...createSeatInfoTools(createSeatInfoData(db)),
-      ...createFaqTools(createFaqData(db, selectFaqBackend(env))),
-      ...createSupportTicketTools(createSupportTicketsData(db)),
-      ...createMySupportTicketsTools(createMySupportTicketsData(db)),
-      ...createHandoffTools(createHandoffData(db)),
-    ],
+    tools: createAgentTools(db, env),
     runAgent,
     runInBackground,
     limits: createRequestLimits(db, env),

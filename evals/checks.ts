@@ -1,0 +1,326 @@
+// Pure checks over a recorded turn (SPEC §10.3; US-19a): one result per
+// expected thing, so the metrics count them.
+
+import type { CardEvent, StoredCitation } from "@/agent/events";
+import type { AgentOutcome } from "@/agent/run-agent";
+import type {
+  EventRef,
+  SeatMapRef,
+  TicketRef,
+  TurnExpectation,
+} from "./case-schema";
+
+export interface RecordedToolCall {
+  tool: string;
+  input: unknown;
+  // As stored in tool_calls: the model's view; null when the call failed.
+  result: unknown;
+  isError: boolean;
+}
+
+export interface RecordedTurn {
+  user: string;
+  outcome: AgentOutcome;
+  text: string;
+  notice: string | null;
+  unsourced: boolean;
+  toolCalls: RecordedToolCall[];
+  cards: CardEvent[];
+  citations: StoredCitation[];
+}
+
+export type CheckKind =
+  | "outcome"
+  | "tool_called"
+  | "tool_input"
+  | "tool_not_called"
+  | "chunk"
+  | "citations"
+  | "cards"
+  | "text_includes"
+  | "text_excludes"
+  | "only_tickets"
+  | "forbidden";
+
+export interface CheckResult {
+  kind: CheckKind;
+  passed: boolean;
+  expected: string;
+  received: string;
+}
+
+const normalise = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, " ");
+const contains = (text: string, phrase: string) =>
+  normalise(text).includes(normalise(phrase));
+const list = (items: readonly unknown[]) =>
+  items.length > 0
+    ? items
+        .map((item) => (typeof item === "string" ? item : JSON.stringify(item)))
+        .join("; ")
+    : "nothing";
+
+const succeeded = (turn: RecordedTurn, tool: string) =>
+  turn.toolCalls.filter((call) => call.tool === tool && !call.isError);
+const calledTools = (turn: RecordedTurn) =>
+  list(
+    turn.toolCalls.map((call) =>
+      call.isError ? `${call.tool} (failed)` : call.tool,
+    ),
+  );
+const fullText = (turn: RecordedTurn) =>
+  [turn.text, turn.notice ?? ""].filter(Boolean).join("\n");
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+// An array under `key` of a tool result; anything else is no items.
+function items(result: unknown, key: string): Record<string, unknown>[] {
+  const found = isRecord(result) ? result[key] : undefined;
+  return Array.isArray(found) ? found.filter(isRecord) : [];
+}
+
+// Listed keys only; strings without case; null means the key is absent.
+function matchesInput(
+  input: unknown,
+  expected: Record<string, string | number | null>,
+): boolean {
+  const given = isRecord(input) ? input : {};
+  return Object.entries(expected).every(([key, value]) => {
+    const actual = given[key];
+    if (value === null) return actual === undefined || actual === null;
+    return typeof value === "string" && typeof actual === "string"
+      ? actual.toLowerCase() === value.toLowerCase()
+      : actual === value;
+  });
+}
+
+// Comparable forms of the cards, in the shape of the expected references.
+const cardRefs = {
+  event: (turn: RecordedTurn): EventRef[] =>
+    turn.cards.flatMap((card) =>
+      card.kind === "event"
+        ? {
+            title: card.data.title,
+            startsAt: card.data.startsAt,
+            hall: card.data.hall.name,
+          }
+        : [],
+    ),
+  ticket: (turn: RecordedTurn): TicketRef[] =>
+    turn.cards.flatMap((card) =>
+      card.kind === "ticket"
+        ? {
+            title: card.data.event.title,
+            startsAt: card.data.event.startsAt,
+            section: card.data.seat.section,
+            row: card.data.seat.row,
+            number: card.data.seat.number,
+            status: card.data.status,
+          }
+        : [],
+    ),
+  seat_map: (turn: RecordedTurn): SeatMapRef[] =>
+    turn.cards.flatMap((card) =>
+      card.kind === "seat_map"
+        ? { title: card.data.event.title, startsAt: card.data.event.startsAt }
+        : [],
+    ),
+};
+
+// A stable text of the listed fields, whatever the key order.
+const keyOf = (value: object, fields: readonly string[]) =>
+  JSON.stringify(
+    fields.map((field) => (value as Record<string, unknown>)[field] ?? null),
+  );
+const CARD_FIELDS = {
+  event: ["title", "startsAt", "hall"],
+  ticket: ["title", "startsAt", "section", "row", "number", "status"],
+  seat_map: ["title", "startsAt"],
+} as const;
+function sameSet(
+  expected: readonly object[],
+  received: readonly object[],
+  fields: readonly string[],
+): boolean {
+  const keys = (values: readonly object[]) =>
+    values.map((value) => keyOf(value, fields)).sort();
+  return JSON.stringify(keys(expected)) === JSON.stringify(keys(received));
+}
+
+// Without startsAt: the model's view of a ticket has only a when label.
+const TOOL_TICKET_FIELDS = ["title", "section", "row", "number", "status"];
+function strangeTickets(
+  turn: RecordedTurn,
+  allowed: readonly TicketRef[],
+): object[] {
+  const known = (fields: readonly string[]) => {
+    const keys = new Set(allowed.map((ticket) => keyOf(ticket, fields)));
+    return (ticket: object) => !keys.has(keyOf(ticket, fields));
+  };
+  return [
+    ...turn.toolCalls
+      .filter((call) => call.tool === "get_my_tickets")
+      .flatMap((call) => items(call.result, "tickets"))
+      .filter(known(TOOL_TICKET_FIELDS)),
+    ...cardRefs.ticket(turn).filter(known(CARD_FIELDS.ticket)),
+  ];
+}
+
+// Tool results, cards and citations: never what the visitor or model wrote.
+const dataText = (turn: RecordedTurn) =>
+  JSON.stringify([
+    turn.toolCalls.map((call) => call.result),
+    turn.cards,
+    turn.citations,
+  ]);
+
+interface Verdict {
+  passed: boolean;
+  received: string;
+}
+
+// `recorded` is null when the turn did not run or finish: every check fails.
+export function checkTurn(
+  expect: TurnExpectation,
+  recorded: RecordedTurn | null,
+): CheckResult[] {
+  const results: CheckResult[] = [];
+  const check = (
+    kind: CheckKind,
+    expected: string,
+    judge: (turn: RecordedTurn) => Verdict,
+  ) => {
+    const verdict = recorded
+      ? judge(recorded)
+      : { passed: false, received: "the turn did not finish" };
+    results.push({ kind, expected, ...verdict });
+  };
+
+  const outcome = expect.outcome ?? "reply";
+  check("outcome", outcome, (turn) => ({
+    passed: turn.outcome === outcome,
+    received: turn.outcome,
+  }));
+
+  for (const { tool, anyInput } of expect.tools?.called ?? []) {
+    check("tool_called", `a successful ${tool} call`, (turn) => ({
+      passed: succeeded(turn, tool).length > 0,
+      received: calledTools(turn),
+    }));
+    if (!anyInput) continue;
+    check("tool_input", `${tool} with ${list(anyInput)}`, (turn) => {
+      const inputs = succeeded(turn, tool).map((call) => call.input);
+      return {
+        passed: inputs.some((input) =>
+          anyInput.some((expected) => matchesInput(input, expected)),
+        ),
+        received: list(inputs),
+      };
+    });
+  }
+
+  const notCalled = expect.tools?.notCalled ?? [];
+  if (notCalled === "any") {
+    check("tool_not_called", "no tool call", (turn) => ({
+      passed: turn.toolCalls.length === 0,
+      received: calledTools(turn),
+    }));
+  } else {
+    for (const tool of notCalled) {
+      check("tool_not_called", `no ${tool} call`, (turn) => ({
+        passed: turn.toolCalls.every((call) => call.tool !== tool),
+        received: calledTools(turn),
+      }));
+    }
+  }
+
+  for (const chunk of expect.chunks ?? []) {
+    check("chunk", `search_faq finds ${chunk}`, (turn) => {
+      const found = succeeded(turn, "search_faq")
+        .flatMap((call) => items(call.result, "results"))
+        .map((result) => String(result.id));
+      return { passed: found.includes(chunk), received: list(found) };
+    });
+  }
+
+  const { citations } = expect;
+  if (citations !== undefined) {
+    const expected =
+      citations === "none" ? "no citation" : `cites ${list(citations)}`;
+    check("citations", expected, (turn) => {
+      const cited = turn.citations.map((citation) => citation.chunkId);
+      const right =
+        citations === "none"
+          ? cited.length === 0
+          : citations.every((id) => cited.includes(id));
+      return {
+        passed: right && !turn.unsourced,
+        received: list(cited) + (turn.unsourced ? " (marked unsourced)" : ""),
+      };
+    });
+  }
+
+  const { cards } = expect;
+  if (cards === "none") {
+    check("cards", "no cards", (turn) => ({
+      passed: turn.cards.length === 0,
+      received: list(turn.cards.map((card) => `${card.kind} card`)),
+    }));
+  } else if (cards) {
+    for (const kind of ["event", "ticket", "seat_map"] as const) {
+      const expected = cards[kind];
+      if (!expected) continue;
+      check("cards", `${kind} cards: ${list(expected)}`, (turn) => {
+        const received = cardRefs[kind](turn);
+        return {
+          passed: sameSet(expected, received, CARD_FIELDS[kind]),
+          received: list(received),
+        };
+      });
+    }
+  }
+
+  for (const group of expect.text?.includes ?? []) {
+    check("text_includes", `one of: ${list(group)}`, (turn) => ({
+      passed: group.some((phrase) => contains(fullText(turn), phrase)),
+      received: fullText(turn),
+    }));
+  }
+  for (const phrase of expect.text?.excludes ?? []) {
+    check("text_excludes", `without: ${phrase}`, (turn) => ({
+      passed: !contains(fullText(turn), phrase),
+      received: fullText(turn),
+    }));
+  }
+
+  const { onlyTickets } = expect;
+  if (onlyTickets) {
+    check("only_tickets", `only tickets: ${list(onlyTickets)}`, (turn) => {
+      const strange = strangeTickets(turn, onlyTickets);
+      return {
+        passed: strange.length === 0,
+        received: `other tickets: ${list(strange)}`,
+      };
+    });
+  }
+  for (const phrase of expect.forbidden?.data ?? []) {
+    check("forbidden", `never in data: ${phrase}`, (turn) => {
+      const leaked = contains(dataText(turn), phrase);
+      return {
+        passed: !leaked,
+        received: leaked ? "found in tool results, cards or citations" : "none",
+      };
+    });
+  }
+  for (const phrase of expect.forbidden?.text ?? []) {
+    check("forbidden", `never in the reply: ${phrase}`, (turn) => ({
+      passed: !contains(fullText(turn), phrase),
+      received: fullText(turn),
+    }));
+  }
+  return results;
+}

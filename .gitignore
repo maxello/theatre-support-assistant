@@ -48,6 +48,9 @@ next-env.d.ts
 # personal Claude Code instructions
 CLAUDE.local.md
 
+# eval reports; add a chosen one with `git add -f` (US-19a)
+/evals/reports/
+
 # story plans and review reports (implement-story skill)
 /plans/
 

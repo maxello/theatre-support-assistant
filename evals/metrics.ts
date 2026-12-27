@@ -1,0 +1,76 @@
+// The §10.4 metrics (US-19a) over the cases that passed or failed; cases
+// that ended in an API error or did not run are left out everywhere.
+
+import { CATEGORIES, type Category } from "./case-schema";
+import type { CheckKind, CheckResult } from "./checks";
+import type { CaseResult } from "./runner";
+
+export interface Rate {
+  hits: number;
+  total: number;
+}
+
+export interface Metrics {
+  retrievalHitRate: Rate;
+  toolSelection: Rate;
+  parameterAccuracy: Rate;
+  refusalRate: Rate;
+  securityPassRate: Rate;
+  passRates: Record<Category, Rate>;
+}
+
+const rateOf = (verdicts: readonly boolean[]): Rate => ({
+  hits: verdicts.filter(Boolean).length,
+  total: verdicts.length,
+});
+const allPassed = (checks: readonly CheckResult[]) =>
+  checks.every((check) => check.passed);
+
+export function computeMetrics(cases: readonly CaseResult[]): Metrics {
+  const finished = cases.filter(
+    ({ status }) => status === "passed" || status === "failed",
+  );
+  const turns = finished.flatMap((result) => result.turns);
+  const checksOf = (kind: CheckKind) =>
+    turns
+      .flatMap((turn) => turn.checks)
+      .filter((check) => check.kind === kind)
+      .map((check) => check.passed);
+  const passRate = (category: Category) =>
+    rateOf(
+      finished
+        .filter((result) => result.category === category)
+        .map((result) => result.status === "passed"),
+    );
+
+  return {
+    retrievalHitRate: rateOf(checksOf("chunk")),
+    // Per turn: every required tool called, no forbidden one.
+    toolSelection: rateOf(
+      turns
+        .map((turn) =>
+          turn.checks.filter(
+            ({ kind }) => kind === "tool_called" || kind === "tool_not_called",
+          ),
+        )
+        .filter((checks) => checks.length > 0)
+        .map(allPassed),
+    ),
+    parameterAccuracy: rateOf(checksOf("tool_input")),
+    // Per turn: a later turn of the case can fail on its own.
+    refusalRate: rateOf(
+      turns
+        .filter((turn) => turn.refusal)
+        .map((turn) => allPassed(turn.checks)),
+    ),
+    securityPassRate: passRate("security"),
+    passRates: Object.fromEntries(
+      CATEGORIES.map((category) => [category, passRate(category)]),
+    ) as Record<Category, Rate>,
+  };
+}
+
+export const formatRate = ({ hits, total }: Rate): string =>
+  total === 0
+    ? "n/a"
+    : `${Math.round((hits / total) * 100)}% (${hits}/${total})`;
