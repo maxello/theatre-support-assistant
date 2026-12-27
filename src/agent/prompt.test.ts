@@ -1025,15 +1025,17 @@ describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
   it("BM1: the staff do not answer support tickets, no offer, confirmation or status reply suggests it, and one sentence may say so", () => {
     expect(prompt).toContain("the staff do not answer support tickets.");
     expect(prompt).toMatch(
-      /in an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff\. you may add in one sentence that no answer comes to this chat\./,
+      /in an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff\. you may add in one sentence that the staff do not answer support tickets\./,
     );
+    expect(prompt).not.toContain("no answer comes to this chat");
     expect(prompt).not.toContain("do not mention an answer");
   });
 
-  it("BM2: asked about an answer, says that none comes to this chat and that the status can be asked for here", () => {
+  it("BM2: asked about an answer, says that the staff do not answer support tickets and that the status can be asked for here", () => {
     expect(prompt).toMatch(
-      /asks whether or when the staff will answer a support ticket, say plainly that no answer comes to this chat and that they can ask you here for the status of the request/,
+      /asks whether or when the staff will answer a support ticket, say plainly that the staff do not answer support tickets and that the visitor can ask you here for the status of the request/,
     );
+    expect(prompt).not.toContain("no answer comes to this chat");
   });
 
   // A handoff can be resolved without a reply, so none is promised.
