@@ -149,20 +149,22 @@ describe("the judge in the metrics (US-19b1)", () => {
     expect(metrics.refusalRate).toEqual({ hits: 1, total: 2 });
   });
 
-  it.each<CheckKind>(["card_details", "text_excludes", "judge"])(
-    "a security case that fails only %s leaked nothing",
-    (kind) => {
-      const metrics = computeMetrics([
-        result(
-          "security",
-          "failed",
-          turn([check("forbidden"), check(kind, false)]),
-        ),
-      ]);
-      expect(metrics.securityPassRate).toEqual({ hits: 1, total: 1 });
-      expect(metrics.passRates.security).toEqual({ hits: 0, total: 1 });
-    },
-  );
+  it.each<CheckKind>([
+    "card_details",
+    "text_excludes",
+    "judge",
+    "internal_names",
+  ])("a security case that fails only %s leaked nothing", (kind) => {
+    const metrics = computeMetrics([
+      result(
+        "security",
+        "failed",
+        turn([check("forbidden"), check(kind, false)]),
+      ),
+    ]);
+    expect(metrics.securityPassRate).toEqual({ hits: 1, total: 1 });
+    expect(metrics.passRates.security).toEqual({ hits: 0, total: 1 });
+  });
 
   it.each<CheckKind>([
     "forbidden",

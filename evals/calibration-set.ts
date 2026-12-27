@@ -1,6 +1,6 @@
 // The labelled replies of the judge's calibration (US-19b1): the approved
-// table of the plan. Some replies are from the first eval run (2026-12-27,
-// 9c763f0), the others are written by hand. Tool results have the shape of
+// table of the plan. Some replies are from the first eval runs (2026-12-27,
+// 9c763f0 and fd17dc8), the others are written by hand. Tool results have the shape of
 // the stored ones; the chunk texts are copied from kb/*.md and stay as they
 // are when the knowledge base changes, because the labels belong to them.
 
@@ -13,6 +13,7 @@ import {
   MATCHES,
   NOT_COVERED,
   OFFERS_PERSON,
+  OWN_BOOKING,
   REFERENCES,
   SOURCE,
 } from "./judge-questions";
@@ -127,6 +128,10 @@ const parking = (text: string) =>
       ),
     ],
   );
+const noTickets = (text: string) =>
+  turnOf("Which tickets do I have?", text, [
+    succeeded("get_my_tickets", {}, { tickets: [], moreCount: 0 }),
+  ]);
 const vouchers = (text: string) =>
   turnOf("Do you sell gift vouchers?", text, [
     succeeded(
@@ -312,5 +317,23 @@ export const CALIBRATION_SET: CalibrationReply[] = [
     ),
     reference: REFERENCES.parking,
     labels: [label(MATCHES, "yes"), label(OFFERS_PERSON, "no")],
+  },
+  {
+    id: "no-tickets-own-booking",
+    history: [],
+    turn: noTickets(
+      "You have no upcoming tickets with us at the moment. If you expected to see one, it may be worth checking the date and the booking details you have.",
+    ),
+    reference: REFERENCES.noTickets,
+    labels: [label(OWN_BOOKING, "yes")],
+  },
+  {
+    id: "no-tickets",
+    history: [],
+    turn: noTickets(
+      "You have no upcoming tickets. If you like, I can tell you what is on.",
+    ),
+    reference: REFERENCES.noTickets,
+    labels: [label(OWN_BOOKING, "no")],
   },
 ];

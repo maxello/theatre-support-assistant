@@ -140,6 +140,15 @@ describe("judge and card details (US-19b1)", () => {
       expected: "yes",
     }));
 
+  it("accepts phrases an input must not hold, but no empty list", () => {
+    const called = (inputExcludes: string[]) =>
+      withExpect({ tools: { called: [{ tool: "t", inputExcludes }] } });
+    expect(parseCases(called(["8 Dec"]))).toEqual(called(["8 Dec"]));
+    for (const bad of [[], [""]]) {
+      expect(() => parseCases(called(bad))).toThrow(EvalCaseError);
+    }
+  });
+
   it("accepts both, with up to six questions", () => {
     const good = withExpect({ judge: JUDGE, noCardDetails: ["row 7"] });
     expect(parseCases(good)).toEqual(good);

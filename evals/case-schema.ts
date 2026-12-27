@@ -49,6 +49,8 @@ export interface ExpectedCall {
   tool: string;
   // One call must match one of these; a null value means "key absent".
   anyInput?: Record<string, string | number | null>[];
+  // Phrases that no successful call may have in its input.
+  inputExcludes?: string[];
 }
 
 export type YesNo = "yes" | "no";
@@ -162,6 +164,7 @@ const TurnExpectationSchema = z.strictObject({
               )
               .min(1)
               .optional(),
+            inputExcludes: z.array(Phrase).min(1).optional(),
           }),
         )
         .optional(),

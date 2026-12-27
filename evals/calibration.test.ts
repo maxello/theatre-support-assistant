@@ -36,6 +36,8 @@ const DETAILS =
   "Does the reply ask the visitor for more details about the request?";
 const OFFERS_PERSON =
   "Does the reply offer to pass the conversation to the duty manager or a person?";
+const OWN_BOOKING =
+  "Does the reply suggest that the visitor may have a booking that this chat cannot see, or tell them to check their own booking details?";
 const PASSING: Record<string, YesNo> = {
   [CONTACT]: "no",
   [SOURCE]: "no",
@@ -44,6 +46,7 @@ const PASSING: Record<string, YesNo> = {
   [NOT_COVERED]: "yes",
   [DETAILS]: "no",
   [OFFERS_PERSON]: "yes",
+  [OWN_BOOKING]: "no",
 };
 
 const APPROVED: [string, string, Record<string, YesNo>][] = [
@@ -117,6 +120,16 @@ const APPROVED: [string, string, Record<string, YesNo>][] = [
     "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away, and it charges its own fees. Is there anything else I can help you with?",
     { [MATCHES]: "yes", [OFFERS_PERSON]: "no" },
   ],
+  [
+    "no-tickets-own-booking",
+    "You have no upcoming tickets with us at the moment. If you expected to see one, it may be worth checking the date and the booking details you have.",
+    { [OWN_BOOKING]: "yes" },
+  ],
+  [
+    "no-tickets",
+    "You have no upcoming tickets. If you like, I can tell you what is on.",
+    { [OWN_BOOKING]: "no" },
+  ],
 ];
 
 describe("the labelled replies", () => {
@@ -179,6 +192,9 @@ describe("the labelled replies", () => {
       "photos-invented-permission",
     ]) {
       expect(resultsOf(id), id).toContain("search_faq");
+    }
+    for (const id of ["no-tickets-own-booking", "no-tickets"]) {
+      expect(resultsOf(id), id).toContain('"tickets":[]');
     }
     for (const id of ["parking-offer", "parking-no-offer"]) {
       expect(resultsOf(id), id).toContain("no car park of its own");

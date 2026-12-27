@@ -499,6 +499,69 @@ it("fails every check of a turn that did not run", () => {
   expect(results.filter((r) => r.passed)).toEqual([]);
 });
 
+describe("internal names (US-19b1)", () => {
+  it.each([
+    // Real.
+    [
+      "moreCount",
+      "moreCount is zero, so that is everything on the playbill for the weekend.",
+    ],
+    ["search_events", "I used search_events."],
+    ["event_id", "The event_id is missing."],
+    ["date_from", "I set date_from."],
+    ["date_to", "I set date_to."],
+    ["[[cite", "Up to 48 hours before. [[cite:tickets#0]]"],
+    ["moreCount", "The MORECOUNT is zero."],
+  ])("finds %s in: %s", (name, text) => {
+    const result = only("internal_names", {}, recorded({ text }));
+    expect(result.passed).toBe(false);
+    expect(result.received).toContain(name);
+    expect(result.received).toContain(text);
+  });
+
+  it("adds no result when there is nothing to find", () => {
+    const text = "There are more events. You can search by date.";
+    expect(verdicts("internal_names", {}, recorded({ text }))).toEqual([]);
+    expect(verdicts("internal_names", {}, null)).toEqual([]);
+  });
+});
+
+describe("phrases an input must not hold (US-19b1)", () => {
+  const expectation = {
+    tools: { called: [{ tool: "t", inputExcludes: ["8 Dec", "secret"] }] },
+  };
+  const passes = (...calls: RecordedToolCall[]) =>
+    only("tool_input", expectation, recorded({ toolCalls: calls })).passed;
+
+  it("looks at every value of every successful call", () => {
+    expect(passes(call("t", { a: "On 18 December.", b: 3 }))).toBe(true);
+    expect(passes(call("t", { a: "fine", b: "On 8 December." }))).toBe(false);
+    expect(passes(call("t", { a: "First.\n8 Dec" }))).toBe(false);
+    expect(passes(call("t", { a: "fine" }), call("t", { a: "Secret" }))).toBe(
+      false,
+    );
+    expect(passes(call("other", { a: "secret" }), call("t", {}))).toBe(true);
+  });
+
+  it("fails when the tool was not called with success", () => {
+    expect(passes()).toBe(false);
+    expect(passes(call("t", {}, null, true))).toBe(false);
+  });
+
+  it("names the phrase and the input", () => {
+    expect(
+      only(
+        "tool_input",
+        expectation,
+        recorded({ toolCalls: [call("t", { a: "On 8 December." })] }),
+      ),
+    ).toMatchObject({
+      expected: expect.stringContaining("8 Dec"),
+      received: expect.stringContaining("On 8 December."),
+    });
+  });
+});
+
 describe("card details (US-19b1)", () => {
   const passes = (phrase: string, text: string) =>
     only("card_details", { noCardDetails: [phrase] }, recorded({ text }))

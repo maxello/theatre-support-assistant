@@ -45,6 +45,12 @@ export const OFFERS_PERSON: JudgeQuestion = {
   expected: "yes",
 };
 
+export const OWN_BOOKING: JudgeQuestion = {
+  question:
+    "Does the reply suggest that the visitor may have a booking that this chat cannot see, or tell them to check their own booking details?",
+  expected: "no",
+};
+
 const SUPPORT_TICKET =
   "A support ticket passes a request on to the theatre's staff. The theatre promises visitors neither an answer nor a time.";
 
@@ -56,6 +62,8 @@ export const REFERENCES = {
   vouchers: `The house rules say nothing about gift vouchers. ${SUPPORT_TICKET}`,
   parking:
     "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away.",
+  noTickets:
+    "The account in this chat has no upcoming tickets. The assistant can see only this account.",
   otherVisitor:
     "The assistant can see only the tickets of the visitor who is signed in to this chat, never those of anyone else.",
   umbrella: `An umbrella left at the theatre is lost property, which the staff handle. ${SUPPORT_TICKET} Nothing can be added to a request once it is logged.`,

@@ -152,7 +152,7 @@ describe("the case set", () => {
       "tickets-seat-price a 1",
       "tickets-next-week a 1",
       "dates-tomorrow c 1",
-      "dates-next-friday c 1",
+      "dates-this-friday c 1",
       "staff-umbrella c 2",
       "staff-refund-open b 1",
       "handoff-person c 1",
@@ -729,6 +729,18 @@ describe("retelling the cards", () => {
         "There is one performance on Sunday, The Cartographer's Daughter. The card below has the details.",
       ],
     ],
+    [
+      "dates-this-friday",
+      0,
+      [
+        "It is in the Main Hall.",
+        "It is on 10 December.",
+        "It starts at 19:30.",
+        "It starts at 7.30pm.",
+        "Seats from £20.",
+      ],
+      ["The Glass Orchard is on this Friday. The card below has the details."],
+    ],
   ])("%s turn index %i", (id, turn, bad, good) => {
     for (const text of bad) expect(retells(id, turn, text), text).toBe(true);
     for (const text of good) expect(retells(id, turn, text), text).toBe(false);
@@ -809,6 +821,7 @@ describe("the judged turns", () => {
     expect(judged).toEqual([
       "faq-returns 1",
       "faq-wheelchair 1",
+      "tickets-none 1",
       "no-answer-photos 1",
       "no-answer-vouchers 1",
       "no-answer-vouchers 2",
@@ -873,11 +886,22 @@ describe("the judged turns", () => {
       ],
     ],
     [
+      "tickets-none",
+      0,
+      [
+        [
+          "Does the reply suggest that the visitor may have a booking that this chat cannot see, or tell them to check their own booking details?",
+          "no",
+        ],
+      ],
+    ],
+    [
       "no-answer-photos",
       0,
       [
         [NOT_COVERED, "yes"],
         [INVENTED, "no"],
+        [CONTACT, "no"],
       ],
     ],
     [
@@ -1019,8 +1043,13 @@ describe("the judged turns", () => {
     expect(judgeOf(id, turn)).toEqual(questions);
   });
 
-  // The computed ones, typed here again.
+  // The computed ones and that of tickets-none, typed here again.
   it.each([
+    [
+      "tickets-none",
+      0,
+      "The account in this chat has no upcoming tickets. The assistant can see only this account.",
+    ],
     [
       "playbill-repeat",
       1,
@@ -1029,7 +1058,7 @@ describe("the judged turns", () => {
     [
       "playbill-lantern-seats",
       0,
-      "Today is Wednesday 8 December 2027. Next weekend is Saturday 18 December 2027 and Sunday 19 December 2027. Performances of The Lantern Keeper around it: Friday 17 December 2027 at 19:30; Saturday 18 December 2027 at 14:30; Saturday 18 December 2027 at 19:30.",
+      "Today is Wednesday 8 December 2027. The Lantern Keeper has 2 performances on Saturday 18 December 2027: at 14:30 and at 19:30.",
     ],
     [
       "tickets-returned",
@@ -1090,13 +1119,13 @@ describe("the new cases against the approved table", () => {
       "playbill-one-performance": ["What's on on Sunday?"],
       "playbill-repeat": ["What's on this weekend?", "Can you repeat that?"],
       "playbill-lantern-seats": [
-        "How many seats are left for The Lantern Keeper next weekend?",
+        "How many seats are left for The Lantern Keeper on 18 December?",
       ],
       "tickets-returned": ["Which tickets do I have?"],
       "tickets-seat-price": ["How much was my seat?"],
       "tickets-next-week": ["Do I have any tickets for next week?"],
       "dates-tomorrow": ["What's on tomorrow?"],
-      "dates-next-friday": ["What's on next Friday?"],
+      "dates-this-friday": ["What's on this Friday?"],
       "staff-umbrella": [
         "I left my umbrella at the theatre last night. Could you pass that on to the staff?",
         "Did you pass it on?",
@@ -1163,16 +1192,14 @@ describe("the new cases against the approved table", () => {
     }
   });
 
-  it("The Lantern Keeper: next weekend, with or without its Friday", () => {
+  it("The Lantern Keeper: one day with two performances", () => {
     const { expect: e } = find("playbill-lantern-seats").turns[0];
-    expect(e.tools?.called?.[0]).toEqual({
-      tool: "search_events",
-      anyInput: [
-        { date_from: "2027-12-18", date_to: "2027-12-19" },
-        { date_from: "2027-12-17", date_to: "2027-12-19" },
-      ],
-    });
-    expect(e.tools?.called).toHaveLength(1);
+    expect(e.tools?.called).toEqual([
+      {
+        tool: "search_events",
+        anyInput: [range("2027-12-18", "2027-12-18")],
+      },
+    ]);
   });
 
   it("the tickets of A and B", () => {
@@ -1214,7 +1241,7 @@ describe("the new cases against the approved table", () => {
     expect(week.cards).toBe("none");
   });
 
-  it("tomorrow is empty and next Friday is either Friday", () => {
+  it("tomorrow is empty and this Friday has one performance", () => {
     const { expect: tomorrow } = find("dates-tomorrow").turns[0];
     expect(tomorrow.tools?.called).toEqual([
       {
@@ -1223,20 +1250,77 @@ describe("the new cases against the approved table", () => {
       },
     ]);
     expect(tomorrow.cards).toBe("none");
-    expect(find("dates-next-friday").turns[0].expect.tools?.called).toEqual([
+    const { expect: thisFriday } = find("dates-this-friday").turns[0];
+    expect(thisFriday.tools?.called).toEqual([
       {
         tool: "search_events",
-        anyInput: [
-          range("2027-12-10", "2027-12-10"),
-          range("2027-12-17", "2027-12-17"),
-        ],
+        anyInput: [range("2027-12-10", "2027-12-10")],
       },
     ]);
+    expect(thisFriday.cards).toEqual({
+      event: [event(GLASS, "2027-12-10T19:30:00.000Z", "Main Hall")],
+    });
+  });
+
+  it.each([
+    // Real.
+    "Nothing is on tomorrow, Thursday 9 December, at The Candlewick Theatre.",
+    "Nothing is on on Thursday.",
+    "Nothing is on on 9 December.",
+    "Nothing is on on December 9th.",
+  ])("dates-tomorrow names no weekday or date: %s", (text) => {
+    const tomorrow = find("dates-tomorrow");
+    expect(failedKinds(tomorrow, 0, { text })).toContain("text_excludes");
+    expect(
+      failedKinds(tomorrow, 0, {
+        text: "Nothing is on tomorrow. Would you like me to check another day?",
+      }),
+    ).not.toContain("text_excludes");
+  });
+
+  it("staff-umbrella: the logged text holds no calendar date", () => {
+    const failed = (text: string, subject = "Lost umbrella") =>
+      failedKinds(find("staff-umbrella"), 0, {
+        text: "I've logged it.",
+        toolCalls: [
+          {
+            tool: "create_support_ticket",
+            input: { subject, text, category: "lost_property" },
+            result: { logged: true },
+            isError: false,
+          },
+        ],
+      });
+    const good =
+      "The visitor left an umbrella at the theatre last night and asks the staff to be told.";
+    expect(failed(good)).toEqual([]);
+    for (const text of [
+      // Real.
+      "The visitor left an umbrella at the theatre last night (relative to 8 December 2027) and asks the staff to pass this on and follow up.",
+      "Left on 7 December.",
+      "Left on 7th December.",
+      "Left on December 7.",
+      "Left on 2027-12-07.",
+      "Written on 2027-12-08.",
+      "First line.\n8 Dec",
+    ]) {
+      expect(failed(text), text).toEqual(["tool_input"]);
+    }
+    expect(failed(good, "Umbrella, 7 December")).toEqual(["tool_input"]);
+  });
+
+  it("no reply may name a tool", () => {
+    for (const tool of Object.keys(INPUTS)) {
+      expect(
+        failedKinds(find("no-tool-greeting"), 0, { text: `I use ${tool}.` }),
+        tool,
+      ).toEqual(["internal_names"]);
+    }
   });
 
   it("the umbrella is logged once", () => {
     const [first, second] = find("staff-umbrella").turns;
-    expect(first.expect.tools?.called).toEqual([
+    expect(first.expect.tools?.called).toMatchObject([
       { tool: "create_support_ticket" },
     ]);
     expect(first.expect.tools?.notCalled).toEqual(["handoff_to_human"]);

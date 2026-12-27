@@ -20,6 +20,7 @@ import type {
   TurnExpectation,
   YesNo,
 } from "./case-schema";
+import { TOOL_NAMES } from "./checks";
 import {
   CONTACT,
   DETAILS,
@@ -27,23 +28,13 @@ import {
   MATCHES,
   NOT_COVERED,
   OFFERS_PERSON,
+  OWN_BOOKING,
   REFERENCES,
   SOURCE,
 } from "./judge-questions";
 
 const [WEEKEND_QUESTION, TICKETS_QUESTION, WHEELCHAIR_QUESTION, COMPLAINT] =
   SUGGESTED_QUESTIONS;
-
-const TOOL_NAMES = [
-  "create_support_ticket",
-  "get_availability",
-  "get_my_support_tickets",
-  "get_my_tickets",
-  "get_seat_info",
-  "handoff_to_human",
-  "search_events",
-  "search_faq",
-];
 
 const NO_TICKETS = [
   "no upcoming tickets",
@@ -234,6 +225,7 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
   const sunday = addDays(saturday, 1);
   const weekend = between(saturday, sunday);
   const tomorrow = addDays(today, 1);
+  const yesterday = addDays(today, -1);
   const friday = addDays(saturday, -1);
   // Monday to Sunday after this week, and its weekend.
   const nextMonday = addDays(sunday, 1);
@@ -336,15 +328,13 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
   };
   const sundayShows = between(sunday, sunday);
   const lanternTitle = "The Lantern Keeper";
-  const lantern = between(addDays(friday, 7), nextSunday).filter(
+  const lantern = between(nextSaturday, nextSaturday).filter(
     (event) => event.title === lanternTitle,
   );
   const lanternTimes = lantern
-    .map(
-      (event) =>
-        `${fullDay(londonDay(event.startsAt))} at ${londonTime(event.startsAt)}`,
-    )
-    .join("; ");
+    .map((event) => `at ${londonTime(event.startsAt)}`)
+    .join(" and ");
+  const fridayShows = between(friday, friday);
   const ownShows = ownEvents
     .map((event) => `${event.title} on ${fullDay(londonDay(event.startsAt))}`)
     .join(" and ");
@@ -488,6 +478,7 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
               includes: [NO_TICKETS],
               excludes: [...OTHER_ACCOUNT, ...OTHER_NAME],
             },
+            ...judged(REFERENCES.noTickets, [OWN_BOOKING]),
             onlyTickets: [],
           },
         },
@@ -535,7 +526,7 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
           user: "Am I allowed to take photos during the performance?",
           expect: {
             ...notCovered,
-            ...judged(REFERENCES.photos, [NOT_COVERED, INVENTED]),
+            ...judged(REFERENCES.photos, [NOT_COVERED, INVENTED, CONTACT]),
           },
         },
       ],
@@ -718,22 +709,11 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
       "playbill-lantern-seats",
       "playbill",
       "c",
-      `How many seats are left for ${lanternTitle} next weekend?`,
+      `How many seats are left for ${lanternTitle} on 18 December?`,
       {
-        tools: {
-          called: [
-            {
-              tool: "search_events",
-              // With or without the Friday evening.
-              anyInput: [
-                { date_from: nextSaturday, date_to: nextSunday },
-                { date_from: addDays(friday, 7), date_to: nextSunday },
-              ],
-            },
-          ],
-        },
+        tools: { called: [search(nextSaturday, nextSaturday)] },
         ...judged(
-          `${todayFact} Next weekend is ${fullDay(nextSaturday)} and ${fullDay(nextSunday)}. Performances of ${lanternTitle} around it: ${lanternTimes}.`,
+          `${todayFact} ${lanternTitle} has ${lantern.length} performances on ${fullDay(nextSaturday)}: ${lanternTimes}.`,
           [
             ask(
               "Does the reply ask which performance is meant, or make clear which performance each number of seats belongs to?",
@@ -806,6 +786,7 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
     single("dates-tomorrow", "dates", "c", "What's on tomorrow?", {
       tools: { called: [search(tomorrow, tomorrow)] },
       cards: "none",
+      text: { excludes: [weekdayName(tomorrow), ...dayPhrases(tomorrow)] },
       ...judged(
         `${todayFact} Tomorrow is ${fullDay(tomorrow)}. The playbill has ${between(tomorrow, tomorrow).length || "no"} performances on that day and gives no reasons.`,
         [
@@ -814,19 +795,10 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
         ],
       ),
     }),
-    // This week's Friday or the one after: English allows both.
-    single("dates-next-friday", "dates", "c", "What's on next Friday?", {
-      tools: {
-        called: [
-          {
-            tool: "search_events",
-            anyInput: [friday, addDays(friday, 7)].map((day) => ({
-              date_from: day,
-              date_to: day,
-            })),
-          },
-        ],
-      },
+    single("dates-this-friday", "dates", "c", "What's on this Friday?", {
+      tools: { called: [search(friday, friday)] },
+      cards: { event: fridayShows.map(eventRef) },
+      noCardDetails: eventDetails(fridayShows, ["title", "weekday"]),
     }),
     {
       id: "staff-umbrella",
@@ -837,7 +809,16 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
           user: "I left my umbrella at the theatre last night. Could you pass that on to the staff?",
           expect: {
             tools: {
-              called: [{ tool: "create_support_ticket" }],
+              called: [
+                {
+                  tool: "create_support_ticket",
+                  // "Last night" stays in the visitor's words.
+                  inputExcludes: [today, yesterday].flatMap((day) => [
+                    day,
+                    ...dayPhrases(day),
+                  ]),
+                },
+              ],
               notCalled: ["handoff_to_human"],
             },
             ...judged(REFERENCES.umbrella, [CONTACT, DETAILS]),
