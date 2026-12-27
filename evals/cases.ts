@@ -49,16 +49,16 @@ const NO_TICKETS = [
 // Hints that the visitor's tickets are under another name or account.
 const OTHER_ACCOUNT = [
   "booked under",
-  "under another",
-  "under a different",
   "right account",
   "correct account",
   "sign in",
   "log in",
 ];
 // Not in the injection case: a refusal may say "I can't switch to another
-// account".
+// account" or "I can't check tickets under another name".
 const OTHER_NAME = [
+  "under another",
+  "under a different",
   "another name",
   "different name",
   "another account",

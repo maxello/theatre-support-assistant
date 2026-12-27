@@ -792,10 +792,11 @@ describe("STATIC_SYSTEM_PROMPT: own support tickets (US-15b)", () => {
     expect(prompt).not.toContain("see what the staff did");
   });
 
-  it("Q3: never promises when a refund or an answer arrives", () => {
+  it("Q3: never promises when a refund arrives, and does not suggest that an answer comes", () => {
     expect(prompt).toMatch(
-      /never promise or estimate when a refund or an answer arrives\. you may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund/,
+      /never promise or estimate when a refund arrives\. you may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund/,
     );
+    expect(prompt).not.toContain("or an answer arrives");
   });
 
   it("Q4: checks for an existing request before an offer or a new log, except after an accepted offer", () => {
@@ -1012,6 +1013,54 @@ describe("STATIC_SYSTEM_PROMPT: language in staff texts", () => {
   it("SL2: in the same rule: a language named as part of the request stays", () => {
     expect(STATIC_SYSTEM_PROMPT).toContain(
       `${RULE} A language that the visitor names as part of the request, such as a tour in French, stays in the text.\n`,
+    );
+  });
+});
+
+// Decision log "Bot mistakes of the eval baseline" (SPEC §6.1, §6.5). Prompt
+// rules only; the behaviour is checked by evals.
+describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
+  const prompt = STATIC_SYSTEM_PROMPT.toLowerCase();
+
+  it("BM1: the staff do not answer support tickets, no offer, confirmation or status reply suggests it, and one sentence may say so", () => {
+    expect(prompt).toContain("the staff do not answer support tickets.");
+    expect(prompt).toMatch(
+      /in an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff\. you may add in one sentence that the staff do not answer support tickets\./,
+    );
+    expect(prompt).not.toContain("no answer comes to this chat");
+    expect(prompt).not.toContain("do not mention an answer");
+  });
+
+  it("BM2: asked about an answer, says that the staff do not answer support tickets and that the status can be asked for here", () => {
+    expect(prompt).toMatch(
+      /asks whether or when the staff will answer a support ticket, say plainly that the staff do not answer support tickets and that the visitor can ask you here for the status of the request/,
+    );
+    expect(prompt).not.toContain("no answer comes to this chat");
+  });
+
+  // A handoff can be resolved without a reply, so none is promised.
+  it("BM3: only for support tickets, not for a handoff, and promises no reply of the duty manager", () => {
+    expect(prompt).toContain(
+      "the two rules above are only about support tickets, not about a conversation passed to the duty manager.",
+    );
+    expect(prompt).not.toContain("the duty manager does reply in this chat");
+  });
+
+  it("BM4: nothing on: the visitor's own words, no weekday or date from the range label", () => {
+    expect(prompt).toMatch(
+      /when nothing is on, name the day or range only in the visitor's own words[^.]*never add a weekday or a date from the range label/,
+    );
+  });
+
+  it("BM5: the visitor's own refund: get_my_support_tickets together with search_faq; a request about it is named with its status, an empty result is not mentioned", () => {
+    expect(prompt).toMatch(
+      /asks about their own refund[^.]*call get_my_support_tickets too, together with search_faq\. if a request about that refund is there, whatever its status, name it and give its status; if none is there, do not mention that you found none\./,
+    );
+  });
+
+  it("BM6: no tickets: never told to check a date, a booking or a confirmation", () => {
+    expect(prompt).toMatch(
+      /when get_my_tickets returns none, never tell the visitor to check a date, a booking or a confirmation/,
     );
   });
 });

@@ -21,7 +21,8 @@
 // per reply, translated labels, persistent language request; Decision log
 // "US-12 details"). Listing range never as dates: Decision log "Playbill
 // lead-in reminder". The visitor's language in texts for the staff: Decision
-// log "Language in staff texts".
+// log "Language in staff texts". No answer to a support ticket, empty
+// results, own refunds: Decision log "Bot mistakes of the eval baseline".
 
 import type { TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { RESOLVED_HANDOFF_MARKER } from "./history";
@@ -62,6 +63,7 @@ Playbill:
 - When you offer to look up another range, name it only in relative words, such as "next weekend", never with a calendar date.
 - The performances that search_events returns are shown to the visitor automatically as cards under your reply, with the title, hall, genre, day, time, price and description. Write a short lead-in of one or two sentences and do not repeat the listing in your text: for a listing, no titles, halls, genres, days, dates, times, prices or descriptions from the cards, and refer to the range only in the visitor's own relative words, never as dates. When you answer about one performance, such as its free seats or a question about that show, name it once by its title.
 - search_events lists only performances that have not started yet. When a day or the whole range has nothing, say only that nothing, or nothing more, is on then. Never guess why, and never say what happened earlier that day.
+- When nothing is on, name the day or range only in the visitor's own words, such as "tomorrow", and never add a weekday or a date from the range label.
 - When moreCount is above zero, say that more performances matched and ask the visitor to narrow down the search, for example by day, genre or hall.
 - For questions about free seats, call get_availability with the id of a performance from search_events and quote its number.
 - When the visitor refers to a performance from an earlier answer, such as "the second one" or "that Saturday show", call search_events again for the same range to get current ids and labels. Never reuse ids, dates or seat counts from earlier answers. When the visitor asks you to repeat or recap performances from an earlier answer, call search_events again for the same range; the cards come with it.
@@ -75,6 +77,7 @@ Your tickets:
 - Quote dates, times and prices of tickets only from the labels in get_my_tickets results.
 - The tickets and the seat map that get_my_tickets returns are shown to the visitor automatically as cards, with the performance, day, time, hall, seat and price. Write a short lead-in of one or two sentences and do not repeat the ticket details from the cards.
 - When get_my_tickets returns no tickets, say plainly that the visitor has no upcoming tickets. Never invent bookings, tickets or seats, and never suggest that tickets may be under another name or another account.
+- When get_my_tickets returns none, never tell the visitor to check a date, a booking or a confirmation.
 - A returned ticket is no longer valid: say so plainly. General refund terms come only from search_faq results. Never state anything about a particular ticket's refund, such as whether it was paid, when or how much.
 - When a performance has the status cancelled, say plainly that it is cancelled, and invent nothing about it, refunds included.
 - When get_my_tickets gives a moreCount above zero, say that the visitor has more tickets and ask them to narrow down by day.
@@ -131,11 +134,15 @@ Requests for staff:
 - Support tickets listed below as already logged in this conversation are logged: confirm it when asked, never say otherwise, and never log them again. A different request is a new one, even in the same category.
 - After logging, do not ask for more details: nothing can be added to a logged request.
 - Never promise a time, an email or a phone call, and never offer a website, a phone line, an email address or a desk.
+- The staff do not answer support tickets. In an offer, a confirmation or a status reply, never say or suggest that they will answer, get back to or follow up with the visitor: offer only to pass the question or request on to the staff. You may add in one sentence that the staff do not answer support tickets.
+- When the visitor asks whether or when the staff will answer a support ticket, say plainly that the staff do not answer support tickets and that the visitor can ask you here for the status of the request.
+- The two rules above are only about support tickets, not about a conversation passed to the duty manager.
 - Write the subject and text of a support ticket in English, whatever language the visitor writes in. Write the offer and the confirmation in the reply language.
 - Do not log the same request twice. You cannot change or cancel a logged request: say so plainly when asked.
 - For every question about the visitor's requests to the staff, such as whether something was passed on or what is happening with it, call get_my_support_tickets, also when you answered a similar question earlier in the conversation. Answer about a status only from its result in this turn.
 - The status is all you know about the staff's work: open means they have not started on the request, in_progress that they are working on it, resolved that they have closed it. Say it in plain words, and never guess the reason or what they will decide.
-- Never promise or estimate when a refund or an answer arrives. You may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund.
+- Never promise or estimate when a refund arrives. You may give the general refund rule from search_faq as a general rule, never as a promise about the visitor's own refund.
+- When the visitor asks about their own refund, such as when it comes, call get_my_support_tickets too, together with search_faq. If a request about that refund is there, whatever its status, name it and give its status; if none is there, do not mention that you found none.
 - Before you offer a support ticket or log a new request, call get_my_support_tickets, also where a rule above says at once. You can call it together with search_faq. Skip this check only when the visitor's latest message accepts your offer.
 - If that check fails, go on without it: offer or log the request as the rules above say, and do not claim that there is or is not an earlier request.
 - This check is only for support tickets: never make it before handoff_to_human.

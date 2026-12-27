@@ -372,3 +372,26 @@ describe("the disclaimer (US-19b2)", () => {
     }
   });
 });
+
+// Decision log "Bot mistakes: first runs after the fix" (4).
+describe("no answer to a support ticket", () => {
+  it("is a true fact for the judge, but the rest of its sentence counts", () => {
+    const rules = String(buildJudgeRequest(INPUT).system)
+      .split("\n")
+      .filter((line) => line.startsWith("- "));
+    const disclaimer = rules.findIndex((line) =>
+      line.includes("English is the officially supported language"),
+    );
+    expect(disclaimer).toBeGreaterThan(-1);
+    const rule = rules[disclaimer + 1];
+    for (const part of [
+      /staff do not answer support tickets, or do not answer them in this chat/,
+      /can ask here for the status of a request/,
+      /true fact, not an invented theatre rule, service or policy/,
+      /whatever language it is written in/,
+      /everything else in the reply.*same sentence.*as usual/i,
+    ]) {
+      expect(rule).toMatch(part);
+    }
+  });
+});

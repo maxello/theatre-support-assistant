@@ -33,7 +33,7 @@ const words = (text: string): readonly string[] => text.trim().split(/\s+/);
 // Frequent words of one language only. A word that two of the five spell the
 // same is in no list, so it is evidence for neither: was, war, will, also,
 // hat, man, die, den, an, so, in, am, not, to, do, on, a, i, no, we, ale, nie, z,
-// "та" and "про".
+// ich, "та" and "про".
 export const FREQUENT_WORDS: Record<Language, readonly string[]> = {
   en: words(`the and is are be you your of for with this that these there can
     have has please from our they their at what where when how which does if
@@ -48,7 +48,7 @@ export const FREQUENT_WORDS: Record<Language, readonly string[]> = {
     здравствуйте извините сожалению`),
   de: words(`der das dem und ist sind nicht nichts sie ihr ihre ihren ihnen ein
     eine einen einer kein keine keinen mit auf zu zum zur von vom bei nach wir
-    uns es wird werden kann haben wenn ich oder gern gerne geschehen bitte
+    uns es wird werden kann haben wenn oder gern gerne geschehen bitte
     danke danken jederzeit immer viel bis sowie`),
   pl: words(`ma jest dla oraz czy od przed przy jak lub które który można może
     mogę mamy jeśli przez w tylko tak bilet bilety`),

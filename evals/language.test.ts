@@ -129,6 +129,19 @@ describe("findLanguage", () => {
     expect(foundIn(text)).toEqual([language]);
   });
 
+  // "ich" is German for "I" and Polish for "their" (the first runs of
+  // fix/eval-bot-mistakes).
+  it("ich is no evidence: Polish stays Polish and German stays German", () => {
+    expect(
+      foundIn(
+        "Pracownicy nie odpowiadają na zgłoszenia w tym czacie, ale mogę sprawdzić ich status, jeśli o to zapytasz.",
+      ),
+    ).toEqual(["pl"]);
+    expect(
+      foundIn("Leider kann ich Ihnen das nicht sagen, aber ich helfe gern."),
+    ).toEqual(["de"]);
+  });
+
   it("without the names, a title is English", () => {
     const text = "Bilet jest na The Glass Orchard.";
     expect(Object.keys(findLanguage(text).found).sort()).toEqual(["en", "pl"]);

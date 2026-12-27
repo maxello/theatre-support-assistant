@@ -301,3 +301,11 @@ describe("search_faq citations (US-11b)", () => {
     });
   });
 });
+
+// Decision log "Bot mistakes: the disclaimer note goes" (1): the disclaimer
+// rule is in the prompt only.
+describe("search_faq result note", () => {
+  it("FN1: declares none", () => {
+    expect(toolOf(fakeData()).resultNote).toBeUndefined();
+  });
+});

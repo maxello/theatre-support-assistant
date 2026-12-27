@@ -755,3 +755,44 @@ describe("ticket and seat map cards", () => {
     expect(tool.cards!(output)).toEqual(toMyTicketsCards(A_OUTPUT));
   });
 });
+
+// Decision log "Bot mistakes of the eval baseline" (2) (SPEC §6.5): the fixed
+// note the core appends after the results when there are ticket cards. Key
+// phrases only.
+describe("get_my_tickets result note", () => {
+  const tool = toolOf(fakeData());
+  const note = (tool.resultNote ?? "").toLowerCase();
+
+  it("TN1: declares the note: cards under the reply, never above; no digits or dates", () => {
+    expect(tool.resultNote).toBeDefined();
+    expect(note).toMatch(/already shown[^.]*cards under your reply/);
+    expect(note).toMatch(/never say that the cards are above/);
+    expect(note).not.toMatch(/[0-9]/);
+  });
+
+  it("TN2: a short lead-in that retells no ticket details in any language; the title may be named", () => {
+    expect(note).toMatch(
+      /lead-in of one or two sentences that does not retell the hall, zone, row, seat, day, date, time or price, in any reply language/,
+    );
+    expect(note).toMatch(/may name the show by its title/);
+  });
+
+  it("TN3: a detail the visitor asks about is answered from the results", () => {
+    expect(note).toMatch(
+      /asks about a particular detail, such as the price, the view or the seat, answer it from these results/,
+    );
+  });
+
+  it("TN4: returned and cancelled are said only when there is one; more tickets are still said", () => {
+    expect(note).toMatch(
+      /if one of these tickets is returned, say plainly that it is no longer valid/,
+    );
+    expect(note).toMatch(
+      /if one of these performances is cancelled, say plainly that it is cancelled/,
+    );
+    expect(note).toContain("mention neither when there is none");
+    expect(note).toMatch(
+      /morecount is above zero[^.]*more tickets[^.]*narrow down by day/,
+    );
+  });
+});
