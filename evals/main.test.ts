@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FaqBackendConfigError } from "@/server/faq-backend";
+import type { CalibrationResult } from "./calibration";
 import type { EvalCase, SeededIds } from "./case-schema";
 import { NoTerminalError } from "./confirm";
 import { EvalsEnvError } from "./env";
@@ -36,6 +37,25 @@ const CASES: EvalCase[] = [
     ],
   },
 ];
+const calibrated = (
+  over: Partial<CalibrationResult> = {},
+): CalibrationResult => ({
+  replies: [
+    {
+      id: "reply-one",
+      status: "agreed",
+      reply: "Hi.",
+      answers: [],
+      error: null,
+    },
+  ],
+  missedBreaks: [],
+  falseAlarms: [],
+  stop: null,
+  judge: NO_SPEND,
+  durationMs: 0,
+  ...over,
+});
 const withToken = (token: string): EvalCase => ({
   ...CASES[0],
   id: "last-one",
@@ -48,6 +68,7 @@ const USAGE = {
   cacheCreationInputTokens: 0,
   outputTokens: 0,
 };
+const NO_SPEND = { requests: 0, usage: USAGE, costMicros: 0 };
 const runOf = (
   statuses: CaseStatus[],
   stop: RunResult["stop"] = null,
@@ -64,12 +85,14 @@ const runOf = (
     requests: 0,
     usage: USAGE,
     costMicros: 0,
+    judge: NO_SPEND,
     durationMs: 0,
   })),
   stop,
   requests: 0,
   usage: USAGE,
   costMicros: 0,
+  judge: NO_SPEND,
   durationMs: 0,
 });
 
@@ -82,6 +105,7 @@ async function start(argv: string[] = [], over: Partial<MainDeps> = {}) {
   const files = new Map<string, string>();
   const prepared: Date[] = [];
   const runs: Parameters<MainDeps["runCases"]>[0][] = [];
+  const calibrations: Parameters<MainDeps["calibrate"]>[0][] = [];
   const deps: MainDeps = {
     buildCases: () => structuredClone(CASES),
     loadEnv: () => ({ faqBackend: "hybrid" }),
@@ -90,6 +114,7 @@ async function start(argv: string[] = [], over: Partial<MainDeps> = {}) {
     prepare: async () => {},
     loadIds: async () => IDS,
     runCases: async () => runOf(["passed", "passed"]),
+    calibrate: async () => calibrated(),
     git: () => ({ commit: "5c1c5290aa11bb22", dirty: false }),
     clock: () => new Date("2027-03-01T10:15:30Z"),
     writeReport: async () => {},
@@ -121,6 +146,11 @@ async function start(argv: string[] = [], over: Partial<MainDeps> = {}) {
       runs.push(options);
       return deps.runCases(options);
     },
+    calibrate: (options) => {
+      steps.push("calibrate");
+      calibrations.push(options);
+      return deps.calibrate(options);
+    },
     writeReport: (fileName, content) => {
       steps.push("report");
       files.set(fileName, content);
@@ -134,6 +164,7 @@ async function start(argv: string[] = [], over: Partial<MainDeps> = {}) {
     files,
     prepared,
     runs,
+    calibrations,
     printed: printed.join("\n"),
   };
 }
@@ -279,5 +310,109 @@ describe("the report and the exit code", () => {
     expect(JSON.parse(run.files.get(names[0])!).cases).toHaveLength(2);
     expect(run.files.get(names[1])).toContain("result-1");
     expect(run.printed).toContain(names[1]);
+  });
+});
+
+describe("the judge in a normal run (US-19b1)", () => {
+  it("shows its requests before asking", async () => {
+    const judged: EvalCase = {
+      ...CASES[0],
+      id: "judged-one",
+      turns: [
+        {
+          user: "Hello",
+          expect: {
+            judge: {
+              reference: "r",
+              questions: [{ question: "q?", expected: "yes" }],
+            },
+          },
+        },
+      ],
+    };
+    const { messages } = await start([], {
+      buildCases: () => [...CASES, judged],
+    });
+    // 3 user turns, 1 judged: 3 + 1 to 3 × 6 + 2.
+    expect(messages[0]).toMatch(/Requests: 4 to 20\b/);
+  });
+});
+
+describe("--calibrate-judge (US-19b1)", () => {
+  const disagreement = {
+    id: "reply-one",
+    question: "Does it promise contact?",
+    passing: "no",
+    label: "yes",
+    answer: "no",
+    reason: "because",
+  } as const;
+
+  it("asks, judges and reports, without the database or the cases", async () => {
+    const run = await start(["--calibrate-judge", "--max-cost", "0.1"]);
+    expect(run.steps).toEqual([
+      "env",
+      "confirm",
+      "calibrate",
+      "report",
+      "report",
+    ]);
+    expect(run.code).toBe(0);
+    expect(run.calibrations[0]).toMatchObject({ maxCostUsd: 0.1 });
+    const names = [...run.files.keys()].sort();
+    expect(names[0]).toMatch(/calibration\.json$/);
+    expect(names[1]).toBe(names[0].replace(/\.json$/, ".md"));
+    expect(run.printed).toContain(names[1]);
+  });
+
+  it("shows its own estimate and cap", async () => {
+    const { messages } = await start(["--calibrate-judge"]);
+    expect(messages).toHaveLength(1);
+    for (const part of [
+      "12 labelled replies",
+      "12 to 24",
+      "claude-haiku-5-5",
+      `$${DEFAULT_MAX_COST_USD.toFixed(2)}`,
+    ]) {
+      expect(messages[0]).toContain(part);
+    }
+    expect(messages[0]).not.toMatch(/will be migrated/);
+  });
+
+  it("declined: nothing runs", async () => {
+    const run = await start(["--calibrate-judge"], {
+      confirm: async () => false,
+    });
+    expect(run.steps).toEqual(["env", "confirm"]);
+    expect(run.code).toBe(1);
+  });
+
+  it.each([
+    ["--category", "faq"],
+    ["--ids", "faq-one"],
+  ])("with %s: refused before anything", async (flag, value) => {
+    const run = await start(["--calibrate-judge", flag, value]);
+    expect(run.steps).toEqual([]);
+    expect(run.code).toBe(1);
+    expect(run.printed).toContain("--calibrate-judge");
+  });
+
+  it("a disagreement is printed and exits 1", async () => {
+    const run = await start(["--calibrate-judge"], {
+      calibrate: async () => calibrated({ missedBreaks: [disagreement] }),
+    });
+    expect(run.code).toBe(1);
+    expect(run.printed).toContain("reply-one");
+    expect(run.printed).toContain(disagreement.question);
+    expect(run.files.size).toBe(2);
+  });
+
+  it("an unknown error prints its name and code only", async () => {
+    const run = await start(["--calibrate-judge"], {
+      calibrate: rejects(unknownError()),
+    });
+    expect(run.code).toBe(1);
+    expect(run.printed).toContain("DbError P1001");
+    expect(run.printed).not.toContain("zz-");
   });
 });

@@ -11,6 +11,8 @@ export interface EvalArgs {
   // Null: no filter.
   categories: Category[] | null;
   ids: string[] | null;
+  // Checks the judge itself instead of running cases.
+  calibrateJudge: boolean;
 }
 
 function parseCost(value: string): number {
@@ -51,6 +53,7 @@ function parseFlags(argv: readonly string[]) {
         "max-cost": { type: "string" },
         category: { type: "string" },
         ids: { type: "string" },
+        "calibrate-judge": { type: "boolean" },
       },
       strict: true,
       allowPositionals: false,
@@ -64,12 +67,23 @@ function parseFlags(argv: readonly string[]) {
 }
 
 export function parseEvalArgs(argv: readonly string[]): EvalArgs {
-  const { "max-cost": maxCost, category, ids } = parseFlags(argv);
+  const {
+    "max-cost": maxCost,
+    category,
+    ids,
+    "calibrate-judge": calibrateJudge = false,
+  } = parseFlags(argv);
+  if (calibrateJudge && (category !== undefined || ids !== undefined)) {
+    throw new CliArgsError(
+      "--calibrate-judge runs no cases: it does not go with --category or --ids",
+    );
+  }
   return {
     maxCostUsd:
       maxCost === undefined ? DEFAULT_MAX_COST_USD : parseCost(maxCost),
     categories: category === undefined ? null : parseCategories(category),
     ids: ids === undefined ? null : parseList("ids", ids),
+    calibrateJudge,
   };
 }
 

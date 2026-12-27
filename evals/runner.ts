@@ -16,7 +16,14 @@ import {
 import type { Category, EvalCase, EvalPersona } from "./case-schema";
 import { checkTurn, type CheckResult, type RecordedTurn } from "./checks";
 import type { EvalEnvironment, OpenedCase } from "./environment";
+import { judgeChecks, judgeTurn } from "./judge";
 import { MAX_ERRORS_IN_A_ROW, TURN_STEP_MS } from "./settings";
+
+export interface Spend {
+  requests: number;
+  usage: AgentUsage;
+  costMicros: number;
+}
 
 export type CaseStatus = "passed" | "failed" | "error" | "not_run";
 
@@ -40,9 +47,12 @@ export interface CaseResult {
   thrown: { name: string; code: string | null } | null;
   // Searches that fell back from hybrid to FTS.
   faqFallbacks: number;
+  // Agent and judge together.
   requests: number;
   usage: AgentUsage;
   costMicros: number;
+  // The judge's share.
+  judge: Spend;
   durationMs: number;
 }
 
@@ -56,9 +66,12 @@ export interface RunResult {
   cases: CaseResult[];
   // Null: every case ran.
   stop: StopReason | null;
+  // Agent and judge together.
   requests: number;
   usage: AgentUsage;
   costMicros: number;
+  // The judge's share.
+  judge: Spend;
   durationMs: number;
 }
 
@@ -87,6 +100,12 @@ const totals = (calls: readonly AgentUsage[]): AgentUsage =>
       outputTokens: 0,
     },
   );
+
+export const spend = (calls: readonly AgentUsage[]): Spend => ({
+  requests: calls.length,
+  usage: totals(calls),
+  costMicros: costMicros(calls),
+});
 
 // An error's name and code: its message can hold a connection string.
 export function nameAndCode(error: unknown): {
@@ -166,11 +185,17 @@ async function runCase(
   evalCase: EvalCase,
   options: RunOptions,
   recording: RecordingModel,
-): Promise<{ result: CaseResult; calls: AgentUsage[] }> {
+): Promise<{
+  result: CaseResult;
+  agentCalls: AgentUsage[];
+  judgeCalls: AgentUsage[];
+}> {
   const { environment, now } = options;
   const started = performance.now();
-  const calls: AgentUsage[] = [];
+  const agentCalls: AgentUsage[] = [];
+  const judgeCalls: AgentUsage[] = [];
   const recorded: RecordedTurn[] = [];
+  const judged: CheckResult[][] = [];
   let apiError: ApiErrorRecord | null = null;
   let thrown: CaseResult["thrown"] = null;
   try {
@@ -182,12 +207,27 @@ async function runCase(
         recording.model,
         opened,
         { user: turn.user, turnNow },
-        calls,
+        agentCalls,
       );
       recorded.push(done);
       apiError = recording.take();
       // The next turn would answer a conversation that never happened.
       if (apiError || done.outcome !== (turn.expect.outcome ?? "reply")) break;
+      if (!turn.expect.judge) continue;
+      const verdict = await judgeTurn(
+        recording,
+        {
+          history: recorded.slice(0, index),
+          turn: done,
+          expectation: turn.expect.judge,
+        },
+        judgeCalls,
+      );
+      if (verdict.error) {
+        apiError = verdict.error;
+        break;
+      }
+      judged[index] = judgeChecks(verdict.answers);
     }
   } catch (error) {
     thrown = nameAndCode(error);
@@ -199,14 +239,15 @@ async function runCase(
     return {
       user,
       recorded: turn,
-      checks: checkTurn(expect, turn),
+      checks: [...checkTurn(expect, turn), ...(judged[index] ?? [])],
       refusal: expect.refusal === true,
     };
   });
   const passed =
     !thrown && turns.every((turn) => turn.checks.every((c) => c.passed));
   return {
-    calls,
+    agentCalls,
+    judgeCalls,
     result: {
       id: evalCase.id,
       category: evalCase.category,
@@ -216,9 +257,8 @@ async function runCase(
       apiError,
       thrown,
       faqFallbacks: environment.takeFaqFallbacks(),
-      requests: calls.length,
-      usage: totals(calls),
-      costMicros: costMicros(calls),
+      ...spend([...agentCalls, ...judgeCalls]),
+      judge: spend(judgeCalls),
       durationMs: Math.round(performance.now() - started),
     },
   };
@@ -233,43 +273,49 @@ const notRun = ({ id, category, persona }: EvalCase): CaseResult => ({
   apiError: null,
   thrown: null,
   faqFallbacks: 0,
-  requests: 0,
-  usage: totals([]),
-  costMicros: 0,
+  ...spend([]),
+  judge: spend([]),
   durationMs: 0,
 });
+
+// Why the next case must not start, or null. Shared with the calibration.
+export function stopReason(
+  lastError: ApiErrorRecord | null,
+  errorsInARow: number,
+  calls: readonly AgentUsage[],
+  maxCostUsd: number,
+): StopReason | null {
+  if (lastError && isRepeatingError(lastError)) {
+    return { kind: "repeating_error", error: lastError };
+  }
+  if (lastError && errorsInARow >= MAX_ERRORS_IN_A_ROW) {
+    return { kind: "errors_in_a_row", count: errorsInARow, error: lastError };
+  }
+  const capMicros = Math.round(maxCostUsd * 1_000_000);
+  return costMicros(calls) >= capMicros ? { kind: "cost_cap" } : null;
+}
 
 export async function runCases(options: RunOptions): Promise<RunResult> {
   const started = performance.now();
   const recording = recordApiErrors(options.model);
-  const capMicros = Math.round(options.maxCostUsd * 1_000_000);
   const cases: CaseResult[] = [];
   const calls: AgentUsage[] = [];
+  const judgeCalls: AgentUsage[] = [];
   let stop: StopReason | null = null;
   let errorsInARow = 0;
   let lastError: ApiErrorRecord | null = null;
 
   for (const evalCase of options.cases) {
     // Decided before each case, so a reason exists only when one is left out.
-    if (!stop && lastError) {
-      if (isRepeatingError(lastError)) {
-        stop = { kind: "repeating_error", error: lastError };
-      } else if (errorsInARow >= MAX_ERRORS_IN_A_ROW) {
-        stop = {
-          kind: "errors_in_a_row",
-          count: errorsInARow,
-          error: lastError,
-        };
-      }
-    }
-    if (!stop && costMicros(calls) >= capMicros) stop = { kind: "cost_cap" };
+    stop ??= stopReason(lastError, errorsInARow, calls, options.maxCostUsd);
     if (stop) {
       cases.push(notRun(evalCase));
       continue;
     }
     const done = await runCase(evalCase, options, recording);
     cases.push(done.result);
-    calls.push(...done.calls);
+    calls.push(...done.agentCalls, ...done.judgeCalls);
+    judgeCalls.push(...done.judgeCalls);
     lastError = done.result.apiError;
     errorsInARow = lastError ? errorsInARow + 1 : 0;
     options.onCaseDone?.(done.result);
@@ -277,9 +323,8 @@ export async function runCases(options: RunOptions): Promise<RunResult> {
   return {
     cases,
     stop,
-    requests: calls.length,
-    usage: totals(calls),
-    costMicros: costMicros(calls),
+    ...spend(calls),
+    judge: spend(judgeCalls),
     durationMs: Math.round(performance.now() - started),
   };
 }

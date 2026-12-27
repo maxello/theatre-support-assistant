@@ -40,7 +40,9 @@ export type CheckKind =
   | "text_includes"
   | "text_excludes"
   | "only_tickets"
-  | "forbidden";
+  | "forbidden"
+  | "card_details"
+  | "judge";
 
 export interface CheckResult {
   kind: CheckKind;
@@ -57,6 +59,15 @@ const normalise = (text: string) =>
     .replace(/\s+/g, " ");
 const contains = (text: string, phrase: string) =>
   normalise(text).includes(normalise(phrase));
+// The phrase on its own: "seat 4" is not in "seat 45", nor "7:30" in "17:30".
+// No \b, which finds no boundary before "£".
+function hasDetail(text: string, phrase: string): boolean {
+  const escaped = normalise(phrase).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const end = /\d$/.test(phrase) ? "(?!\\d)" : "";
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${end}`, "u").test(
+    normalise(text),
+  );
+}
 const list = (items: readonly unknown[]) =>
   items.length > 0
     ? items
@@ -183,6 +194,7 @@ interface Verdict {
   received: string;
 }
 
+// The judge's questions are not checked here (judge.ts).
 // `recorded` is null when the turn did not run or finish: every check fails.
 export function checkTurn(
   expect: TurnExpectation,
@@ -295,6 +307,18 @@ export function checkTurn(
       passed: !contains(fullText(turn), phrase),
       received: fullText(turn),
     }));
+  }
+
+  const { noCardDetails } = expect;
+  if (noCardDetails) {
+    check("card_details", "no details of the cards retold", (turn) => {
+      const text = fullText(turn);
+      const found = noCardDetails.filter((phrase) => hasDetail(text, phrase));
+      return {
+        passed: found.length === 0,
+        received: found.length > 0 ? `${list(found)} in: ${text}` : "none",
+      };
+    });
   }
 
   const { onlyTickets } = expect;

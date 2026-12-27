@@ -498,3 +498,68 @@ it("fails every check of a turn that did not run", () => {
   );
   expect(results.filter((r) => r.passed)).toEqual([]);
 });
+
+describe("card details (US-19b1)", () => {
+  const passes = (phrase: string, text: string) =>
+    only("card_details", { noCardDetails: [phrase] }, recorded({ text }))
+      .passed;
+
+  it.each([
+    ["£35", "It costs £35 each."],
+    ["£35", "£35"],
+    ["£35", "It costs (£35)."],
+    ["seat 4", "You have seat 4, row 7."],
+    ["seat 4", "You have Seat\n4."],
+    ["11 Dec", "It is on 11 December."],
+    ["11 Dec", "It is on 11 Dec."],
+    ["December 1", "It is on December 1."],
+    ["7:30", "It starts at 7:30pm."],
+    ["Friday", "There are shows on Fridays."],
+  ])("finds %s in: %s", (phrase, text) => {
+    expect(passes(phrase, text)).toBe(false);
+  });
+
+  it.each([
+    ["£35", "It costs £350."],
+    ["seat 4", "You have seat 45."],
+    ["1 Dec", "It is on 11 December."],
+    ["December 1", "It is on December 12."],
+    ["7:30", "It starts at 17:30."],
+    ["row 7", "Tomorrow 7 shows play."],
+  ])("does not find %s in: %s", (phrase, text) => {
+    expect(passes(phrase, text)).toBe(true);
+  });
+
+  it("names every detail found, in one result", () => {
+    const expectation = { noCardDetails: ["row 7", "£35", "19:30"] };
+    const text = "Row 7, for £35.";
+    expect(only("card_details", expectation, recorded({ text }))).toMatchObject(
+      {
+        passed: false,
+        received: expect.stringMatching(/row 7; £35[^]*Row 7, for £35\./),
+      },
+    );
+    const received = only(
+      "card_details",
+      expectation,
+      recorded({ text }),
+    ).received;
+    expect(received).not.toContain("19:30");
+  });
+
+  it("fails on a turn that did not finish", () => {
+    expect(only("card_details", { noCardDetails: ["x"] }, null).passed).toBe(
+      false,
+    );
+  });
+
+  it("leaves the judge's questions to the judge", () => {
+    const expectation: TurnExpectation = {
+      judge: {
+        reference: "r",
+        questions: [{ question: "q?", expected: "yes" }],
+      },
+    };
+    expect(verdicts("judge", expectation, recorded())).toEqual([]);
+  });
+});

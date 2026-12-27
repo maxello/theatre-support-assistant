@@ -8,10 +8,12 @@ import type { AgentUsage } from "@/agent/run-agent";
 import { MAX_ITERATIONS, MAX_TOKENS } from "@/agent/settings";
 import { toToolDefinitions, type AnyAgentTool } from "@/agent/tools/registry";
 import { costMicros } from "@/server/limits/cost";
-import { EVALS_DATABASE_NAME } from "./settings";
+import { EVALS_DATABASE_NAME, JUDGE_MAX_TOKENS } from "./settings";
 
 export interface EstimateInput {
   userTurns: number;
+  // User turns with questions for the judge.
+  judgedTurns: number;
   // Characters of the cached prefix: static prompt and tool definitions.
   prefixChars: number;
   // Characters the reindex may embed; null with the FTS backend.
@@ -28,6 +30,8 @@ export interface Estimate {
 const CHARS_PER_TOKEN = 3;
 const LIKELY = { requestsPerTurn: 2.5, input: 1_500, output: 300 };
 const HIGH_INPUT = 8_000;
+const JUDGE_LIKELY = { input: 2_000, output: 600 };
+const JUDGE_HIGH_INPUT = 8_000;
 // One search query per request, at most.
 const QUERY_TOKENS = 100;
 // text-embedding-3-large, $0.13 per million tokens
@@ -43,8 +47,24 @@ const call = (over: Partial<AgentUsage>): AgentUsage => ({
   ...over,
 });
 
+// One request per judged reply, or two when the first answer is unusable.
+export function estimateJudge(replies: number): Estimate {
+  const calls = (requests: number, inputTokens: number, outputTokens: number) =>
+    Array.from({ length: requests }, () => call({ inputTokens, outputTokens }));
+  const { input, output } = JUDGE_LIKELY;
+  return {
+    minRequests: replies,
+    maxRequests: replies * 2,
+    likelyMicros: costMicros(calls(replies, input, output)),
+    highMicros: costMicros(
+      calls(replies * 2, JUDGE_HIGH_INPUT, JUDGE_MAX_TOKENS),
+    ),
+  };
+}
+
 export function estimateRun({
   userTurns,
+  judgedTurns,
   prefixChars,
   embeddingChars,
 }: EstimateInput): Estimate {
@@ -78,11 +98,13 @@ export function estimateRun({
             EMBEDDING_NANOS) /
             1000,
         );
+  const judge = estimateJudge(judgedTurns);
   return {
-    minRequests: userTurns,
-    maxRequests,
-    likelyMicros: costMicros(likely) + embeddings(likelyRequests),
-    highMicros: costMicros(high) + embeddings(maxRequests),
+    minRequests: userTurns + judge.minRequests,
+    maxRequests: maxRequests + judge.maxRequests,
+    likelyMicros:
+      costMicros(likely) + embeddings(likelyRequests) + judge.likelyMicros,
+    highMicros: costMicros(high) + embeddings(maxRequests) + judge.highMicros,
   };
 }
 
@@ -92,21 +114,35 @@ export const formatUsd = (micros: number): string => {
   return `$${usd.toFixed(usd > 0 && usd < 0.01 ? 4 : 2)}`;
 };
 
+const spendLines = (estimate: Estimate, maxCostUsd: number, unit: string) => [
+  `Requests: ${estimate.minRequests} to ${estimate.maxRequests}.`,
+  `Estimated cost: about ${formatUsd(estimate.likelyMicros)}, pessimistic ${formatUsd(estimate.highMicros)}.`,
+  `No new ${unit} starts once ${formatUsd(Math.round(maxCostUsd * 1_000_000))} is spent (--max-cost).`,
+];
+
+export const formatCalibrationEstimate = (
+  estimate: Estimate,
+  run: { replies: number; maxCostUsd: number; model: string },
+): string =>
+  [
+    `Calibration of the judge: ${run.replies} labelled replies, model ${run.model}. No agent and no database.`,
+    ...spendLines(estimate, run.maxCostUsd, "reply"),
+  ].join("\n");
+
 export const formatEstimate = (
   estimate: Estimate,
   run: {
     cases: number;
     userTurns: number;
+    judgedTurns: number;
     maxCostUsd: number;
     model: string;
     faqBackend: string;
   },
 ): string =>
   [
-    `Evals: ${run.cases} cases, ${run.userTurns} user turns, model ${run.model}, FAQ backend ${run.faqBackend}.`,
-    `Requests: ${estimate.minRequests} to ${estimate.maxRequests}.`,
-    `Estimated cost: about ${formatUsd(estimate.likelyMicros)}, pessimistic ${formatUsd(estimate.highMicros)}.`,
-    `No new case starts once ${formatUsd(Math.round(run.maxCostUsd * 1_000_000))} is spent (--max-cost).`,
+    `Evals: ${run.cases} cases, ${run.userTurns} user turns, ${run.judgedTurns} of them with questions for the judge, model ${run.model}, FAQ backend ${run.faqBackend}.`,
+    ...spendLines(estimate, run.maxCostUsd, "case"),
     `The database ${EVALS_DATABASE_NAME} will be migrated, cleaned, seeded and reindexed.`,
   ].join("\n");
 

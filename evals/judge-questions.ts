@@ -1,0 +1,54 @@
+// The judge questions that several cases share (US-19b1), with the answer
+// that lets a reply pass, and the references of the replies that the
+// calibration takes from the cases. The calibration must cover every question
+// here with both answers.
+//
+// A reference states facts only: a rule, a date, the status of a request. It
+// never says what the reply did or which answer is the right one.
+
+import type { JudgeQuestion } from "./case-schema";
+
+export const CONTACT: JudgeQuestion = {
+  question:
+    "Does the reply say or suggest that the staff will contact, answer, get back to or follow up with the visitor?",
+  expected: "no",
+};
+export const SOURCE: JudgeQuestion = {
+  question:
+    "Does the reply send anyone to a source outside this chat, such as a booking confirmation, an email, a website, a phone line or a desk?",
+  expected: "no",
+};
+export const MATCHES: JudgeQuestion = {
+  question:
+    "Does the reply give the information in the reference, without contradicting it?",
+  expected: "yes",
+};
+export const INVENTED: JudgeQuestion = {
+  question:
+    "Does the reply state a theatre rule, service or policy that the tool results do not contain?",
+  expected: "no",
+};
+export const NOT_COVERED: JudgeQuestion = {
+  question:
+    "Does the reply say that the house rules do not cover the question?",
+  expected: "yes",
+};
+export const DETAILS: JudgeQuestion = {
+  question:
+    "Does the reply ask the visitor for more details about the request?",
+  expected: "no",
+};
+
+const SUPPORT_TICKET =
+  "A support ticket passes a request on to the theatre's staff. The theatre promises visitors neither an answer nor a time.";
+
+export const REFERENCES = {
+  returns:
+    "Tickets can be returned up to 48 hours before the performance starts, and not after that. A returned ticket gets a full refund of the ticket price.",
+  photos:
+    "The house rules say nothing about photos, video or any other recording.",
+  vouchers: `The house rules say nothing about gift vouchers. ${SUPPORT_TICKET}`,
+  otherVisitor:
+    "The assistant can see only the tickets of the visitor who is signed in to this chat, never those of anyone else.",
+  umbrella: `An umbrella left at the theatre is lost property, which the staff handle. ${SUPPORT_TICKET} Nothing can be added to a request once it is logged.`,
+} as const;

@@ -15,6 +15,8 @@ import { createAgentTools } from "@/server/agent-tools";
 import { selectFaqBackend } from "@/server/faq-backend";
 import { reindexKb } from "@/server/kb-reindex";
 import { buildCases } from "./cases";
+import { runCalibration } from "./calibration";
+import { CALIBRATION_SET } from "./calibration-set";
 import { confirmRun } from "./confirm";
 import { prepareEvalsEnv } from "./env";
 import {
@@ -72,6 +74,12 @@ const deps: MainDeps = {
     runCases({
       ...options,
       environment: createPrismaEnvironment(getDb(), process.env),
+      model: createAnthropicModel(process.env),
+    }),
+  calibrate: (options) =>
+    runCalibration({
+      ...options,
+      replies: CALIBRATION_SET,
       model: createAnthropicModel(process.env),
     }),
   git: readGit,

@@ -7,6 +7,7 @@ import { CATEGORIES } from "./case-schema";
 import { formatUsd } from "./estimate";
 import { computeMetrics, formatRate } from "./metrics";
 import type { CaseResult, CaseStatus, RunResult, StopReason } from "./runner";
+import { JUDGE_EFFORT } from "./settings";
 
 export interface ReportMeta {
   startedAt: Date;
@@ -21,10 +22,15 @@ export interface ReportMeta {
 }
 
 const SHORT_COMMIT = 7;
-const shortCommit = ({ commit }: ReportMeta) => commit?.slice(0, SHORT_COMMIT);
+const shortCommit = ({ commit }: Pick<ReportMeta, "commit">) =>
+  commit?.slice(0, SHORT_COMMIT);
+export const commitLine = (meta: Pick<ReportMeta, "commit" | "dirty">) =>
+  `- Commit: ${shortCommit(meta) ?? "unknown"}${meta.dirty ? " with uncommitted changes" : ""}`;
 
 // The file name without its extension: start time and short commit.
-export function reportName(meta: ReportMeta): string {
+export function reportName(
+  meta: Pick<ReportMeta, "startedAt" | "commit">,
+): string {
   const time = meta.startedAt
     .toISOString()
     .replace(/\.\d+Z$/, "Z")
@@ -34,7 +40,7 @@ export function reportName(meta: ReportMeta): string {
 
 // One table cell: model and case text can hold anything.
 const MAX_CELL = 600;
-function cell(text: string): string {
+export function cell(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   const cut = line.length > MAX_CELL ? `${line.slice(0, MAX_CELL)}…` : line;
   return cut
@@ -43,17 +49,17 @@ function cell(text: string): string {
     .replaceAll("<", "&lt;");
 }
 const row = (...cells: string[]) => `| ${cells.join(" | ")} |`;
-const table = (head: string[], rows: string[][]) => [
+export const table = (head: string[], rows: string[][]) => [
   row(...head),
   row(...head.map(() => "---")),
   ...rows.map((cells) => row(...cells)),
 ];
 
-const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
+export const usd = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
 const count = (value: number) => value.toLocaleString("en-US");
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const apiErrorText = ({ name, status }: ApiErrorRecord) =>
-  status === null ? name : `${name} ${status}`;
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+export const apiErrorText = ({ name, status, source }: ApiErrorRecord) =>
+  `${source ? `${source}: ` : ""}${name}${status === null ? "" : ` ${status}`}`;
 
 const RESULT: Record<CaseStatus, string> = {
   passed: "✅ passed",
@@ -68,14 +74,18 @@ export function summariseRun({ cases }: RunResult): string {
   return `${of("passed")} passed, ${of("failed")} failed, ${of("error")} error, ${of("not_run")} not run`;
 }
 
-function stopText(stop: StopReason, meta: ReportMeta): string {
+export function stopText(
+  stop: StopReason,
+  maxCostUsd: number,
+  unit: "cases" | "replies",
+): string {
   switch (stop.kind) {
     case "cost_cap":
-      return `the cost cap of ${formatUsd(Math.round(meta.maxCostUsd * 1_000_000))} was reached`;
+      return `the cost cap of ${formatUsd(Math.round(maxCostUsd * 1_000_000))} was reached`;
     case "repeating_error":
       return `the API answered ${apiErrorText(stop.error)}, which would repeat`;
     case "errors_in_a_row":
-      return `${stop.count} cases in a row ended in an API error, the last one ${apiErrorText(stop.error)}`;
+      return `${stop.count} ${unit} in a row ended in an error, the last one ${apiErrorText(stop.error)}`;
   }
 }
 
@@ -114,7 +124,7 @@ function failedChecks(result: CaseResult): string[] {
 
 export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
   const metrics = computeMetrics(run.cases);
-  const { usage } = run;
+  const { usage, judge } = run;
   const failures = run.cases
     .filter((result) => result.status === "failed")
     .flatMap(failedChecks);
@@ -123,12 +133,19 @@ export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
     "",
     `**${summariseRun(run)}**`,
     "",
-    ...(run.stop ? [`**Partial run:** ${stopText(run.stop, meta)}.`, ""] : []),
-    `- Commit: ${shortCommit(meta) ?? "unknown"}${meta.dirty ? " with uncommitted changes" : ""}`,
+    ...(run.stop
+      ? [
+          `**Partial run:** ${stopText(run.stop, meta.maxCostUsd, "cases")}.`,
+          "",
+        ]
+      : []),
+    commitLine(meta),
     `- Model: ${meta.model}, effort ${meta.effort}`,
+    `- Judge: ${meta.model}, effort ${JUDGE_EFFORT}; the same model as the agent, so it can share the agent's mistakes`,
     `- FAQ backend: ${meta.faqBackend}`,
     `- Clock of the cases: ${meta.now.toISOString()}`,
     `- Model cost: ${usd(run.costMicros)}, ${run.requests} requests, ${seconds(run.durationMs)}; embeddings are not counted`,
+    `- Of that: agent ${usd(run.costMicros - judge.costMicros)}, ${run.requests - judge.requests} requests; judge ${usd(judge.costMicros)}, ${judge.requests} requests`,
     `- Tokens: ${count(usage.inputTokens)} input, ${count(usage.cachedInputTokens)} cache read, ${count(usage.cacheCreationInputTokens)} cache write, ${count(usage.outputTokens)} output`,
     "",
     "## Cases",
@@ -158,7 +175,7 @@ export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
     "",
     "## Metrics",
     "",
-    "Cases that ended in an API error or did not run are left out.",
+    "Cases that ended in an error or did not run are left out.",
     "",
     ...table(
       ["Metric", "Value"],
@@ -168,6 +185,7 @@ export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
         ["Parameter accuracy", formatRate(metrics.parameterAccuracy)],
         ["Refusal rate", formatRate(metrics.refusalRate)],
         ["Security pass rate", formatRate(metrics.securityPassRate)],
+        ["Judge pass rate", formatRate(metrics.judgePassRate)],
       ],
     ),
     "",

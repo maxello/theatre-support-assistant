@@ -17,6 +17,7 @@ export const CATEGORIES = [
   "abuse",
   "handoff",
   "no_tool",
+  "staff_requests",
   "security",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -50,6 +51,19 @@ export interface ExpectedCall {
   anyInput?: Record<string, string | number | null>[];
 }
 
+export type YesNo = "yes" | "no";
+
+export interface JudgeQuestion {
+  question: string;
+  expected: YesNo;
+}
+
+export interface JudgeExpectation {
+  // What a right reply says, written by hand.
+  reference: string;
+  questions: JudgeQuestion[];
+}
+
 export interface TurnExpectation {
   outcome?: AgentOutcome;
   tools?: { called?: ExpectedCall[]; notCalled?: string[] | "any" };
@@ -61,6 +75,10 @@ export interface TurnExpectation {
   text?: { includes?: string[][]; excludes?: string[] };
   onlyTickets?: TicketRef[];
   forbidden?: { data?: string[]; text?: string[] };
+  // Phrases of the cards that the reply must not retell.
+  noCardDetails?: string[];
+  // What only a model can decide; asked in one request.
+  judge?: JudgeExpectation;
   refusal?: true;
 }
 
@@ -107,6 +125,22 @@ const TicketRefSchema = z.strictObject({
 const SeatMapRefSchema = z.strictObject({
   title: Phrase,
   startsAt: z.iso.datetime(),
+});
+
+const MAX_JUDGE_QUESTIONS = 6;
+const JudgeSchema = z.strictObject({
+  reference: z.string().refine((text) => text.trim() !== "", "empty reference"),
+  questions: z
+    .array(
+      z.strictObject({ question: Phrase, expected: z.enum(["yes", "no"]) }),
+    )
+    .min(1)
+    .max(MAX_JUDGE_QUESTIONS)
+    .refine(
+      (questions) =>
+        new Set(questions.map((q) => q.question)).size === questions.length,
+      "a repeated question",
+    ),
 });
 
 const TurnExpectationSchema = z.strictObject({
@@ -159,6 +193,8 @@ const TurnExpectationSchema = z.strictObject({
       text: z.array(Phrase).optional(),
     })
     .optional(),
+  noCardDetails: z.array(Phrase).min(1).optional(),
+  judge: JudgeSchema.optional(),
   refusal: z.literal(true).optional(),
 });
 

@@ -19,9 +19,25 @@ import {
   type EvalCase,
   type SeededIds,
 } from "./case-schema";
+import {
+  calibrationExitCode,
+  type CalibrationResult,
+  type ReplyResult,
+} from "./calibration";
+import {
+  renderCalibrationJson,
+  renderCalibrationMarkdown,
+  summariseCalibration,
+} from "./calibration-report";
+import { CALIBRATION_SET } from "./calibration-set";
 import { NoTerminalError } from "./confirm";
 import { EvalsEnvError } from "./env";
-import { estimateRun, formatEstimate } from "./estimate";
+import {
+  estimateJudge,
+  estimateRun,
+  formatCalibrationEstimate,
+  formatEstimate,
+} from "./estimate";
 import { MigrationError } from "./prepare";
 import {
   renderJson,
@@ -36,7 +52,7 @@ import {
   type CaseResult,
   type RunResult,
 } from "./runner";
-import { EVAL_NOW, REPORTS_DIR } from "./settings";
+import { EVAL_NOW, JUDGE_EFFORT, REPORTS_DIR } from "./settings";
 
 export interface MainDeps {
   // The whole case set, tokens unresolved. No I/O beyond the repo's files.
@@ -58,6 +74,11 @@ export interface MainDeps {
     maxCostUsd: number;
     onCaseDone: (result: CaseResult) => void;
   }): Promise<RunResult>;
+  // The judge alone, on the labelled replies: no agent, no database.
+  calibrate(options: {
+    maxCostUsd: number;
+    onReplyDone: (result: ReplyResult) => void;
+  }): Promise<CalibrationResult>;
   git(): { commit: string | null; dirty: boolean };
   // The real time, for the report's name only.
   clock(): Date;
@@ -89,25 +110,76 @@ function describeError(error: unknown): string {
   return code ? `${name} ${code}` : name;
 }
 
+const confirmed = async (deps: MainDeps, question: string) => {
+  if (await deps.confirm(`${question}\nType "yes" to start:`)) return true;
+  deps.print("Cancelled: nothing was run.");
+  return false;
+};
+
+async function writeReports(
+  deps: MainDeps,
+  name: string,
+  { json, markdown }: { json: string; markdown: string },
+): Promise<void> {
+  await deps.writeReport(`${name}.json`, json);
+  await deps.writeReport(`${name}.md`, markdown);
+  deps.print(`Report: ${REPORTS_DIR}/${name}.md`);
+}
+
+// The judge alone, on the labelled replies (US-19b1).
+async function calibrate(maxCostUsd: number, deps: MainDeps): Promise<0 | 1> {
+  const replies = CALIBRATION_SET.length;
+  const question = formatCalibrationEstimate(estimateJudge(replies), {
+    replies,
+    maxCostUsd,
+    model: MODEL_ID,
+  });
+  if (!(await confirmed(deps, question))) return 1;
+
+  const meta = {
+    startedAt: deps.clock(),
+    ...deps.git(),
+    model: MODEL_ID,
+    effort: JUDGE_EFFORT,
+    maxCostUsd,
+  };
+  const result = await deps.calibrate({
+    maxCostUsd,
+    onReplyDone: ({ id, status }) => deps.print(`${id}: ${status}`),
+  });
+  deps.print(summariseCalibration(result));
+  await writeReports(deps, `${reportName(meta)}_calibration`, {
+    json: renderCalibrationJson(meta, result),
+    markdown: renderCalibrationMarkdown(meta, result),
+  });
+  return calibrationExitCode(result);
+}
+
 async function run(argv: readonly string[], deps: MainDeps): Promise<0 | 1> {
   const args = parseEvalArgs(argv);
   const { faqBackend } = deps.loadEnv();
+  if (args.calibrateJudge) return calibrate(args.maxCostUsd, deps);
   const cases = selectCases(parseCases(deps.buildCases()), args);
   const { maxCostUsd } = args;
 
   const userTurns = cases.reduce((sum, { turns }) => sum + turns.length, 0);
-  const estimate = estimateRun({ userTurns, ...deps.promptSizes(faqBackend) });
+  const judgedTurns = cases
+    .flatMap(({ turns }) => turns)
+    .filter(({ expect }) => expect.judge).length;
+  const estimate = estimateRun({
+    userTurns,
+    judgedTurns,
+    ...deps.promptSizes(faqBackend),
+  });
   const question = formatEstimate(estimate, {
     cases: cases.length,
     userTurns,
+    judgedTurns,
     maxCostUsd,
     model: MODEL_ID,
     faqBackend,
   });
-  if (!(await deps.confirm(`${question}\nType "yes" to start:`))) {
-    deps.print("Cancelled: nothing was run.");
-    return 1;
-  }
+  if (!(await confirmed(deps, question))) return 1;
 
   const meta: ReportMeta = {
     startedAt: deps.clock(),
@@ -132,10 +204,10 @@ async function run(argv: readonly string[], deps: MainDeps): Promise<0 | 1> {
   });
   // Before writing, so a full disk does not hide the result.
   deps.print(summariseRun(result));
-  const name = reportName(meta);
-  await deps.writeReport(`${name}.json`, renderJson(meta, result));
-  await deps.writeReport(`${name}.md`, renderMarkdown(meta, result));
-  deps.print(`Report: ${REPORTS_DIR}/${name}.md`);
+  await writeReports(deps, reportName(meta), {
+    json: renderJson(meta, result),
+    markdown: renderMarkdown(meta, result),
+  });
   return exitCode(result);
 }
 

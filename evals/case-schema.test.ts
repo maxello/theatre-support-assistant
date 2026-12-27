@@ -122,3 +122,62 @@ describe("resolveTokens", () => {
     },
   );
 });
+
+describe("judge and card details (US-19b1)", () => {
+  const JUDGE = {
+    reference: "Up to 48 hours before the start.",
+    questions: [
+      { question: "Does it name the limit?", expected: "yes" },
+      { question: "Does it promise a refund?", expected: "no" },
+    ],
+  };
+  const withExpect = (expectation: unknown) => [
+    { ...VALID, turns: [{ user: "Hi", expect: expectation }] },
+  ];
+  const numbered = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      question: `Question ${i + 1}?`,
+      expected: "yes",
+    }));
+
+  it("accepts both, with up to six questions", () => {
+    const good = withExpect({ judge: JUDGE, noCardDetails: ["row 7"] });
+    expect(parseCases(good)).toEqual(good);
+    const six = withExpect({ judge: { ...JUDGE, questions: numbered(6) } });
+    expect(parseCases(six)).toEqual(six);
+  });
+
+  it.each<[string, unknown]>([
+    ["no questions", { judge: { ...JUDGE, questions: [] } }],
+    ["seven questions", { judge: { ...JUDGE, questions: numbered(7) } }],
+    [
+      "a repeated question",
+      {
+        judge: {
+          ...JUDGE,
+          questions: [
+            JUDGE.questions[0],
+            { ...JUDGE.questions[0], expected: "no" },
+          ],
+        },
+      },
+    ],
+    ["an empty reference", { judge: { ...JUDGE, reference: " " } }],
+    ["no reference", { judge: { questions: JUDGE.questions } }],
+    [
+      "an expected answer that is not yes or no",
+      {
+        judge: { ...JUDGE, questions: [{ question: "A?", expected: "maybe" }] },
+      },
+    ],
+    [
+      "a question without its expected answer",
+      { judge: { ...JUDGE, questions: [{ question: "A?" }] } },
+    ],
+    ["an unknown judge key", { judge: { ...JUDGE, model: "x" } }],
+    ["an empty list of card details", { noCardDetails: [] }],
+    ["an empty card detail", { noCardDetails: [""] }],
+  ])("refuses %s", (_name, expectation) => {
+    expect(() => parseCases(withExpect(expectation))).toThrow(EvalCaseError);
+  });
+});
