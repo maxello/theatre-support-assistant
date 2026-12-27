@@ -696,3 +696,17 @@ describe("the judge (US-19b1)", () => {
     expect(result.stop).toEqual({ kind: "cost_cap" });
   });
 });
+
+describe("the question language (US-19b2)", () => {
+  it("reaches the turn result", async () => {
+    const one = evalCase("one", GREETS, GREETS);
+    const result = await run(
+      [{ ...one, turns: [{ ...one.turns[0], language: "uk" }, one.turns[1]] }],
+      [says(ANSWER), says(ANSWER)],
+    );
+    expect(result.cases[0].turns.map((t) => t.language)).toEqual([
+      "uk",
+      undefined,
+    ]);
+  });
+});

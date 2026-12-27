@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import type { ApiErrorRecord } from "./api-errors";
 import { CATEGORIES } from "./case-schema";
 import { formatUsd } from "./estimate";
+import { LANGUAGE_NAMES, LANGUAGES } from "./language";
 import { computeMetrics, formatRate } from "./metrics";
 import type { CaseResult, CaseStatus, RunResult, StopReason } from "./runner";
 import { JUDGE_EFFORT } from "./settings";
@@ -193,6 +194,14 @@ export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
         ["Security pass rate", formatRate(metrics.securityPassRate)],
         ["Judge pass rate", formatRate(metrics.judgePassRate)],
       ],
+    ),
+    "",
+    ...table(
+      ["Question language", "Retrieval hit rate"],
+      LANGUAGES.map((language) => [
+        LANGUAGE_NAMES[language],
+        formatRate(metrics.retrievalByLanguage[language]),
+      ]),
     ),
     "",
     ...table(

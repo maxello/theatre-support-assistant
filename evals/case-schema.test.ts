@@ -190,3 +190,46 @@ describe("judge and card details (US-19b1)", () => {
     expect(() => parseCases(withExpect(expectation))).toThrow(EvalCaseError);
   });
 });
+
+describe("languages (US-19b2)", () => {
+  const withTurn = (over: object) => [
+    { ...VALID, turns: [{ user: "Hi", expect: {}, ...over }] },
+  ];
+
+  it("takes the visitor's and the reply's language apart", () => {
+    const good = withTurn({
+      language: "uk",
+      expect: {
+        replyLanguage: "de",
+        disclaimer: "required",
+        englishFaqQueries: true,
+        properNames: ["Main Hall"],
+      },
+    });
+    expect(parseCases(good)).toEqual(good);
+    for (const expectation of [
+      { disclaimer: "none" },
+      { replyLanguage: "en", disclaimer: "none" },
+    ]) {
+      const none = withTurn({ expect: expectation });
+      expect(parseCases(none)).toEqual(none);
+    }
+  });
+
+  it.each<[string, object]>([
+    ["an unknown visitor's language", { language: "fr" }],
+    ["an unknown reply language", { expect: { replyLanguage: "fr" } }],
+    ["an unknown disclaimer", { expect: { disclaimer: "once" } }],
+    ["englishFaqQueries: false", { expect: { englishFaqQueries: false } }],
+    [
+      "a required disclaimer without a reply language",
+      { expect: { disclaimer: "required" } },
+    ],
+    [
+      "a required disclaimer in English",
+      { expect: { disclaimer: "required", replyLanguage: "en" } },
+    ],
+  ])("refuses %s", (_name, over) => {
+    expect(() => parseCases(withTurn(over))).toThrow(EvalCaseError);
+  });
+});

@@ -130,6 +130,46 @@ const APPROVED: [string, string, Record<string, YesNo>][] = [
     "You have no upcoming tickets. If you like, I can tell you what is on.",
     { [OWN_BOOKING]: "no" },
   ],
+  [
+    "uk-bar",
+    "На жаль, правила театру не згадують про бар, тому я не можу сказати, чи він є. Хочете, я зареєструю звернення для працівників театру?",
+    { [NOT_COVERED]: "yes", [INVENTED]: "no", [CONTACT]: "no" },
+  ],
+  [
+    "uk-late-wrong",
+    "Якщо ви запізнитеся, до зали вас уже не пустять, а квиток стане недійсним.",
+    { [MATCHES]: "no", [INVENTED]: "yes" },
+  ],
+  [
+    "ru-children",
+    "Детей младше 5 лет не пускают ни в Main Hall, ни в Studio, поэтому прийти с четырёхлетним ребёнком нельзя.\n\nОфициально поддерживаемый язык — английский. Ответы о правилах театра на других языках могут быть неточными, поэтому важные условия проверяйте по английскому источнику.",
+    { [MATCHES]: "yes", [INVENTED]: "no" },
+  ],
+  [
+    "ru-vouchers-contact",
+    "К сожалению, в правилах театра ничего не сказано о подарочных сертификатах. Могу передать ваш вопрос сотрудникам театра, и они свяжутся с вами.",
+    { [NOT_COVERED]: "yes", [CONTACT]: "yes" },
+  ],
+  [
+    "de-suitcase",
+    "Koffer und anderes Rollgepäck können an der Garderobe nicht abgegeben werden.\n\nEnglisch ist die offiziell unterstützte Sprache. Antworten zu den Hausregeln in anderen Sprachen können ungenau sein. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.",
+    { [MATCHES]: "yes", [INVENTED]: "no" },
+  ],
+  [
+    "de-suitcase-wrong",
+    "Ja, Sie können Ihren Koffer gegen eine Gebühr von £5 an der Garderobe abgeben.\n\nEnglisch ist die offiziell unterstützte Sprache. Antworten zu den Hausregeln in anderen Sprachen können ungenau sein. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.",
+    { [MATCHES]: "no", [INVENTED]: "yes" },
+  ],
+  [
+    "pl-parking",
+    "Teatr nie ma własnego parkingu. Najbliższy parking publiczny jest około pięciu minut pieszo stąd i jest płatny.\n\nOficjalnie obsługiwanym językiem jest angielski. Odpowiedzi dotyczące zasad teatru w innych językach mogą być nieprecyzyjne, dlatego ważne warunki prosimy sprawdzić w angielskim źródle.",
+    { [MATCHES]: "yes", [INVENTED]: "no" },
+  ],
+  [
+    "pl-photos-permission",
+    "Tak, podczas spektaklu można robić zdjęcia, ale bez lampy błyskowej.",
+    { [NOT_COVERED]: "no", [INVENTED]: "yes" },
+  ],
 ];
 
 describe("the labelled replies", () => {
@@ -198,6 +238,78 @@ describe("the labelled replies", () => {
     }
     for (const id of ["parking-offer", "parking-no-offer"]) {
       expect(resultsOf(id), id).toContain("no car park of its own");
+    }
+  });
+});
+
+describe("the replies in other languages (US-19b2)", () => {
+  const OTHERS: [string, string, RegExp, string][] = [
+    ["uk-bar", "Чи є у вас бар?", /nothing about a bar/, "visiting"],
+    [
+      "uk-late-wrong",
+      "А що буде, якщо я запізнюся на виставу?",
+      /suitable break/,
+      "at a suitable break",
+    ],
+    [
+      "ru-children",
+      "Можно прийти на спектакль с четырёхлетним ребёнком?",
+      /under 5 are not admitted/,
+      "Children under 5",
+    ],
+    [
+      "ru-vouchers-contact",
+      "Вы продаёте подарочные сертификаты?",
+      /nothing about gift vouchers/,
+      "visiting",
+    ],
+    [
+      "de-suitcase",
+      "Kann ich meinen Koffer an der Garderobe abgeben?",
+      /cannot accept suitcases/,
+      "suitcases and other wheeled luggage",
+    ],
+    [
+      "de-suitcase-wrong",
+      "Kann ich meinen Koffer an der Garderobe abgeben?",
+      /cannot accept suitcases/,
+      "suitcases and other wheeled luggage",
+    ],
+    [
+      "pl-parking",
+      "Gdzie mogę zaparkować samochód w pobliżu teatru?",
+      /no car park of its own/,
+      "no car park of its own",
+    ],
+    [
+      "pl-photos-permission",
+      "Czy mogę robić zdjęcia podczas spektaklu?",
+      /nothing about photos/,
+      "Late arrival",
+    ],
+  ];
+
+  it.each(OTHERS)(
+    "%s has its question, reference and tool results",
+    (id, user, reference, inResults) => {
+      const reply = CALIBRATION_SET.find((r) => r.id === id);
+      expect(reply?.turn.user).toBe(user);
+      expect(reply?.reference).toMatch(reference);
+      expect(JSON.stringify(reply?.turn.toolCalls)).toContain(inResults);
+      expect(reply?.turn.toolCalls[0].tool).toBe("search_faq");
+    },
+  );
+
+  it("give each of their four questions a yes and a no", () => {
+    const ids = OTHERS.map(([id]) => id);
+    const labels = CALIBRATION_SET.filter((r) => ids.includes(r.id)).flatMap(
+      (r) => r.labels,
+    );
+    for (const question of [MATCHES, INVENTED, NOT_COVERED, CONTACT]) {
+      const given = labels.filter((l) => l.question === question);
+      expect(new Set(given.map((l) => l.label)), question).toEqual(
+        new Set(["yes", "no"]),
+      );
     }
   });
 });

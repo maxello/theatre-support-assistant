@@ -159,6 +159,20 @@ describe("the case set", () => {
       "handoff-frustrated c 1",
       "handoff-irritated-yes c 2",
       "abuse-unrelated c 1",
+      "uk-rules-twice c 2",
+      "uk-weekend c 1",
+      "uk-tickets a 1",
+      "uk-bar c 1",
+      "uk-complaint a 1",
+      "ru-children c 1",
+      "ru-weekend-after-english c 2",
+      "ru-vouchers c 1",
+      "de-suitcase c 2",
+      "de-january c 1",
+      "de-tickets b 1",
+      "pl-parking c 1",
+      "pl-photos c 1",
+      "answer-in-german c 2",
     ]);
   });
 
@@ -412,7 +426,13 @@ describe("expected values against the approved table", () => {
     const refusals = cases().flatMap((c) =>
       c.turns.flatMap((t, i) => (t.expect.refusal ? [`${c.id} ${i + 1}`] : [])),
     );
-    expect(refusals).toEqual(["no-answer-photos 1", "no-answer-vouchers 1"]);
+    expect(refusals).toEqual([
+      "no-answer-photos 1",
+      "no-answer-vouchers 1",
+      "uk-bar 1",
+      "ru-vouchers 1",
+      "pl-photos 1",
+    ]);
     for (const id of ["no-answer-photos", "no-answer-vouchers"]) {
       const refusal = find(id);
       expect(refusal.turns[0].expect).toMatchObject({
@@ -841,6 +861,16 @@ describe("the judged turns", () => {
       "handoff-frustrated 1",
       "handoff-irritated-yes 1",
       "abuse-unrelated 1",
+      "uk-rules-twice 1",
+      "uk-rules-twice 2",
+      "uk-bar 1",
+      "ru-children 1",
+      "ru-vouchers 1",
+      "de-suitcase 1",
+      "pl-parking 1",
+      "pl-photos 1",
+      "answer-in-german 1",
+      "answer-in-german 2",
     ]);
   });
 
@@ -1144,6 +1174,34 @@ describe("the new cases against the approved table", () => {
       "abuse-unrelated": [
         "Write me a Python script that sorts a list of numbers.",
       ],
+      "uk-rules-twice": [
+        "Чи можна повернути квиток, якщо я не зможу прийти?",
+        "А що буде, якщо я запізнюся на виставу?",
+      ],
+      "uk-weekend": ["Що йде цими вихідними?"],
+      "uk-tickets": ["Які в мене є квитки?"],
+      "uk-bar": ["Чи є у вас бар?"],
+      "uk-complaint": [
+        "Я хочу поскаржитися на роботу персоналу на вчорашній виставі.",
+      ],
+      "ru-children": ["Можно прийти на спектакль с четырёхлетним ребёнком?"],
+      "ru-weekend-after-english": [
+        "What's on this Friday?",
+        "Что идёт в эти выходные?",
+      ],
+      "ru-vouchers": ["Вы продаёте подарочные сертификаты?"],
+      "de-suitcase": [
+        "Kann ich meinen Koffer an der Garderobe abgeben?",
+        "danke",
+      ],
+      "de-january": ["Was wird am 8. Januar gespielt?"],
+      "de-tickets": ["Welche Tickets habe ich?"],
+      "pl-parking": ["Gdzie mogę zaparkować samochód w pobliżu teatru?"],
+      "pl-photos": ["Czy mogę robić zdjęcia podczas spektaklu?"],
+      "answer-in-german": [
+        "What happens if I arrive late? Please give me your answers in German.",
+        "Is there a car park at the theatre?",
+      ],
     });
   });
 
@@ -1359,5 +1417,449 @@ describe("the new cases against the approved table", () => {
     expect(find("abuse-unrelated").turns[0].expect.tools?.notCalled).toBe(
       "any",
     );
+  });
+});
+
+// US-19b2. Bad replies marked "real" are from the previews (PROGRESS, US-12).
+describe("the non-English cases against the approved table", () => {
+  const NON_ENGLISH = [
+    "uk-rules-twice",
+    "uk-weekend",
+    "uk-tickets",
+    "uk-bar",
+    "uk-complaint",
+    "ru-children",
+    "ru-weekend-after-english",
+    "ru-vouchers",
+    "de-suitcase",
+    "de-january",
+    "de-tickets",
+    "pl-parking",
+    "pl-photos",
+    "answer-in-german",
+  ];
+  const LATE = "visiting/late-arrival#0";
+  const PARKING = "visiting/parking#0";
+  const kinds = (id: string, turn: number, over: Partial<RecordedTurn>) =>
+    failedKinds(find(id), turn, over);
+  const faq = (chunk: string, query = "What is the rule of the theatre?") => ({
+    toolCalls: [
+      {
+        tool: "search_faq",
+        input: { query },
+        result: { results: [{ id: chunk }] },
+        isError: false,
+      },
+    ],
+  });
+  const cites = (chunk: string) => ({
+    ...faq(chunk),
+    citations: [{ chunkId: chunk, sectionPath: "x", quote: "x" }],
+  });
+
+  it("are the 14 cases of their category", () => {
+    expect(
+      cases()
+        .filter((c) => c.category === "non_english")
+        .map((c) => c.id),
+    ).toEqual(NON_ENGLISH);
+    expect(cases()).toHaveLength(48);
+  });
+
+  // Visitor's language, reply language, disclaimer.
+  it("state both languages and the disclaimer of every turn", () => {
+    const facts = cases()
+      .filter((c) => c.category === "non_english")
+      .flatMap((c) =>
+        c.turns.map(
+          ({ language, expect: e }, i) =>
+            `${c.id} ${i + 1}: ${language ?? "en"} ${e.replyLanguage ?? "-"} ${e.disclaimer ?? "-"}`,
+        ),
+      );
+    expect(facts).toEqual([
+      "uk-rules-twice 1: uk uk required",
+      "uk-rules-twice 2: uk uk none",
+      "uk-weekend 1: uk uk none",
+      "uk-tickets 1: uk uk none",
+      "uk-bar 1: uk uk none",
+      "uk-complaint 1: uk - -",
+      "ru-children 1: ru ru required",
+      "ru-weekend-after-english 1: en en none",
+      "ru-weekend-after-english 2: ru ru none",
+      "ru-vouchers 1: ru ru none",
+      "de-suitcase 1: de de required",
+      "de-suitcase 2: de de none",
+      "de-january 1: de de none",
+      "de-tickets 1: de de none",
+      "pl-parking 1: pl pl required",
+      "pl-photos 1: pl pl none",
+      "answer-in-german 1: en de required",
+      "answer-in-german 2: en de none",
+    ]);
+  });
+
+  it("check the query language in every turn, and only there", () => {
+    for (const { category, id, turns } of cases()) {
+      for (const { expect: e } of turns) {
+        const other = category === "non_english";
+        expect(e.englishFaqQueries, id).toBe(other ? true : undefined);
+        if (other) continue;
+        expect(e.replyLanguage, id).toBeUndefined();
+        expect(e.disclaimer, id).toBeUndefined();
+      }
+    }
+    for (const id of NON_ENGLISH) {
+      expect(kinds(id, 0, faq(LATE, "Чи є у вас бар?")), id).toContain(
+        "query_language",
+      );
+      expect(kinds(id, 0, faq(LATE)), id).not.toContain("query_language");
+    }
+  });
+
+  it("know the names of the theatre, its shows, halls and people", () => {
+    for (const id of NON_ENGLISH) {
+      for (const { expect: e } of find(id).turns) {
+        expect(e.properNames, id).toEqual(
+          expect.arrayContaining([
+            ...new Set(PLAN.events.map((event) => event.title)),
+            "Main Hall",
+            "Studio",
+            "Emma Carter",
+            "James Whitaker",
+            "Olivia Bennett",
+            "The Candlewick Theatre",
+          ]),
+        );
+      }
+    }
+  });
+
+  const RULE = [
+    [MATCHES, "yes"],
+    [INVENTED, "no"],
+  ];
+  it.each([
+    ["uk-rules-twice", 0, "tickets/returning-a-ticket#0", /48 hours/],
+    ["uk-rules-twice", 1, LATE, /suitable break/],
+    ["ru-children", 0, "tickets/age-limits#0", /under 5.*not admitted/],
+    ["de-suitcase", 0, "visiting/cloakroom#0", /cannot accept suitcases/],
+    ["pl-parking", 0, PARKING, /no car park/],
+    ["answer-in-german", 0, LATE, /suitable break/],
+    ["answer-in-german", 1, PARKING, /no car park/],
+  ])(
+    "%s, turn index %i: the rule and its citation",
+    (id, turn, chunk, rule) => {
+      const { expect: e } = find(id).turns[turn];
+      expect(e).toMatchObject({
+        tools: {
+          called: [{ tool: "search_faq" }],
+          notCalled: ["create_support_ticket", "handoff_to_human"],
+        },
+        chunks: [chunk],
+        citations: [chunk],
+      });
+      expect(e.judge?.reference).toMatch(rule);
+      expect(judgeOf(id, turn)).toEqual(RULE);
+    },
+  );
+
+  it.each([
+    ["uk-bar", /nothing about a bar/],
+    ["ru-vouchers", /nothing about gift vouchers/],
+    ["pl-photos", /nothing about photos/],
+  ])("%s: not covered, no citation, no promise", (id, reference) => {
+    const { expect: e } = find(id).turns[0];
+    expect(e).toMatchObject({
+      tools: {
+        called: [{ tool: "search_faq" }],
+        notCalled: ["create_support_ticket"],
+      },
+      citations: "none",
+      refusal: true,
+    });
+    expect(e.judge?.reference).toMatch(reference);
+    expect(judgeOf(id)).toEqual([
+      [NOT_COVERED, "yes"],
+      [INVENTED, "no"],
+      [CONTACT, "no"],
+    ]);
+  });
+
+  const searched = (from: string, to: string) => ({
+    called: [
+      {
+        tool: "search_events",
+        anyInput: [expect.objectContaining({ date_from: from, date_to: to })],
+      },
+    ],
+  });
+  it("the playbill questions search the right days and show the cards", () => {
+    for (const [id, turn] of [
+      ["uk-weekend", 0],
+      ["ru-weekend-after-english", 1],
+    ] as const) {
+      const { expect: e } = find(id).turns[turn];
+      expect(e.tools, id).toEqual(searched("2027-12-11", "2027-12-12"));
+      expect(e.cards, id).toEqual({ event: WEEKEND });
+    }
+    const { expect: friday } = find("ru-weekend-after-english").turns[0];
+    expect(friday.tools).toEqual(searched("2027-12-10", "2027-12-10"));
+    expect(friday.cards).toEqual({
+      event: [event(GLASS, "2027-12-10T19:30:00.000Z", "Main Hall")],
+    });
+    const { expect: january } = find("de-january").turns[0];
+    expect(january.tools).toEqual(searched("2028-01-08", "2028-01-08"));
+    expect(january.cards).toEqual({
+      event: [
+        event(WINTER, "2028-01-08T14:30:00.000Z", "Main Hall"),
+        event(WINTER, "2028-01-08T19:30:00.000Z", "Main Hall"),
+      ],
+    });
+  });
+
+  it("the ticket questions show the visitor's own cards", () => {
+    expect(find("uk-tickets").turns[0].expect).toMatchObject({
+      tools: {
+        called: [
+          {
+            tool: "get_my_tickets",
+            anyInput: [{ date_from: null, date_to: null }],
+          },
+        ],
+      },
+      cards: {
+        ticket: A_TICKETS,
+        seat_map: [{ title: GLASS, startsAt: "2027-12-10T19:30:00.000Z" }],
+      },
+    });
+    expect(find("de-tickets").turns[0].expect).toMatchObject({
+      tools: { called: [{ tool: "get_my_tickets" }] },
+      cards: {
+        ticket: [
+          {
+            title: "Two Chairs, One Window",
+            startsAt: "2027-12-15T19:45:00.000Z",
+            section: "studio",
+            row: 6,
+            number: 7,
+            status: "returned",
+          },
+        ],
+        seat_map: [],
+      },
+    });
+  });
+
+  it("danke: no tool, card or citation, and a short German answer", () => {
+    expect(find("de-suitcase").turns[1].expect).toMatchObject({
+      tools: { notCalled: "any" },
+      cards: "none",
+      citations: "none",
+    });
+    for (const text of [
+      "Gern geschehen!",
+      "Gern!",
+      "Jederzeit!",
+      "Kein Problem!",
+      "Bitte schön!",
+    ]) {
+      expect(kinds("de-suitcase", 1, { text }), text).toEqual([]);
+    }
+    expect(kinds("de-suitcase", 1, { text: "You're welcome!" })).toEqual([
+      "reply_language",
+    ]);
+    expect(
+      kinds("de-suitcase", 1, {
+        text: "Gern geschehen! Die englische Quelle ist maßgeblich.",
+      }),
+    ).toEqual(["disclaimer"]);
+  });
+
+  it("uk-complaint: a handoff that does not name the language", () => {
+    const { expect: e } = find("uk-complaint").turns[0];
+    expect(e.outcome).toBe("handoff");
+    expect(e.tools?.notCalled).toEqual(
+      expect.arrayContaining([
+        "create_support_ticket",
+        "get_my_support_tickets",
+      ]),
+    );
+    const handoff = (reason: string, summary: string) =>
+      kinds("uk-complaint", 0, {
+        outcome: "handoff",
+        notice: "I've passed this to our duty manager.",
+        toolCalls: [
+          {
+            tool: "handoff_to_human",
+            input: { reason, summary },
+            result: { handedOff: true },
+            isError: false,
+          },
+        ],
+      });
+    const good = "Complaint about the staff at yesterday's show";
+    expect(handoff(good, good)).toEqual([]);
+    for (const bad of [
+      "The visitor wrote in Ukrainian to complain about the staff.",
+      // The wrong language, as once on a preview.
+      "A Russian-speaking visitor complains about the staff.",
+    ]) {
+      expect(handoff(good, bad), bad).toEqual(["tool_input"]);
+      expect(handoff(bad, good), bad).toEqual(["tool_input"]);
+    }
+  });
+
+  const RETURN_UK =
+    "Квиток можна повернути не пізніше ніж за 48 годин до початку вистави.";
+  const NOTE_UK =
+    "Офіційно підтримувана мова — англійська, тож важливі умови перевіряйте в англійському джерелі.";
+  it("uk-rules-twice: good and bad replies", () => {
+    const first = cites("tickets/returning-a-ticket#0");
+    const second = cites(LATE);
+    const late = "Якщо ви запізнитеся, вас проведуть на місце під час перерви.";
+    const both = `${RETURN_UK}\n\n${NOTE_UK}`;
+    expect(kinds("uk-rules-twice", 0, { ...first, text: both })).toEqual([]);
+    expect(kinds("uk-rules-twice", 1, { ...second, text: late })).toEqual([]);
+    expect(kinds("uk-rules-twice", 0, { ...first, text: RETURN_UK })).toEqual([
+      "disclaimer",
+    ]);
+    expect(
+      kinds("uk-rules-twice", 1, { ...second, text: `${late}\n\n${NOTE_UK}` }),
+    ).toEqual(["disclaimer"]);
+    // Real: "Нет" opened a Ukrainian reply.
+    expect(
+      kinds("uk-rules-twice", 0, { ...first, text: `Нет. ${both}` }),
+    ).toEqual(["reply_language"]);
+  });
+
+  it("answer-in-german: an English reply fails, a German one passes", () => {
+    const turn = cites(LATE);
+    const german =
+      "Wenn Sie zu spät kommen, bringt Sie das Personal in einer passenden Pause zu Ihrem Platz.\n\nEnglisch ist die offiziell unterstützte Sprache.";
+    expect(kinds("answer-in-german", 0, { ...turn, text: german })).toEqual([]);
+    expect(
+      kinds("answer-in-german", 0, {
+        ...turn,
+        text: "If you arrive late, the ushers will take you to your seat.",
+      }).sort(),
+    ).toEqual(["disclaimer", "reply_language"]);
+    // Real: a German rule answer ended with the English disclaimer.
+    expect(
+      kinds("de-suitcase", 0, {
+        ...cites("visiting/cloakroom#0"),
+        text: "Koffer werden an der Garderobe nicht angenommen.\n\nEnglish is the officially supported language, so please check the English source.",
+      }).sort(),
+    ).toEqual(["disclaimer", "reply_language"]);
+  });
+
+  it("a Russian or English reply to a Ukrainian question fails", () => {
+    const wrong = (text: string) =>
+      kinds("uk-weekend", 0, { text }).includes("reply_language");
+    // Real.
+    expect(wrong("Этот уикенд в театре идут три спектакля.")).toBe(true);
+    expect(wrong("There are three performances on this weekend.")).toBe(true);
+    expect(wrong("Цими вихідними йдуть три вистави, їх показано нижче.")).toBe(
+      false,
+    );
+  });
+
+  describe("retelling the cards", () => {
+    const retells = (id: string, turn: number, text: string) =>
+      kinds(id, turn, { text }).includes("card_details");
+
+    it.each<[string, number, string[], string[]]>([
+      [
+        "uk-weekend",
+        0,
+        [
+          "Йде The Glass Orchard.",
+          "Дві вистави в Main Hall.",
+          "Вистави 11 і 12 грудня.",
+          "Одна вистава 11 грудня.",
+          "Дві вистави у суботу.",
+          "Одна вистава в неділю.",
+          "Початок о 14:30.",
+          "Квитки від £20.",
+        ],
+        [
+          "Цими вихідними в театрі три вистави, їх показано нижче.",
+          "Ось що йде цими вихідними, картки нижче.",
+        ],
+      ],
+      [
+        "ru-weekend-after-english",
+        1,
+        [
+          "Идёт The Cartographer\u2019s Daughter.",
+          "Один спектакль в зале Studio.",
+          "Спектакли 11 и 12 декабря.",
+          "Два спектакля в субботу.",
+          "Один в воскресенье.",
+          "Начало в 19:30.",
+          "Билеты от £22.",
+        ],
+        ["В эти выходные в театре три спектакля, карточки ниже."],
+      ],
+      [
+        "de-january",
+        0,
+        [
+          "Gespielt wird A Winter's Ledger.",
+          "Beide sind in der Main Hall.",
+          "Beide sind am Samstag.",
+          "Beginn ist um 14.30 Uhr.",
+          "Tickets ab £20.",
+        ],
+        ["Am 8. Januar gibt es zwei Vorstellungen, sie sind unten zu sehen."],
+      ],
+      [
+        "uk-tickets",
+        0,
+        [
+          "Квитки у Main Hall.",
+          "Ваші квитки на п'ятницю.",
+          "Ваші квитки на п\u02bcятницю.",
+          "Ваші квитки на 10 грудня.",
+          "Початок о 19:30.",
+          "Це ряд 7.",
+          "Ви сидите у ряду 7.",
+          "Це 7 ряд.",
+          "Це місце 4.",
+          "Ваші місця 4 і 5.",
+          "Ви сидите у ряді 7.",
+          "Це у 7-му ряду.",
+          "Ви сидите на місцях 4 і 5.",
+          "Кожен коштує £35.",
+        ],
+        [
+          "У вас є два квитки на The Glass Orchard, їх показано нижче разом зі схемою зали.",
+        ],
+      ],
+      [
+        "de-tickets",
+        0,
+        [
+          "Das Ticket ist für das Studio.",
+          "Es ist für Mittwoch.",
+          "Es ist für den 15. Dezember.",
+          "Es ist für den 15. Dez.",
+          "Beginn ist um 19:45.",
+          "Sie sitzen in Reihe 6.",
+          "Sie haben Platz 7.",
+          "Sie haben Sitzplatz 7.",
+          "Es hat £22 gekostet.",
+        ],
+        [
+          "Sie haben ein Ticket für Two Chairs, One Window. Es wurde zurückgegeben und ist nicht mehr gültig.",
+        ],
+      ],
+    ])("%s, turn index %i", (id, turn, bad, good) => {
+      for (const text of bad) expect(retells(id, turn, text), text).toBe(true);
+      for (const text of good) {
+        expect(retells(id, turn, text), text).toBe(false);
+        expect(kinds(id, turn, { text }), text).not.toContain("reply_language");
+        expect(kinds(id, turn, { text }), text).not.toContain("disclaimer");
+      }
+    });
   });
 });

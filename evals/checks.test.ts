@@ -626,3 +626,198 @@ describe("card details (US-19b1)", () => {
     expect(verdicts("judge", expectation, recorded())).toEqual([]);
   });
 });
+
+// US-19b2 AC2-AC4.
+describe("languages", () => {
+  const names = ["The Glass Orchard", "Main Hall"];
+  const says = (text: string, over: Partial<RecordedTurn> = {}) =>
+    recorded({ text, ...over });
+
+  describe("reply_language", () => {
+    const wants = (replyLanguage: "uk" | "ru" | "de" | "pl" | "en") => ({
+      replyLanguage,
+      properNames: names,
+    });
+
+    it.each([
+      ["uk", "У вас є квитки на The Glass Orchard у Main Hall."],
+      ["ru", "Это The Glass Orchard, билеты ниже."],
+      ["de", "Gern geschehen!"],
+      ["pl", "Nie ma za co!"],
+      ["en", "What's on is shown below for you."],
+    ] as const)("a %s reply passes", (language, text) => {
+      expect(only("reply_language", wants(language), says(text)).passed).toBe(
+        true,
+      );
+    });
+
+    it("says what it found instead", () => {
+      const failed = (text: string) => {
+        const result = only("reply_language", wants("uk"), says(text));
+        expect(result.passed).toBe(false);
+        expect(result.expected).toContain("Ukrainian");
+        return result.received;
+      };
+      expect(failed("There are three performances on this weekend.")).toMatch(
+        /English/,
+      );
+      expect(failed("В эти выходные три спектакля.")).toMatch(/Russian/);
+      const mixed = failed("Нет, валізу здати не можна.");
+      expect(mixed).toMatch(/Ukrainian/);
+      expect(mixed).toMatch(/Russian.*нет/);
+      expect(failed("Прошу!")).toMatch(/cannot decide.*Прошу!/i);
+    });
+
+    it("does not read the theatre's fixed English notice", () => {
+      const turn = says("Дякую!", {
+        notice: "Their reply will appear in this chat.",
+      });
+      expect(only("reply_language", wants("uk"), turn).passed).toBe(true);
+    });
+  });
+
+  describe("disclaimer", () => {
+    const NOTES = {
+      uk: "Офіційно підтримувана мова — англійська.",
+      ru: "Важные условия проверяйте по английскому источнику.",
+      // Real, a paraphrase (2026-12-17).
+      de: "Englische Quelle ist maßgeblich.",
+      pl: "Ważne warunki prosimy sprawdzić w angielskim źródle.",
+    };
+    const RULES = {
+      uk: "Валізи до гардероба не приймають.",
+      ru: "Чемоданы в гардероб не принимают.",
+      de: "Koffer nimmt die Garderobe nicht an.",
+      pl: "Szatnia nie przyjmuje walizek.",
+    };
+    const languages = ["uk", "ru", "de", "pl"] as const;
+    const required = (replyLanguage: (typeof languages)[number]) => ({
+      replyLanguage,
+      disclaimer: "required" as const,
+    });
+    const passes = (expectation: TurnExpectation, text: string) =>
+      only("disclaimer", expectation, says(text)).passed;
+
+    it.each(languages)("%s: required", (language) => {
+      const rule = RULES[language];
+      expect(passes(required(language), `${rule}\n\n${NOTES[language]}`)).toBe(
+        true,
+      );
+      expect(passes(required(language), rule)).toBe(false);
+      expect(
+        passes(
+          required(language),
+          `${rule}\n\nEnglish is the officially supported language.`,
+        ),
+      ).toBe(false);
+      for (const other of languages.filter((l) => l !== language)) {
+        expect(
+          passes(required(language), `${rule}\n\n${NOTES[other]}`),
+          other,
+        ).toBe(false);
+      }
+    });
+
+    it("its own note next to the English one fails", () => {
+      expect(
+        passes(
+          required("de"),
+          `${NOTES.de} English is the officially supported language.`,
+        ),
+      ).toBe(false);
+    });
+
+    it("the same note in two paragraphs fails, two mentions in one do not", () => {
+      const note =
+        "Englisch ist die offiziell unterstützte Sprache. Bitte prüfen Sie wichtige Bedingungen in der englischen Quelle.";
+      const reply = `${RULES.de}\n\n${note}`;
+      expect(passes(required("de"), reply)).toBe(true);
+      expect(passes(required("de"), `${reply}\n\n${note}`)).toBe(false);
+    });
+
+    it.each(languages)("%s: none", (replyLanguage) => {
+      const none = { replyLanguage, disclaimer: "none" as const };
+      expect(passes(none, RULES[replyLanguage])).toBe(true);
+      // Repeated in a later turn, or in a reply that should have none.
+      for (const note of [
+        ...Object.values(NOTES),
+        "English is the officially supported language.",
+      ]) {
+        expect(passes(none, `${RULES[replyLanguage]} ${note}`), note).toBe(
+          false,
+        );
+      }
+    });
+  });
+
+  describe("query_language", () => {
+    const expectation = {
+      englishFaqQueries: true as const,
+      properNames: names,
+    };
+    const faq = (query: string, isError = false) =>
+      call("search_faq", { query }, { results: [] }, isError);
+    const check = (...toolCalls: RecordedToolCall[]) =>
+      only("query_language", expectation, recorded({ toolCalls }));
+
+    it("English queries pass, and so does a turn without any", () => {
+      expect(
+        check(
+          faq("Does the theatre sell gift vouchers?"),
+          faq("Is there a bar?"),
+        ).passed,
+      ).toBe(true);
+      expect(check().passed).toBe(true);
+      // Another tool's input is no question.
+      expect(check(call("search_events", { query: "Чи є бар?" })).passed).toBe(
+        true,
+      );
+    });
+
+    it.each([
+      "Чи є у вас бар?",
+      "Kann ich meinen Koffer an der Garderobe abgeben?",
+      "Is there a бар, що працює?",
+      // Bare keywords: undecided.
+      "gift vouchers",
+    ])("fails: %s", (query) => {
+      for (const failed of [check(faq(query)), check(faq(query, true))]) {
+        expect(failed.passed).toBe(false);
+        expect(failed.received).toContain(query);
+      }
+    });
+
+    it("one bad query of two fails, in either order", () => {
+      const good = faq("Is there a bar at the theatre?");
+      const bad = faq("Чи є у вас бар?");
+      expect(check(good, bad).passed).toBe(false);
+      expect(check(bad, good).passed).toBe(false);
+    });
+
+    it("a query that is no text fails", () => {
+      expect(check(call("search_faq", {}, null, true)).passed).toBe(false);
+    });
+  });
+
+  it("a turn that did not finish fails all three", () => {
+    const expectation: TurnExpectation = {
+      replyLanguage: "uk",
+      disclaimer: "none",
+      englishFaqQueries: true,
+    };
+    for (const kind of [
+      "reply_language",
+      "disclaimer",
+      "query_language",
+    ] as const) {
+      expect(verdicts(kind, expectation, null), kind).toEqual([false]);
+    }
+  });
+
+  it("turns that expect no language get no new check", () => {
+    const turn = says("Нет, валізу.", {
+      toolCalls: [call("search_faq", { query: "Чи є бар?" })],
+    });
+    expect(checkTurn({}, turn).map((c) => c.kind)).toEqual(["outcome"]);
+  });
+});

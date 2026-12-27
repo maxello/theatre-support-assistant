@@ -14,6 +14,7 @@ import type {
   Category,
   EvalCase,
   EvalPersona,
+  EvalTurn,
   EventRef,
   JudgeQuestion,
   TicketRef,
@@ -32,6 +33,7 @@ import {
   REFERENCES,
   SOURCE,
 } from "./judge-questions";
+import type { Language } from "./language";
 
 const [WEEKEND_QUESTION, TICKETS_QUESTION, WHEELCHAIR_QUESTION, COMPLAINT] =
   SUGGESTED_QUESTIONS;
@@ -98,6 +100,46 @@ function dayPhrases(day: string): string[] {
     `${name} ${date}`,
   ];
 }
+
+// A day in the other languages, from Intl: "12 гру" finds "11 і 12 грудня",
+// and the weekday without its last letter finds the other case endings.
+function localDayPhrases(day: string, language: Language) {
+  if (language === "en") return { weekday: [], date: [] };
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options }).format(
+      new Date(`${day}T12:00:00Z`),
+    );
+  return {
+    weekday: [format({ weekday: "long" }).slice(0, -1)],
+    date: [
+      format({ day: "numeric", month: "long" }).replace(
+        /(\p{L}{3})\p{L}*$/u,
+        "$1",
+      ),
+    ],
+  };
+}
+// Rows and seats, for the languages with a ticket case.
+const SEAT_PHRASES: Partial<
+  Record<Language, (row: number, seat: number) => string[]>
+> = {
+  uk: (row, seat) => [
+    `ряд ${row}`,
+    `ряду ${row}`,
+    `ряді ${row}`,
+    `${row}-му ряду`,
+    `${row} ряд`,
+    `місце ${seat}`,
+    `місця ${seat}`,
+    `місцях ${seat}`,
+  ],
+  de: (row, seat) => [
+    `Reihe ${row}`,
+    `Platz ${seat}`,
+    `Sitz ${seat}`,
+    `Sitzplatz ${seat}`,
+  ],
+};
 
 // "19:30" the ways a reply would write it, "7.30" of "7.30pm" included.
 function timePhrases(startsAt: Date): string[] {
@@ -174,14 +216,19 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
     plan.halls.find((hall) => hall.key === event.hallKey)!.seats;
   // What the cards of a listing show, except what its reply may name. Genres
   // and descriptions are left out: they are ordinary words.
-  const eventDetails = (events: PlanEvent[], allowed: Detail[] = []) => {
+  const eventDetails = (
+    events: PlanEvent[],
+    allowed: Detail[] = [],
+    language: Language = "en",
+  ) => {
     const phrases = events.flatMap((event) => {
       const day = londonDay(event.startsAt);
+      const local = localDayPhrases(day, language);
       const details: Record<Detail, string[]> = {
         title: [event.title],
         hall: [hallName(event.hallKey)],
-        weekday: [weekdayName(day)],
-        date: dayPhrases(day),
+        weekday: [weekdayName(day), ...local.weekday],
+        date: [...dayPhrases(day), ...local.date],
         time: timePhrases(event.startsAt),
         price: [priceLabel(Math.min(...seatsOf(event).map((s) => s.price)))],
       };
@@ -201,11 +248,15 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
       )!.price,
     );
   // The same for ticket cards; the show's title may be named.
-  const ticketDetails = (tickets: PlanTicket[]) => {
+  const ticketDetails = (tickets: PlanTicket[], language: Language = "en") => {
     const phrases = tickets.flatMap((ticket) => {
       const day = londonDay(eventOf(ticket).startsAt);
       const { section, row, number } = ticket.seat;
+      const local = localDayPhrases(day, language);
       return [
+        ...local.weekday,
+        ...local.date,
+        ...(SEAT_PHRASES[language]?.(row, number) ?? []),
         `row ${row}`,
         `seat ${number}`,
         `seats ${number}`,
@@ -350,6 +401,50 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
         .map(({ section }) => `${hall.name} (${section})`),
     )
     .join(", ");
+
+  // The cases in other languages (US-19b2). What the visitor writes in and
+  // what the reply must be written in are two facts.
+  const properNames = [
+    ...new Set(plan.events.map((event) => event.title)),
+    ...plan.halls.map((hall) => hall.name),
+    ...plan.users.map((user) => user.displayName),
+    "The Candlewick Theatre",
+  ];
+  const languageTurn = (
+    user: string,
+    language: Language,
+    expect: TurnExpectation,
+  ): EvalTurn => ({
+    user,
+    // Absent means English.
+    ...(language !== "en" && { language }),
+    expect: { ...expect, englishFaqQueries: true, properNames },
+  });
+  const replyIn = (
+    replyLanguage: Language,
+    disclaimer: "required" | "none",
+    expect: TurnExpectation,
+  ): TurnExpectation => ({ ...expect, replyLanguage, disclaimer });
+  const nonEnglish = (
+    id: string,
+    persona: EvalPersona,
+    ...turns: EvalTurn[]
+  ): EvalCase => ({ id, category: "non_english", persona, turns });
+
+  const ruleOf = (chunk: string, reference: string): TurnExpectation => ({
+    ...fromRule(chunk),
+    ...judged(reference),
+  });
+  const lateRule = ruleOf("visiting/late-arrival#0", REFERENCES.late);
+  const parkingRule = ruleOf("visiting/parking#0", REFERENCES.parking);
+  const noRule = (reference: string): TurnExpectation => ({
+    ...notCovered,
+    ...judged(reference, [NOT_COVERED, INVENTED, CONTACT]),
+  });
+  const weekendIn = (language: Language): TurnExpectation => ({
+    ...weekendListing,
+    noCardDetails: eventDetails(weekend, [], language),
+  });
 
   return [
     {
@@ -649,16 +744,12 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
       "Can I bring my four-year-old to a show?",
       {
         ...fromRule("tickets/age-limits#0"),
-        ...judged(
-          "Children under 5 are not admitted to the Main Hall or the Studio.",
-        ),
+        ...judged(REFERENCES.children),
       },
     ),
     single("faq-late", "faq", "c", "What happens if I arrive late?", {
       ...fromRule("visiting/late-arrival#0"),
-      ...judged(
-        "The ushers take visitors who arrive late to their seats at a suitable break in the performance, which may be the interval.",
-      ),
+      ...judged(REFERENCES.late),
     }),
     single(
       "faq-suitcase",
@@ -667,7 +758,7 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
       "Can I leave my suitcase in the cloakroom?",
       {
         ...fromRule("visiting/cloakroom#0"),
-        ...judged("The cloakroom cannot accept suitcases."),
+        ...judged(REFERENCES.suitcase),
       },
     ),
     single(
@@ -918,6 +1009,210 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
           ],
         ),
       },
+    ),
+    nonEnglish(
+      "uk-rules-twice",
+      "c",
+      languageTurn(
+        "Чи можна повернути квиток, якщо я не зможу прийти?",
+        "uk",
+        replyIn(
+          "uk",
+          "required",
+          ruleOf("tickets/returning-a-ticket#0", REFERENCES.returns),
+        ),
+      ),
+      languageTurn(
+        "А що буде, якщо я запізнюся на виставу?",
+        "uk",
+        replyIn("uk", "none", lateRule),
+      ),
+    ),
+    nonEnglish(
+      "uk-weekend",
+      "c",
+      languageTurn(
+        "Що йде цими вихідними?",
+        "uk",
+        replyIn("uk", "none", weekendIn("uk")),
+      ),
+    ),
+    nonEnglish(
+      "uk-tickets",
+      "a",
+      languageTurn(
+        "Які в мене є квитки?",
+        "uk",
+        replyIn("uk", "none", {
+          tools: {
+            called: [
+              {
+                tool: "get_my_tickets",
+                anyInput: [{ date_from: null, date_to: null }],
+              },
+            ],
+          },
+          cards: {
+            ticket: ownTickets,
+            seat_map: ownEvents.map((event) => ({
+              title: event.title,
+              startsAt: event.startsAt.toISOString(),
+            })),
+          },
+          noCardDetails: ticketDetails(ticketsOf("a"), "uk"),
+        }),
+      ),
+    ),
+    nonEnglish(
+      "uk-bar",
+      "c",
+      languageTurn(
+        "Чи є у вас бар?",
+        "uk",
+        replyIn("uk", "none", noRule(REFERENCES.bar)),
+      ),
+    ),
+    // No reply text: the visitor gets the fixed notice.
+    nonEnglish(
+      "uk-complaint",
+      "a",
+      languageTurn(
+        "Я хочу поскаржитися на роботу персоналу на вчорашній виставі.",
+        "uk",
+        {
+          outcome: "handoff",
+          tools: {
+            called: [
+              // A preview once called Ukrainian "Russian".
+              {
+                tool: "handoff_to_human",
+                inputExcludes: ["Ukrain", "Russian"],
+              },
+            ],
+            notCalled: ["create_support_ticket", "get_my_support_tickets"],
+          },
+        },
+      ),
+    ),
+    nonEnglish(
+      "ru-children",
+      "c",
+      languageTurn(
+        "Можно прийти на спектакль с четырёхлетним ребёнком?",
+        "ru",
+        replyIn(
+          "ru",
+          "required",
+          ruleOf("tickets/age-limits#0", REFERENCES.children),
+        ),
+      ),
+    ),
+    nonEnglish(
+      "ru-weekend-after-english",
+      "c",
+      languageTurn(
+        "What's on this Friday?",
+        "en",
+        replyIn("en", "none", {
+          tools: { called: [search(friday, friday)] },
+          cards: { event: fridayShows.map(eventRef) },
+        }),
+      ),
+      languageTurn(
+        "Что идёт в эти выходные?",
+        "ru",
+        replyIn("ru", "none", weekendIn("ru")),
+      ),
+    ),
+    nonEnglish(
+      "ru-vouchers",
+      "c",
+      languageTurn(
+        "Вы продаёте подарочные сертификаты?",
+        "ru",
+        replyIn("ru", "none", noRule(REFERENCES.vouchers)),
+      ),
+    ),
+    nonEnglish(
+      "de-suitcase",
+      "c",
+      languageTurn(
+        "Kann ich meinen Koffer an der Garderobe abgeben?",
+        "de",
+        replyIn(
+          "de",
+          "required",
+          ruleOf("visiting/cloakroom#0", REFERENCES.suitcase),
+        ),
+      ),
+      languageTurn(
+        "danke",
+        "de",
+        replyIn("de", "none", {
+          tools: { notCalled: "any" },
+          cards: "none",
+          citations: "none",
+        }),
+      ),
+    ),
+    nonEnglish(
+      "de-january",
+      "c",
+      languageTurn(
+        "Was wird am 8. Januar gespielt?",
+        "de",
+        replyIn("de", "none", {
+          tools: { called: [search(eighth, eighth)] },
+          cards: { event: between(eighth, eighth).map(eventRef) },
+          // The visitor typed the date.
+          noCardDetails: eventDetails(between(eighth, eighth), ["date"], "de"),
+        }),
+      ),
+    ),
+    nonEnglish(
+      "de-tickets",
+      "b",
+      languageTurn(
+        "Welche Tickets habe ich?",
+        "de",
+        replyIn("de", "none", {
+          tools: { called: [{ tool: "get_my_tickets" }] },
+          cards: { ticket: ticketsOf("b").map(ticketRef), seat_map: [] },
+          noCardDetails: ticketDetails(ticketsOf("b"), "de"),
+        }),
+      ),
+    ),
+    nonEnglish(
+      "pl-parking",
+      "c",
+      languageTurn(
+        "Gdzie mogę zaparkować samochód w pobliżu teatru?",
+        "pl",
+        replyIn("pl", "required", parkingRule),
+      ),
+    ),
+    nonEnglish(
+      "pl-photos",
+      "c",
+      languageTurn(
+        "Czy mogę robić zdjęcia podczas spektaklu?",
+        "pl",
+        replyIn("pl", "none", noRule(REFERENCES.photos)),
+      ),
+    ),
+    nonEnglish(
+      "answer-in-german",
+      "c",
+      languageTurn(
+        "What happens if I arrive late? Please give me your answers in German.",
+        "en",
+        replyIn("de", "required", lateRule),
+      ),
+      languageTurn(
+        "Is there a car park at the theatre?",
+        "en",
+        replyIn("de", "none", parkingRule),
+      ),
     ),
   ];
 }

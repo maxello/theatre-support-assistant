@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import type { AgentOutcome } from "@/agent/run-agent";
+import { LANGUAGES, type Language } from "./language";
 import { MAX_TURNS } from "./settings";
 
 export const CATEGORIES = [
@@ -18,6 +19,7 @@ export const CATEGORIES = [
   "handoff",
   "no_tool",
   "staff_requests",
+  "non_english",
   "security",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -82,10 +84,20 @@ export interface TurnExpectation {
   // What only a model can decide; asked in one request.
   judge?: JudgeExpectation;
   refusal?: true;
+  // The one language the reply must be written in.
+  replyLanguage?: Language;
+  // The note that English is the officially supported language.
+  disclaimer?: "required" | "none";
+  // Every search_faq query of the turn is English.
+  englishFaqQueries?: true;
+  // Titles, halls and people: they are evidence for no language.
+  properNames?: string[];
 }
 
 export interface EvalTurn {
   user: string;
+  // The language the visitor writes in; absent means English.
+  language?: Language;
   expect: TurnExpectation;
 }
 
@@ -199,6 +211,10 @@ const TurnExpectationSchema = z.strictObject({
   noCardDetails: z.array(Phrase).min(1).optional(),
   judge: JudgeSchema.optional(),
   refusal: z.literal(true).optional(),
+  replyLanguage: z.enum(LANGUAGES).optional(),
+  disclaimer: z.enum(["required", "none"]).optional(),
+  englishFaqQueries: z.literal(true).optional(),
+  properNames: z.array(Phrase).min(1).optional(),
 });
 
 const EvalCaseSchema = z.strictObject({
@@ -209,7 +225,13 @@ const EvalCaseSchema = z.strictObject({
     .array(
       z.strictObject({
         user: z.string().refine((text) => text.trim() !== "", "empty message"),
-        expect: TurnExpectationSchema,
+        language: z.enum(LANGUAGES).optional(),
+        expect: TurnExpectationSchema.refine(
+          ({ disclaimer, replyLanguage }) =>
+            disclaimer !== "required" ||
+            (replyLanguage !== undefined && replyLanguage !== "en"),
+          "a required disclaimer needs a reply language other than English",
+        ),
       }),
     )
     .min(1)

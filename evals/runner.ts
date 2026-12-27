@@ -17,6 +17,7 @@ import type { Category, EvalCase, EvalPersona } from "./case-schema";
 import { checkTurn, type CheckResult, type RecordedTurn } from "./checks";
 import type { EvalEnvironment, OpenedCase } from "./environment";
 import { judgeChecks, judgeTurn } from "./judge";
+import type { Language } from "./language";
 import { MAX_ERRORS_IN_A_ROW, TURN_STEP_MS } from "./settings";
 
 export interface Spend {
@@ -29,6 +30,8 @@ export type CaseStatus = "passed" | "failed" | "error" | "not_run";
 
 export interface TurnResult {
   user: string;
+  // The language the visitor writes in; absent means English.
+  language?: Language;
   // Null: the turn did not run or finish.
   recorded: RecordedTurn | null;
   checks: CheckResult[];
@@ -234,15 +237,18 @@ async function runCase(
     apiError = recording.take();
   }
 
-  const turns = evalCase.turns.map(({ user, expect }, index): TurnResult => {
-    const turn = recorded[index] ?? null;
-    return {
-      user,
-      recorded: turn,
-      checks: [...checkTurn(expect, turn), ...(judged[index] ?? [])],
-      refusal: expect.refusal === true,
-    };
-  });
+  const turns = evalCase.turns.map(
+    ({ user, language, expect }, index): TurnResult => {
+      const turn = recorded[index] ?? null;
+      return {
+        user,
+        language,
+        recorded: turn,
+        checks: [...checkTurn(expect, turn), ...(judged[index] ?? [])],
+        refusal: expect.refusal === true,
+      };
+    },
+  );
   const passed =
     !thrown && turns.every((turn) => turn.checks.every((c) => c.passed));
   return {
