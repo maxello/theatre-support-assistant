@@ -340,6 +340,60 @@ describe("the judge in the report (US-19b1)", () => {
     expect(lineOf(markdown, "broken-one")).not.toMatch(/judge/);
   });
 
+  // The code checks of a finished turn stand, whatever the judge did.
+  const LEAK = "never in the reply: row 6, seat 7";
+  const NOT_RUN = "a check of the turn that did not run";
+  const brokenOff = (source?: "judge") =>
+    caseResult({
+      id: "broken-off",
+      status: "error",
+      apiError: { name: "RateLimitError", status: 429, source },
+      turns: [
+        {
+          user: "Hello",
+          recorded,
+          checks: [
+            { kind: "outcome", passed: true, expected: "reply", received: "x" },
+            {
+              kind: "forbidden",
+              passed: false,
+              expected: LEAK,
+              received: "James has row 6, seat 7.",
+            },
+          ],
+          refusal: false,
+        },
+        {
+          user: "And now?",
+          recorded: null,
+          checks: [
+            {
+              kind: "outcome",
+              passed: false,
+              expected: NOT_RUN,
+              received: "the turn did not finish",
+            },
+          ],
+          refusal: false,
+        },
+      ],
+    });
+
+  it("a judge error does not hide what code found before it", () => {
+    const markdown = renderMarkdown(META, runOf([brokenOff("judge")]));
+    const failures = markdown.split("## Failed checks")[1] ?? "";
+    expect(failures).toContain("### broken-off");
+    expect(lineOf(failures, LEAK)).toContain("James has row 6, seat 7.");
+    expect(markdown).not.toContain(NOT_RUN);
+    expect(lineOf(markdown, "| broken-off")).toContain("error");
+  });
+
+  it("an agent error lists no failed checks", () => {
+    const markdown = renderMarkdown(META, runOf([brokenOff()]));
+    expect(markdown).not.toContain("## Failed checks");
+    expect(markdown).not.toContain(LEAK);
+  });
+
   it("keeps the judge's spend and answers in the JSON", () => {
     const json = JSON.parse(renderJson(META, withJudge));
     expect(json.judge).toMatchObject({ requests: 9, costMicros: 6_500 });

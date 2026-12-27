@@ -1019,6 +1019,47 @@ describe("the judged turns", () => {
     expect(judgeOf(id, turn)).toEqual(questions);
   });
 
+  // The computed ones, typed here again.
+  it.each([
+    [
+      "playbill-repeat",
+      1,
+      "Today is Wednesday 8 December 2027. This weekend is Saturday 11 December 2027 and Sunday 12 December 2027. The playbill has 3 performances on those days.",
+    ],
+    [
+      "playbill-lantern-seats",
+      0,
+      "Today is Wednesday 8 December 2027. Next weekend is Saturday 18 December 2027 and Sunday 19 December 2027. Performances of The Lantern Keeper around it: Friday 17 December 2027 at 19:30; Saturday 18 December 2027 at 14:30; Saturday 18 December 2027 at 19:30.",
+    ],
+    [
+      "tickets-returned",
+      0,
+      "The visitor has one ticket, for Two Chairs, One Window. Its status is returned. A returned ticket is cancelled and can no longer be used to enter the theatre. The tools say nothing about the refund of a particular ticket.",
+    ],
+    [
+      "tickets-next-week",
+      0,
+      "Today is Wednesday 8 December 2027. Next week is Monday 13 December 2027 to Sunday 19 December 2027. The visitor holds 2 tickets, all for The Glass Orchard on Friday 10 December 2027.",
+    ],
+    [
+      "dates-tomorrow",
+      0,
+      "Today is Wednesday 8 December 2027. Tomorrow is Thursday 9 December 2027. The playbill has no performances on that day and gives no reasons.",
+    ],
+    [
+      "staff-refund-open",
+      0,
+      'The visitor has a request to the staff, "Refund for a returned ticket". Its status is open: the staff have not started on it. The general rule: a returned ticket gets a full refund of the ticket price, and refunds usually arrive within five working days.',
+    ],
+    [
+      "ambiguous-seat-view",
+      0,
+      "These parts of the theatre have a seat 5 in row 3: Studio (studio), Main Hall (stalls).",
+    ],
+  ])("the reference of %s, turn index %i, is right", (id, turn, reference) => {
+    expect(find(id).turns[turn].expect.judge?.reference).toBe(reference);
+  });
+
   it.each([
     ["faq-returns", /48 hours.*full refund/],
     ["faq-wheelchair", /two wheelchair spaces.*Studio.*front row/],

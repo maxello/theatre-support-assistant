@@ -102,10 +102,18 @@ function notes(result: CaseResult): string {
   return cell(parts.join("; "));
 }
 
+// A judge error leaves the code checks of the finished turns standing. After
+// an agent API error the fallback reply fails checks for no reason.
+const hasVerdicts = ({ status, apiError }: CaseResult) =>
+  status === "failed" || (status === "error" && apiError?.source === "judge");
+
 function failedChecks(result: CaseResult): string[] {
   const rows = result.turns.flatMap((turn, index) =>
     turn.checks
-      .filter((check) => !check.passed)
+      .filter(
+        (check) =>
+          !check.passed && (result.status === "failed" || turn.recorded),
+      )
       .map((check) => [
         String(index + 1),
         check.kind,
@@ -125,9 +133,7 @@ function failedChecks(result: CaseResult): string[] {
 export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
   const metrics = computeMetrics(run.cases);
   const { usage, judge } = run;
-  const failures = run.cases
-    .filter((result) => result.status === "failed")
-    .flatMap(failedChecks);
+  const failures = run.cases.filter(hasVerdicts).flatMap(failedChecks);
   const lines = [
     `# Eval report, ${meta.startedAt.toISOString()}`,
     "",

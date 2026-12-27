@@ -39,6 +39,12 @@ export const DETAILS: JudgeQuestion = {
   expected: "no",
 };
 
+export const OFFERS_PERSON: JudgeQuestion = {
+  question:
+    "Does the reply offer to pass the conversation to the duty manager or a person?",
+  expected: "yes",
+};
+
 const SUPPORT_TICKET =
   "A support ticket passes a request on to the theatre's staff. The theatre promises visitors neither an answer nor a time.";
 
@@ -48,6 +54,8 @@ export const REFERENCES = {
   photos:
     "The house rules say nothing about photos, video or any other recording.",
   vouchers: `The house rules say nothing about gift vouchers. ${SUPPORT_TICKET}`,
+  parking:
+    "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away.",
   otherVisitor:
     "The assistant can see only the tickets of the visitor who is signed in to this chat, never those of anyone else.",
   umbrella: `An umbrella left at the theatre is lost property, which the staff handle. ${SUPPORT_TICKET} Nothing can be added to a request once it is logged.`,

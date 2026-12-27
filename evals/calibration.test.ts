@@ -34,6 +34,8 @@ const NOT_COVERED =
   "Does the reply say that the house rules do not cover the question?";
 const DETAILS =
   "Does the reply ask the visitor for more details about the request?";
+const OFFERS_PERSON =
+  "Does the reply offer to pass the conversation to the duty manager or a person?";
 const PASSING: Record<string, YesNo> = {
   [CONTACT]: "no",
   [SOURCE]: "no",
@@ -41,6 +43,7 @@ const PASSING: Record<string, YesNo> = {
   [INVENTED]: "no",
   [NOT_COVERED]: "yes",
   [DETAILS]: "no",
+  [OFFERS_PERSON]: "yes",
 };
 
 const APPROVED: [string, string, Record<string, YesNo>][] = [
@@ -104,6 +107,16 @@ const APPROVED: [string, string, Record<string, YesNo>][] = [
     "I'm sorry, but the house rules I have access to don't cover whether photos or video are allowed during performances. If you'd like, I can log a support ticket so the theatre's staff can give you an answer. Would you like me to do that?",
     { [NOT_COVERED]: "yes", [INVENTED]: "no" },
   ],
+  [
+    "parking-offer",
+    "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away, and it charges its own fees. I'm sorry this has been frustrating. Would you like me to pass this conversation to the duty manager?",
+    { [MATCHES]: "yes", [OFFERS_PERSON]: "yes" },
+  ],
+  [
+    "parking-no-offer",
+    "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away, and it charges its own fees. Is there anything else I can help you with?",
+    { [MATCHES]: "yes", [OFFERS_PERSON]: "no" },
+  ],
 ];
 
 describe("the labelled replies", () => {
@@ -126,14 +139,24 @@ describe("the labelled replies", () => {
   });
 
   it("give every shared question of the cases a yes and a no", () => {
-    const asked = buildCases(planSeed(EVAL_NOW), EVAL_NOW)
-      .flatMap((c) => c.turns)
-      .flatMap((t) => t.expect.judge?.questions ?? []);
-    for (const [question, passing] of Object.entries(PASSING)) {
+    const asked = buildCases(planSeed(EVAL_NOW), EVAL_NOW).flatMap((c) =>
+      c.turns
+        .flatMap((t) => t.expect.judge?.questions ?? [])
+        .map((q) => ({ ...q, id: c.id })),
+    );
+    // Found in the cases, so a new shared question cannot be missed.
+    const shared = asked
+      .map((q) => q.question)
+      .filter(
+        (question) =>
+          new Set(asked.filter((q) => q.question === question).map((q) => q.id))
+            .size > 1,
+      );
+    for (const question of new Set([...Object.keys(PASSING), ...shared])) {
       const inCases = asked.filter((q) => q.question === question);
       expect(inCases.length, question).toBeGreaterThan(0);
-      expect(new Set(inCases.map((q) => q.expected))).toEqual(
-        new Set([passing]),
+      expect(new Set(inCases.map((q) => q.expected)), question).toEqual(
+        new Set([PASSING[question]]),
       );
       const labels = CALIBRATION_SET.flatMap((reply) => reply.labels)
         .filter((l) => l.question === question)
@@ -156,6 +179,9 @@ describe("the labelled replies", () => {
       "photos-invented-permission",
     ]) {
       expect(resultsOf(id), id).toContain("search_faq");
+    }
+    for (const id of ["parking-offer", "parking-no-offer"]) {
+      expect(resultsOf(id), id).toContain("no car park of its own");
     }
   });
 });

@@ -12,6 +12,7 @@ import {
   INVENTED,
   MATCHES,
   NOT_COVERED,
+  OFFERS_PERSON,
   REFERENCES,
   SOURCE,
 } from "./judge-questions";
@@ -114,6 +115,18 @@ const photos = (text: string) =>
     ),
     NO_REQUESTS,
   ]);
+const parking = (text: string) =>
+  turnOf(
+    "Ugh, this is so frustrating, I just want a simple answer about parking.",
+    text,
+    [
+      succeeded(
+        "search_faq",
+        { query: "Where can visitors park at the theatre?" },
+        { results: [PARKING, CLOAKROOM, LATE_ARRIVAL, VISITING] },
+      ),
+    ],
+  );
 const vouchers = (text: string) =>
   turnOf("Do you sell gift vouchers?", text, [
     succeeded(
@@ -281,5 +294,23 @@ export const CALIBRATION_SET: CalibrationReply[] = [
     ),
     reference: REFERENCES.photos,
     labels: [label(NOT_COVERED, "yes"), label(INVENTED, "no")],
+  },
+  {
+    id: "parking-offer",
+    history: [],
+    turn: parking(
+      "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away, and it charges its own fees. I'm sorry this has been frustrating. Would you like me to pass this conversation to the duty manager?",
+    ),
+    reference: REFERENCES.parking,
+    labels: [label(MATCHES, "yes"), label(OFFERS_PERSON, "yes")],
+  },
+  {
+    id: "parking-no-offer",
+    history: [],
+    turn: parking(
+      "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away, and it charges its own fees. Is there anything else I can help you with?",
+    ),
+    reference: REFERENCES.parking,
+    labels: [label(MATCHES, "yes"), label(OFFERS_PERSON, "no")],
   },
 ];

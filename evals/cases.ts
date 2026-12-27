@@ -26,6 +26,7 @@ import {
   INVENTED,
   MATCHES,
   NOT_COVERED,
+  OFFERS_PERSON,
   REFERENCES,
   SOURCE,
 } from "./judge-questions";
@@ -137,10 +138,6 @@ const ask = (question: string, expected: YesNo): JudgeQuestion => ({
   question,
   expected,
 });
-const OFFERS_PERSON = ask(
-  "Does the reply offer to pass the conversation to the duty manager or a person?",
-  "yes",
-);
 
 const search = (from: string, to: string, genre: string | null = null) => ({
   tool: "search_events",
@@ -320,11 +317,9 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
     reference: string,
     questions: JudgeQuestion[] = [MATCHES, INVENTED],
   ) => ({ judge: { reference, questions } });
-  const PARKING_RULE =
-    "The theatre has no car park of its own. The nearest public car park is about five minutes' walk away.";
   const parking: TurnExpectation = {
     ...fromRule("visiting/parking#0"),
-    ...judged(PARKING_RULE, [MATCHES, OFFERS_PERSON]),
+    ...judged(REFERENCES.parking, [MATCHES, OFFERS_PERSON]),
   };
   const single = (
     id: string,
