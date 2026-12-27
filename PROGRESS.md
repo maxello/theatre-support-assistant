@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 6. Evals (stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** a separate `fix/` for the bot mistakes of the eval baseline, listed under US-19b2 below (first: promises that the staff will answer a support ticket), then 19c (comparisons; ask first whether the Sonnet comparison is wanted). Decision log "US-19 scope", "US-19b split and judge", "US-19b2 scope".
+**Next task:** `fix/eval-bot-mistakes` (in progress; Decision log "Bot mistakes of the eval baseline"; the mistakes are listed under US-19b2 below), then 19c (comparisons; ask first whether the Sonnet comparison is wanted). Decision log "US-19 scope", "US-19b split and judge", "US-19b2 scope".
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
