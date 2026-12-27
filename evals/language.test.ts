@@ -28,6 +28,8 @@ const REPLIES: Record<Language, string[]> = {
     "There are three performances on this weekend, and the cards below show the details.",
     "You have no upcoming tickets.",
     "You're welcome!",
+    "There's one performance on Friday evening, shown below.",
+    "Do children need a ticket?",
     // Words that German spells the same.
     "That ticket was returned, so it will also be shown as returned.",
     "A man in a hat will also need an extra ticket, so the war play was full.",

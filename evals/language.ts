@@ -37,7 +37,9 @@ const words = (text: string): readonly string[] => text.trim().split(/\s+/);
 export const FREQUENT_WORDS: Record<Language, readonly string[]> = {
   en: words(`the and is are be you your of for with this that these there can
     have has please from our they their at what where when how which does if
-    during allowed any it's i'm welcome`),
+    during allowed any it's i'm welcome here need there's here's that's
+    what's you're you'll you've they're we're we'll don't doesn't can't isn't
+    aren't`),
   uk: words(`що це цей цього цими або якщо також можна ви але чи щоб буде може
     можуть років після нижче дякую ласка квиток квитки вистава вистави вистав
     йде йдуть вже ще немає`),
