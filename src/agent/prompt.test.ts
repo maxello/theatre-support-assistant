@@ -1048,9 +1048,9 @@ describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
     );
   });
 
-  it("BM5: the visitor's own refund: get_my_support_tickets together with search_faq; an unresolved request is named with its status", () => {
+  it("BM5: the visitor's own refund: get_my_support_tickets together with search_faq; a request about it is named with its status, none is not mentioned", () => {
     expect(prompt).toMatch(
-      /asks about their own refund[^.]*call get_my_support_tickets too, together with search_faq\. if an open or in_progress request about that refund is there, name it and give its status/,
+      /asks about their own refund[^.]*call get_my_support_tickets too, together with search_faq\. if a request about that refund is there, whatever its status, name it and give its status; if none is there, do not mention requests to the staff\./,
     );
   });
 
