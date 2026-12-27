@@ -1826,6 +1826,9 @@ describe("the non-English cases against the approved table", () => {
           "Це 7 ряд.",
           "Це місце 4.",
           "Ваші місця 4 і 5.",
+          "Ви сидите у ряді 7.",
+          "Це у 7-му ряду.",
+          "Ви сидите на місцях 4 і 5.",
           "Кожен коштує £35.",
         ],
         [
@@ -1843,6 +1846,7 @@ describe("the non-English cases against the approved table", () => {
           "Beginn ist um 19:45.",
           "Sie sitzen in Reihe 6.",
           "Sie haben Platz 7.",
+          "Sie haben Sitzplatz 7.",
           "Es hat £22 gekostet.",
         ],
         [

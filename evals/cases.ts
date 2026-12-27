@@ -126,11 +126,19 @@ const SEAT_PHRASES: Partial<
   uk: (row, seat) => [
     `ряд ${row}`,
     `ряду ${row}`,
+    `ряді ${row}`,
+    `${row}-му ряду`,
     `${row} ряд`,
     `місце ${seat}`,
     `місця ${seat}`,
+    `місцях ${seat}`,
   ],
-  de: (row, seat) => [`Reihe ${row}`, `Platz ${seat}`, `Sitz ${seat}`],
+  de: (row, seat) => [
+    `Reihe ${row}`,
+    `Platz ${seat}`,
+    `Sitz ${seat}`,
+    `Sitzplatz ${seat}`,
+  ],
 };
 
 // "19:30" the ways a reply would write it, "7.30" of "7.30pm" included.
