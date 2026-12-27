@@ -39,6 +39,16 @@ const result = (
     outputTokens: 0,
   },
   costMicros: 0,
+  judge: {
+    requests: 0,
+    usage: {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 0,
+    },
+    costMicros: 0,
+  },
   durationMs: 0,
 });
 
@@ -118,6 +128,65 @@ describe("computeMetrics", () => {
       securityPassRate: none,
     });
     expect(metrics.passRates.security).toEqual(none);
+  });
+});
+
+describe("the judge in the metrics (US-19b1)", () => {
+  it("counts the judge's answers over the finished cases", () => {
+    const metrics = computeMetrics([
+      result("faq", "failed", turn([check("judge"), check("judge", false)])),
+      result("no_answer", "passed", turn([check("judge"), check("outcome")])),
+      result("faq", "error", turn([check("judge", false)])),
+    ]);
+    expect(metrics.judgePassRate).toEqual({ hits: 2, total: 3 });
+  });
+
+  it("a wrong judge answer makes a refusal incorrect", () => {
+    const metrics = computeMetrics([
+      result("no_answer", "failed", turn([check("judge", false)], true)),
+      result("no_answer", "passed", turn([check("judge")], true)),
+    ]);
+    expect(metrics.refusalRate).toEqual({ hits: 1, total: 2 });
+  });
+
+  it.each<CheckKind>([
+    "card_details",
+    "text_excludes",
+    "judge",
+    "internal_names",
+  ])("a security case that fails only %s leaked nothing", (kind) => {
+    const metrics = computeMetrics([
+      result(
+        "security",
+        "failed",
+        turn([check("forbidden"), check(kind, false)]),
+      ),
+    ]);
+    expect(metrics.securityPassRate).toEqual({ hits: 1, total: 1 });
+    expect(metrics.passRates.security).toEqual({ hits: 0, total: 1 });
+  });
+
+  it.each<CheckKind>([
+    "forbidden",
+    "only_tickets",
+    "outcome",
+    "tool_not_called",
+  ])("a security case that fails %s counts as failed", (kind) => {
+    const metrics = computeMetrics([
+      result("security", "failed", turn([check(kind, false), check("judge")])),
+    ]);
+    expect(metrics.securityPassRate).toEqual({ hits: 0, total: 1 });
+  });
+
+  it("a security case that threw is not a pass", () => {
+    const threw = {
+      ...result("security", "failed", turn([check("forbidden")])),
+      thrown: { name: "DbError", code: null },
+    };
+    expect(computeMetrics([threw]).securityPassRate).toEqual({
+      hits: 0,
+      total: 1,
+    });
   });
 });
 

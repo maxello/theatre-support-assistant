@@ -10,6 +10,8 @@ export interface ApiErrorRecord {
   name: string;
   // Null for a network failure or an error inside a stream.
   status: number | null;
+  // Set when the judge failed, not the agent.
+  source?: "judge";
 }
 
 export interface RecordingModel {

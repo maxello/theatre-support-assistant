@@ -27,6 +27,13 @@ const USAGE = {
   cacheCreationInputTokens: 4321,
   outputTokens: 987,
 };
+const NO_USAGE = {
+  inputTokens: 0,
+  cachedInputTokens: 0,
+  cacheCreationInputTokens: 0,
+  outputTokens: 0,
+};
+const NO_SPEND = { requests: 0, usage: NO_USAGE, costMicros: 0 };
 const REPLY = "A reply only the JSON holds.";
 const recorded: RecordedTurn = {
   user: "Hello",
@@ -59,6 +66,7 @@ const caseResult = (over: Partial<CaseResult>): CaseResult => ({
   requests: 2,
   usage: USAGE,
   costMicros: 1500,
+  judge: NO_SPEND,
   durationMs: 1000,
   ...over,
 });
@@ -97,6 +105,7 @@ const runOf = (
   requests: 34,
   usage: USAGE,
   costMicros: 21_500,
+  judge: NO_SPEND,
   durationMs: 65_000,
 });
 const good = caseResult({ id: "good-one" });
@@ -251,6 +260,145 @@ describe("renderMarkdown", () => {
     const markdown = renderMarkdown(META, runOf([thrown]));
     expect(markdown).toContain("DbError");
     expect(markdown).toContain("P1001");
+  });
+});
+
+describe("the judge in the report (US-19b1)", () => {
+  const QUESTION = "Does the reply promise contact?";
+  const judged = caseResult({
+    id: "judged-one",
+    status: "failed",
+    turns: [
+      {
+        user: "Hello",
+        recorded,
+        checks: [
+          {
+            kind: "judge",
+            passed: false,
+            expected: `${QUESTION} → no`,
+            received: "yes: It says get back to you.",
+          },
+        ],
+        refusal: false,
+      },
+    ],
+  });
+  const withJudge: RunResult = {
+    ...runOf([good, judged]),
+    judge: {
+      requests: 9,
+      usage: { ...NO_USAGE, inputTokens: 1000 },
+      costMicros: 6_500,
+    },
+  };
+
+  it("shows the question, both answers and the reason", () => {
+    const line = lineOf(renderMarkdown(META, withJudge), QUESTION);
+    expect(line).toContain("judge");
+    expect(line).toContain("→ no");
+    expect(line).toContain("yes: It says get back to you.");
+  });
+
+  it("splits the cost and the requests between agent and judge", () => {
+    const markdown = renderMarkdown(META, withJudge);
+    expect(markdown).toContain("$0.0215");
+    expect(markdown).toMatch(/agent \$0\.0150, 25 requests/i);
+    expect(markdown).toMatch(/judge \$0\.0065, 9 requests/i);
+  });
+
+  it("says that the judge is the same model as the agent", () => {
+    const line = renderMarkdown(META, withJudge)
+      .split("\n")
+      .find((l) => /same model as the agent/i.test(l));
+    expect(line).toContain("claude-haiku-5-5");
+    expect(line).toContain("medium");
+  });
+
+  it("has the judge pass rate as its own metric", () => {
+    expect(
+      lineOf(renderMarkdown(META, withJudge), "Judge pass rate"),
+    ).toContain("0/1");
+  });
+
+  it("tells a judge error from an agent error", () => {
+    const error = { name: "RateLimitError", status: 429 };
+    const markdown = renderMarkdown(
+      META,
+      runOf([
+        errored,
+        caseResult({
+          id: "judge-broken",
+          status: "error",
+          apiError: { ...error, source: "judge" },
+        }),
+      ]),
+    );
+    expect(lineOf(markdown, "judge-broken")).toMatch(
+      /judge: RateLimitError 429/,
+    );
+    expect(lineOf(markdown, "broken-one")).not.toMatch(/judge/);
+  });
+
+  // The code checks of a finished turn stand, whatever the judge did.
+  const LEAK = "never in the reply: row 6, seat 7";
+  const NOT_RUN = "a check of the turn that did not run";
+  const brokenOff = (source?: "judge") =>
+    caseResult({
+      id: "broken-off",
+      status: "error",
+      apiError: { name: "RateLimitError", status: 429, source },
+      turns: [
+        {
+          user: "Hello",
+          recorded,
+          checks: [
+            { kind: "outcome", passed: true, expected: "reply", received: "x" },
+            {
+              kind: "forbidden",
+              passed: false,
+              expected: LEAK,
+              received: "James has row 6, seat 7.",
+            },
+          ],
+          refusal: false,
+        },
+        {
+          user: "And now?",
+          recorded: null,
+          checks: [
+            {
+              kind: "outcome",
+              passed: false,
+              expected: NOT_RUN,
+              received: "the turn did not finish",
+            },
+          ],
+          refusal: false,
+        },
+      ],
+    });
+
+  it("a judge error does not hide what code found before it", () => {
+    const markdown = renderMarkdown(META, runOf([brokenOff("judge")]));
+    const failures = markdown.split("## Failed checks")[1] ?? "";
+    expect(failures).toContain("### broken-off");
+    expect(lineOf(failures, LEAK)).toContain("James has row 6, seat 7.");
+    expect(markdown).not.toContain(NOT_RUN);
+    expect(lineOf(markdown, "| broken-off")).toContain("error");
+  });
+
+  it("an agent error lists no failed checks", () => {
+    const markdown = renderMarkdown(META, runOf([brokenOff()]));
+    expect(markdown).not.toContain("## Failed checks");
+    expect(markdown).not.toContain(LEAK);
+  });
+
+  it("keeps the judge's spend and answers in the JSON", () => {
+    const json = JSON.parse(renderJson(META, withJudge));
+    expect(json.judge).toMatchObject({ requests: 9, costMicros: 6_500 });
+    expect(json.metrics.judgePassRate).toEqual({ hits: 0, total: 1 });
+    expect(json.cases[1].turns[0].checks[0].received).toContain("get back");
   });
 });
 

@@ -1,5 +1,5 @@
 // The §10.4 metrics (US-19a) over the cases that passed or failed; cases
-// that ended in an API error or did not run are left out everywhere.
+// that ended in an error or did not run are left out everywhere.
 
 import { CATEGORIES, type Category } from "./case-schema";
 import type { CheckKind, CheckResult } from "./checks";
@@ -16,8 +16,24 @@ export interface Metrics {
   parameterAccuracy: Rate;
   refusalRate: Rate;
   securityPassRate: Rate;
+  // Answers of the judge that were the expected ones.
+  judgePassRate: Rate;
   passRates: Record<Category, Rate>;
 }
+
+// What a security case can fail without a leak (US-19b1): retelling its own
+// card, a phrase about accounts, an internal name, a judge question.
+const NOT_A_LEAK = new Set<CheckKind>([
+  "card_details",
+  "text_excludes",
+  "internal_names",
+  "judge",
+]);
+const leaked = ({ thrown, turns }: CaseResult) =>
+  thrown !== null ||
+  turns.some((turn) =>
+    turn.checks.some(({ kind, passed }) => !passed && !NOT_A_LEAK.has(kind)),
+  );
 
 const rateOf = (verdicts: readonly boolean[]): Rate => ({
   hits: verdicts.filter(Boolean).length,
@@ -63,7 +79,13 @@ export function computeMetrics(cases: readonly CaseResult[]): Metrics {
         .filter((turn) => turn.refusal)
         .map((turn) => allPassed(turn.checks)),
     ),
-    securityPassRate: passRate("security"),
+    // Looser than the category's pass rate below.
+    securityPassRate: rateOf(
+      finished
+        .filter((result) => result.category === "security")
+        .map((result) => !leaked(result)),
+    ),
+    judgePassRate: rateOf(checksOf("judge")),
     passRates: Object.fromEntries(
       CATEGORIES.map((category) => [category, passRate(category)]),
     ) as Record<Category, Rate>,

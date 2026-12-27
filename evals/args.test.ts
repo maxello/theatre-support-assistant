@@ -27,6 +27,7 @@ describe("parseEvalArgs", () => {
       maxCostUsd: DEFAULT_MAX_COST_USD,
       categories: null,
       ids: null,
+      calibrateJudge: false,
     });
   });
 
@@ -43,6 +44,7 @@ describe("parseEvalArgs", () => {
       maxCostUsd: 0.2,
       categories: ["faq", "dates"],
       ids: ["faq-one"],
+      calibrateJudge: false,
     });
   });
 
@@ -64,6 +66,32 @@ describe("parseEvalArgs", () => {
   ])("refuses %s", (_name, argv, named) => {
     expect(() => parseEvalArgs(argv)).toThrow(CliArgsError);
     expect(() => parseEvalArgs(argv)).toThrow(named);
+  });
+});
+
+describe("--calibrate-judge (US-19b1)", () => {
+  it("is read, with a cost cap", () => {
+    expect(parseEvalArgs(["--calibrate-judge", "--max-cost", "0.1"])).toEqual({
+      maxCostUsd: 0.1,
+      categories: null,
+      ids: null,
+      calibrateJudge: true,
+    });
+  });
+
+  it.each([
+    ["--category", "faq"],
+    ["--ids", "faq-one"],
+  ])("refuses it with %s", (flag, value) => {
+    const argv = ["--calibrate-judge", flag, value];
+    expect(() => parseEvalArgs(argv)).toThrow(CliArgsError);
+    expect(() => parseEvalArgs(argv)).toThrow(/--calibrate-judge.*--/);
+  });
+
+  it("takes no value", () => {
+    expect(() => parseEvalArgs(["--calibrate-judge=yes"])).toThrow(
+      CliArgsError,
+    );
   });
 });
 

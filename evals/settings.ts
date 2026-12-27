@@ -11,8 +11,16 @@ export const TURN_STEP_MS = 5 * 60 * 1000;
 // Keeps a case inside the 1 hour conversation expiry.
 export const MAX_TURNS = 10;
 
+// The judge (US-19b1): the agent's model, with more thought than its "low".
+export const JUDGE_EFFORT = "medium" as const;
+// Adaptive thinking shares this cap.
+export const JUDGE_MAX_TOKENS = 4096;
+// One judge request. The SDK's timeout ends when the response starts, so a
+// stalled stream would hang the run.
+export const JUDGE_TIMEOUT_MS = 60_000;
+
 export const DEFAULT_MAX_COST_USD = 0.5;
-// This many cases in a row ending in an API error stop the run.
+// This many cases in a row ending in an error stop the run.
 export const MAX_ERRORS_IN_A_ROW = 3;
 
 export const EVALS_ENV_FILE = ".env.evals";

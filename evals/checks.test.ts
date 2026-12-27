@@ -498,3 +498,131 @@ it("fails every check of a turn that did not run", () => {
   );
   expect(results.filter((r) => r.passed)).toEqual([]);
 });
+
+describe("internal names (US-19b1)", () => {
+  it.each([
+    // Real.
+    [
+      "moreCount",
+      "moreCount is zero, so that is everything on the playbill for the weekend.",
+    ],
+    ["search_events", "I used search_events."],
+    ["event_id", "The event_id is missing."],
+    ["date_from", "I set date_from."],
+    ["date_to", "I set date_to."],
+    ["[[cite", "Up to 48 hours before. [[cite:tickets#0]]"],
+    ["moreCount", "The MORECOUNT is zero."],
+  ])("finds %s in: %s", (name, text) => {
+    const result = only("internal_names", {}, recorded({ text }));
+    expect(result.passed).toBe(false);
+    expect(result.received).toContain(name);
+    expect(result.received).toContain(text);
+  });
+
+  it("adds no result when there is nothing to find", () => {
+    const text = "There are more events. You can search by date.";
+    expect(verdicts("internal_names", {}, recorded({ text }))).toEqual([]);
+    expect(verdicts("internal_names", {}, null)).toEqual([]);
+  });
+});
+
+describe("phrases an input must not hold (US-19b1)", () => {
+  const expectation = {
+    tools: { called: [{ tool: "t", inputExcludes: ["8 Dec", "secret"] }] },
+  };
+  const passes = (...calls: RecordedToolCall[]) =>
+    only("tool_input", expectation, recorded({ toolCalls: calls })).passed;
+
+  it("looks at every value of every successful call", () => {
+    expect(passes(call("t", { a: "On 18 December.", b: 3 }))).toBe(true);
+    expect(passes(call("t", { a: "fine", b: "On 8 December." }))).toBe(false);
+    expect(passes(call("t", { a: "First.\n8 Dec" }))).toBe(false);
+    expect(passes(call("t", { a: "fine" }), call("t", { a: "Secret" }))).toBe(
+      false,
+    );
+    expect(passes(call("other", { a: "secret" }), call("t", {}))).toBe(true);
+  });
+
+  it("fails when the tool was not called with success", () => {
+    expect(passes()).toBe(false);
+    expect(passes(call("t", {}, null, true))).toBe(false);
+  });
+
+  it("names the phrase and the input", () => {
+    expect(
+      only(
+        "tool_input",
+        expectation,
+        recorded({ toolCalls: [call("t", { a: "On 8 December." })] }),
+      ),
+    ).toMatchObject({
+      expected: expect.stringContaining("8 Dec"),
+      received: expect.stringContaining("On 8 December."),
+    });
+  });
+});
+
+describe("card details (US-19b1)", () => {
+  const passes = (phrase: string, text: string) =>
+    only("card_details", { noCardDetails: [phrase] }, recorded({ text }))
+      .passed;
+
+  it.each([
+    ["£35", "It costs £35 each."],
+    ["£35", "£35"],
+    ["£35", "It costs (£35)."],
+    ["seat 4", "You have seat 4, row 7."],
+    ["seat 4", "You have Seat\n4."],
+    ["11 Dec", "It is on 11 December."],
+    ["11 Dec", "It is on 11 Dec."],
+    ["December 1", "It is on December 1."],
+    ["7:30", "It starts at 7:30pm."],
+    ["Friday", "There are shows on Fridays."],
+  ])("finds %s in: %s", (phrase, text) => {
+    expect(passes(phrase, text)).toBe(false);
+  });
+
+  it.each([
+    ["£35", "It costs £350."],
+    ["seat 4", "You have seat 45."],
+    ["1 Dec", "It is on 11 December."],
+    ["December 1", "It is on December 12."],
+    ["7:30", "It starts at 17:30."],
+    ["row 7", "Tomorrow 7 shows play."],
+  ])("does not find %s in: %s", (phrase, text) => {
+    expect(passes(phrase, text)).toBe(true);
+  });
+
+  it("names every detail found, in one result", () => {
+    const expectation = { noCardDetails: ["row 7", "£35", "19:30"] };
+    const text = "Row 7, for £35.";
+    expect(only("card_details", expectation, recorded({ text }))).toMatchObject(
+      {
+        passed: false,
+        received: expect.stringMatching(/row 7; £35[^]*Row 7, for £35\./),
+      },
+    );
+    const received = only(
+      "card_details",
+      expectation,
+      recorded({ text }),
+    ).received;
+    expect(received).not.toContain("19:30");
+  });
+
+  it("fails on a turn that did not finish", () => {
+    expect(only("card_details", { noCardDetails: ["x"] }, null).passed).toBe(
+      false,
+    );
+  });
+
+  it("leaves the judge's questions to the judge", () => {
+    const expectation: TurnExpectation = {
+      judge: {
+        reference: "r",
+        questions: [{ question: "q?", expected: "yes" }],
+      },
+    };
+    expect(verdicts("judge", expectation, recorded())).toEqual([]);
+  });
+});

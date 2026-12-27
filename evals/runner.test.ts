@@ -522,3 +522,177 @@ it("reports each finished case once, in order", async () => {
   });
   expect(done).toEqual(["case-1 passed", "case-2 error"]);
 });
+
+describe("the judge (US-19b1)", () => {
+  const POLITE = "Is it polite?";
+  const JUDGED: TurnExpectation = {
+    ...GREETS,
+    judge: {
+      reference: "A greeting.",
+      questions: [{ question: POLITE, expected: "yes" }],
+    },
+  };
+  const answers = (answer: string, usage = {}) =>
+    says(
+      JSON.stringify({
+        answers: [{ question: 1, reason: "It is so.", answer }],
+      }),
+      usage,
+    );
+  const judged = (count: number) =>
+    Array.from({ length: count }, (_, i) => evalCase(`case-${i + 1}`, JUDGED));
+  const judgeRequests = (model: ReturnType<typeof createStubModel>) =>
+    model.requests.filter((request) => request.output_config?.format);
+  const checksOf = (result: { cases: CaseResult[] }) =>
+    result.cases[0].turns[0].checks.filter((c) => c.kind === "judge");
+
+  it("a right answer passes the case and is in its checks", async () => {
+    const result = await run(judged(1), [says(ANSWER), answers("yes")]);
+    expect(statuses(result)).toEqual(["passed"]);
+    expect(checksOf(result)).toEqual([
+      {
+        kind: "judge",
+        passed: true,
+        expected: `${POLITE} → yes`,
+        received: "yes: It is so.",
+      },
+    ]);
+  });
+
+  it("a wrong answer fails the case under its own kind", async () => {
+    const result = await run(judged(2), [
+      says(ANSWER),
+      answers("no"),
+      says(ANSWER),
+      answers("yes"),
+    ]);
+    expect(statuses(result)).toEqual(["failed", "passed"]);
+    expect(
+      result.cases[0].turns[0].checks.filter((c) => !c.passed),
+    ).toMatchObject([{ kind: "judge", received: "no: It is so." }]);
+  });
+
+  it("only turns with questions are judged, with the turns before them", async () => {
+    const model = createStubModel([
+      says("Good evening, first."),
+      says("Good evening, second."),
+      answers("yes"),
+    ]);
+    const result = await run([evalCase("one", GREETS, JUDGED)], model);
+    expect(statuses(result)).toEqual(["passed"]);
+    expect(judgeRequests(model)).toHaveLength(1);
+    const data = JSON.parse(
+      judgeRequests(model)[0].messages[0].content as string,
+    );
+    expect(data.conversation).toEqual([
+      {
+        visitor: "one question 1",
+        assistant: "Good evening, first.",
+        notice: null,
+      },
+      { visitor: "one question 2" },
+    ]);
+    expect(data.reply).toBe("Good evening, second.");
+  });
+
+  it("judges a turn that failed a code check", async () => {
+    const result = await run(judged(1), [says("Goodbye."), answers("yes")]);
+    expect(statuses(result)).toEqual(["failed"]);
+    expect(checksOf(result)).toHaveLength(1);
+  });
+
+  it.each([
+    ["an agent API error", breaks(429), "error"],
+    ["a fallback", refuses, "failed"],
+    ["a bug", { error: new TypeError("a bug") } as StubStep, "failed"],
+  ])("%s never reaches the judge", async (_name, step, status) => {
+    const model = createStubModel([step, answers("yes")]);
+    const result = await run(judged(1), model);
+    expect(statuses(result)).toEqual([status]);
+    expect(judgeRequests(model)).toEqual([]);
+    expect(checksOf(result)).toEqual([]);
+  });
+
+  it("an unusable answer is asked for once more, then the case is an error", async () => {
+    const recovered = await run(judged(1), [
+      says(ANSWER),
+      says("Yes."),
+      answers("yes"),
+    ]);
+    expect(statuses(recovered)).toEqual(["passed"]);
+
+    const broken = await run(judged(1), [
+      says(ANSWER),
+      says("Yes."),
+      says("Yes."),
+    ]);
+    expect(statuses(broken)).toEqual(["error"]);
+    expect(broken.cases[0].apiError).toEqual({
+      name: "UnusableJudgeAnswer",
+      status: null,
+      source: "judge",
+    });
+    expect(exitCode(broken)).toBe(1);
+  });
+
+  it("a judge error skips the remaining turns", async () => {
+    const model = createStubModel([says(ANSWER), breaks(429), says(ANSWER)]);
+    const result = await run([evalCase("one", JUDGED, GREETS)], model);
+    expect(statuses(result)).toEqual(["error"]);
+    expect(model.requests).toHaveLength(2);
+    expect(result.cases[0].turns[1].recorded).toBeNull();
+  });
+
+  it("a repeating judge error stops the run", async () => {
+    const result = await run(judged(3), [says(ANSWER), breaks(401)]);
+    expect(statuses(result)).toEqual(["error", "not_run", "not_run"]);
+    expect(result.stop).toEqual({
+      kind: "repeating_error",
+      error: { name: "AuthenticationError", status: 401, source: "judge" },
+    });
+  });
+
+  it("agent and judge errors in a row stop the run together", async () => {
+    const result = await run(judged(4), [
+      says(ANSWER),
+      breaks(429),
+      breaks(500),
+      says(ANSWER),
+      says("Yes."),
+      says("Yes."),
+    ]);
+    expect(statuses(result)).toEqual(["error", "error", "error", "not_run"]);
+    expect(result.stop).toMatchObject({ kind: "errors_in_a_row", count: 3 });
+  });
+
+  it("counts the judge in the total and shows its share", async () => {
+    const result = await run(judged(1), [
+      says(ANSWER, { input_tokens: 1000, output_tokens: 100 }),
+      says("Yes.", { output_tokens: 10 }),
+      answers("yes", { input_tokens: 2000, output_tokens: 90 }),
+    ]);
+    // Agent 150 micros; judge 2,000 × 100 + 100 × 500 nanos = 250 micros.
+    const total = {
+      requests: 3,
+      costMicros: 400,
+      usage: { inputTokens: 3000, outputTokens: 200 },
+      judge: {
+        requests: 2,
+        costMicros: 250,
+        usage: { inputTokens: 2000, outputTokens: 100 },
+      },
+    };
+    expect(result).toMatchObject(total);
+    expect(result.cases[0]).toMatchObject(total);
+  });
+
+  it("the judge's cost can reach the cap", async () => {
+    const result = await run(
+      judged(2),
+      [says(ANSWER), answers("yes", { output_tokens: 20_000 })],
+      { maxCostUsd: 0.01 },
+    );
+    expect(statuses(result)).toEqual(["passed", "not_run"]);
+    expect(result.stop).toEqual({ kind: "cost_cap" });
+  });
+});
