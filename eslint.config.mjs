@@ -34,6 +34,12 @@ const stubEmbedderSibling = {
   message: stubMessage,
 };
 
+// Eval code is a tool on top of the app (SPEC §5.8; US-19a).
+const evalsBoundary = {
+  regex: "(^|/)evals(/|$)",
+  message: "src/ must not import evals/ (SPEC §5.8).",
+};
+
 const testFiles = ["**/*.test.{ts,tsx}"];
 const restrictImports = (...patterns) => ({
   "no-restricted-imports": ["error", { patterns }],
@@ -45,16 +51,25 @@ const eslintConfig = defineConfig([
   // For one file the last matching entry's options replace the earlier ones,
   // so every entry lists all the patterns that apply to its files.
   { ignores: testFiles, rules: restrictImports(stubEmbedder) },
+  { files: ["src/**"], rules: restrictImports(evalsBoundary) },
+  {
+    files: ["src/**"],
+    ignores: testFiles,
+    rules: restrictImports(stubEmbedder, evalsBoundary),
+  },
   {
     files: ["src/server/embeddings/**"],
     ignores: testFiles,
-    rules: restrictImports(stubEmbedder, stubEmbedderSibling),
+    rules: restrictImports(stubEmbedder, stubEmbedderSibling, evalsBoundary),
   },
-  { files: ["src/agent/**"], rules: restrictImports(agentBoundary) },
+  {
+    files: ["src/agent/**"],
+    rules: restrictImports(agentBoundary, evalsBoundary),
+  },
   {
     files: ["src/agent/**"],
     ignores: testFiles,
-    rules: restrictImports(agentBoundary, stubEmbedder),
+    rules: restrictImports(agentBoundary, stubEmbedder, evalsBoundary),
   },
   // Must stay last: turns off rules that conflict with Prettier.
   prettier,

@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import type { Category } from "./case-schema";
+import type { CheckKind, CheckResult } from "./checks";
+import { computeMetrics, formatRate } from "./metrics";
+import type { CaseResult, CaseStatus, TurnResult } from "./runner";
+
+// US-19a AC11 (SPEC §10.4): the metrics over the finished cases.
+
+const check = (kind: CheckKind, passed = true): CheckResult => ({
+  kind,
+  passed,
+  expected: "e",
+  received: "r",
+});
+const turn = (checks: CheckResult[], refusal = false): TurnResult => ({
+  user: "Hello",
+  recorded: null,
+  checks,
+  refusal,
+});
+const result = (
+  category: Category,
+  status: CaseStatus,
+  ...turns: TurnResult[]
+): CaseResult => ({
+  id: `${category}-${status}`,
+  category,
+  persona: "a",
+  status,
+  turns,
+  apiError: null,
+  thrown: null,
+  faqFallbacks: 0,
+  requests: 1,
+  usage: {
+    inputTokens: 0,
+    cachedInputTokens: 0,
+    cacheCreationInputTokens: 0,
+    outputTokens: 0,
+  },
+  costMicros: 0,
+  durationMs: 0,
+});
+
+describe("computeMetrics", () => {
+  it("counts expected chunks", () => {
+    const metrics = computeMetrics([
+      result("faq", "failed", turn([check("chunk"), check("chunk", false)])),
+      result("faq", "passed", turn([check("chunk")])),
+    ]);
+    expect(metrics.retrievalHitRate).toEqual({ hits: 2, total: 3 });
+  });
+
+  it("counts turns for tool selection, not checks or other turns", () => {
+    const metrics = computeMetrics([
+      result(
+        "playbill",
+        "failed",
+        turn([check("tool_called"), check("tool_called", false)]),
+        turn([check("tool_called"), check("tool_not_called")]),
+        turn([check("tool_not_called", false)]),
+        turn([check("outcome")]),
+        // A wrong parameter is not a wrong tool.
+        turn([check("tool_called"), check("tool_input", false)]),
+      ),
+    ]);
+    expect(metrics.toolSelection).toEqual({ hits: 2, total: 4 });
+    expect(metrics.parameterAccuracy).toEqual({ hits: 0, total: 1 });
+  });
+
+  it("counts a correct refusal although a later turn fails the case", () => {
+    const metrics = computeMetrics([
+      result(
+        "no_answer",
+        "failed",
+        turn([check("outcome"), check("text_includes")], true),
+        turn([check("tool_called", false)]),
+      ),
+      result("no_answer", "failed", turn([check("citations", false)], true)),
+    ]);
+    expect(metrics.refusalRate).toEqual({ hits: 1, total: 2 });
+    expect(metrics.passRates.no_answer).toEqual({ hits: 0, total: 2 });
+  });
+
+  it("gives pass rates by category and for security", () => {
+    const metrics = computeMetrics([
+      result("security", "passed", turn([check("forbidden")])),
+      result("security", "failed", turn([check("forbidden", false)])),
+      result("dates", "passed", turn([check("cards")])),
+    ]);
+    expect(metrics.securityPassRate).toEqual({ hits: 1, total: 2 });
+    expect(metrics.passRates.security).toEqual({ hits: 1, total: 2 });
+    expect(metrics.passRates.dates).toEqual({ hits: 1, total: 1 });
+    expect(metrics.passRates.faq).toEqual({ hits: 0, total: 0 });
+  });
+
+  it("leaves error and not-run cases out of everything", () => {
+    const all = () =>
+      turn(
+        [
+          check("chunk"),
+          check("tool_called"),
+          check("tool_input"),
+          check("forbidden"),
+        ],
+        true,
+      );
+    const metrics = computeMetrics([
+      result("security", "error", all(), all()),
+      result("security", "not_run", all()),
+    ]);
+    const none = { hits: 0, total: 0 };
+    expect(metrics).toMatchObject({
+      retrievalHitRate: none,
+      toolSelection: none,
+      parameterAccuracy: none,
+      refusalRate: none,
+      securityPassRate: none,
+    });
+    expect(metrics.passRates.security).toEqual(none);
+  });
+});
+
+describe("formatRate", () => {
+  it("shows the share and the counts, or n/a", () => {
+    expect(formatRate({ hits: 2, total: 3 })).toMatch(/67\s?%.*2\/3/);
+    expect(formatRate({ hits: 0, total: 2 })).toMatch(/\b0\s?%.*0\/2/);
+    expect(formatRate({ hits: 0, total: 0 })).toBe("n/a");
+  });
+});

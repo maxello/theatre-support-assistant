@@ -17,7 +17,11 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
+          include: [
+            "src/**/*.test.{ts,tsx}",
+            "scripts/**/*.test.ts",
+            "evals/**/*.test.ts",
+          ],
           exclude: ["**/*.db.test.ts", "e2e/**", "**/node_modules/**"],
         },
       },

@@ -290,6 +290,9 @@ export interface HybridSearchOptions extends EmbedQueryOptions {
   // The query's vector, embedded by the caller with embedTexts (the reindex
   // check embeds before its lock). The agent path never sets it.
   queryVector?: readonly number[];
+  // Not strict: called when the search falls back to FTS, so the evals can
+  // mark it (US-19a). A throwing callback changes nothing.
+  onFallback?: () => void;
 }
 
 // Hybrid ranking. Not strict (the agent): any failure of the vector leg
@@ -326,12 +329,18 @@ export async function searchFaqHybrid(
     if (options.signal?.aborted) throw options.signal.reason;
     if (options.strict) throw error;
     logError("faq.hybrid", error);
+    try {
+      options.onFallback?.();
+    } catch (callbackError) {
+      logError("faq.on-fallback", callbackError);
+    }
     return searchFaqChunks(db, query, limit, options.version);
   }
 }
 
 export type FaqDataOptions =
-  { backend: "fts" } | { backend: "hybrid"; embedder: Embedder };
+  | { backend: "fts" }
+  | { backend: "hybrid"; embedder: Embedder; onFallback?: () => void };
 
 // FTS by default. The app takes its options from selectFaqBackend
 // (faq-backend.ts). Hybrid embeds under the chat's deadline and the tool
@@ -341,12 +350,13 @@ export function createFaqData(
   options: FaqDataOptions = { backend: "fts" },
 ): FaqData {
   if (options.backend === "hybrid") {
-    const { embedder } = options;
+    const { embedder, onFallback } = options;
     return {
       search: (query, limit, signal) =>
         searchFaqHybrid(db, embedder, query, limit, {
           signal,
           embedTimeoutMs: QUERY_EMBED_TIMEOUT_MS,
+          onFallback,
         }),
     };
   }

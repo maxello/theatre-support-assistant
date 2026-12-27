@@ -880,3 +880,66 @@ describe("faqVectorSimilarities (US-14b)", () => {
     TIMEOUT,
   );
 });
+
+describe("onFallback (US-19a)", () => {
+  // The evals mark a case whose hybrid search fell back to FTS.
+  const query = "cloakroom desk";
+  const search = (
+    embedder: Embedder,
+    onFallback: () => void,
+    signal = new AbortController().signal,
+  ) =>
+    createFaqData(db, { backend: "hybrid", embedder, onFallback }).search(
+      query,
+      FAQ_TOP_K,
+      signal,
+    );
+
+  it(
+    "Y17: is called once when the search falls back",
+    async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const onFallback = vi.fn();
+        const hits = await search(stub({ fail: "query" }), onFallback);
+        expect(hits).toEqual(await searchFaqChunks(db, query, FAQ_TOP_K));
+        expect(onFallback).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "Y18: is not called on success or after the caller's abort",
+    async () => {
+      const onFallback = vi.fn();
+      expect(ids(await search(stub(), onFallback))).toContain(ID.cloakroom);
+      const reason = new Error("turn deadline");
+      expect(
+        await rejection(search(stub(), onFallback, AbortSignal.abort(reason))),
+      ).toBe(reason);
+      expect(onFallback).not.toHaveBeenCalled();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "Y19: a throwing callback does not change the result",
+    async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const onFallback = vi.fn(() => {
+          throw new Error("callback broke");
+        });
+        const hits = await search(stub({ fail: "query" }), onFallback);
+        expect(hits).toEqual(await searchFaqChunks(db, query, FAQ_TOP_K));
+        expect(onFallback).toHaveBeenCalledTimes(1);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    TIMEOUT,
+  );
+});
