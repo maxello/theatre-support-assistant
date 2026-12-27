@@ -1,7 +1,7 @@
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic, { AnthropicError } from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { createStubModel } from "@/agent/model/stub";
-import type { ModelRequest } from "@/agent/model/types";
+import type { ChatModel, ModelRequest } from "@/agent/model/types";
 import { isRepeatingError, recordApiErrors } from "./api-errors";
 
 // US-19a, plan review change 1: an API failure is recorded as its name and
@@ -74,6 +74,59 @@ describe("recordApiErrors", () => {
 
   it("does not record an error that is not the SDK's", async () => {
     expect((await fail(new TypeError("a bug"))).take()).toBeNull();
+  });
+
+  describe("an error of our own callback", () => {
+    // As the SDK's stream does: a callback's error comes back as a bare
+    // AnthropicError, like a dropped connection.
+    const wrapping: ChatModel = {
+      async stream(_request, { onTextDelta, onUsage }) {
+        try {
+          onUsage?.({} as Parameters<NonNullable<typeof onUsage>>[0]);
+          onTextDelta("Hello");
+        } catch {
+          throw new AnthropicError("wrapped");
+        }
+        throw new AnthropicError("dropped");
+      },
+    };
+    const bug = () => {
+      throw new TypeError("a bug");
+    };
+    const call = (
+      { model }: ReturnType<typeof recordApiErrors>,
+      callbacks: { onTextDelta?: () => void; onUsage?: () => void },
+    ) =>
+      model
+        .stream(REQUEST, {
+          signal: new AbortController().signal,
+          onTextDelta: () => {},
+          ...callbacks,
+        })
+        .catch((error: unknown) => (error as Error).message);
+
+    it.each([
+      ["onTextDelta", { onTextDelta: bug }],
+      ["onUsage", { onUsage: bug }],
+    ])("%s: is not recorded, and the next call is", async (_name, broken) => {
+      const recording = recordApiErrors(wrapping);
+      expect(await call(recording, broken)).toBe("wrapped");
+      expect(recording.take()).toBeNull();
+      expect(await call(recording, {})).toBe("dropped");
+      expect(recording.take()).toEqual({
+        name: "AnthropicError",
+        status: null,
+      });
+    });
+
+    it("a bare AnthropicError without one is recorded", async () => {
+      const recording = recordApiErrors(wrapping);
+      expect(await call(recording, { onUsage: () => {} })).toBe("dropped");
+      expect(recording.take()).toEqual({
+        name: "AnthropicError",
+        status: null,
+      });
+    });
   });
 
   it("keeps the first error until it is taken, once", async () => {

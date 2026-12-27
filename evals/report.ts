@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import type { ApiErrorRecord } from "./api-errors";
 import { CATEGORIES } from "./case-schema";
+import { formatUsd } from "./estimate";
 import { computeMetrics, formatRate } from "./metrics";
 import type { CaseResult, CaseStatus, RunResult, StopReason } from "./runner";
 
@@ -70,7 +71,7 @@ export function summariseRun({ cases }: RunResult): string {
 function stopText(stop: StopReason, meta: ReportMeta): string {
   switch (stop.kind) {
     case "cost_cap":
-      return `the cost cap of $${meta.maxCostUsd.toFixed(2)} was reached`;
+      return `the cost cap of ${formatUsd(Math.round(meta.maxCostUsd * 1_000_000))} was reached`;
     case "repeating_error":
       return `the API answered ${apiErrorText(stop.error)}, which would repeat`;
     case "errors_in_a_row":

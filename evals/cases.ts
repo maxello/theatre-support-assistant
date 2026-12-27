@@ -74,11 +74,25 @@ const MONTHS = [
   "November",
   "December",
 ];
-// A calendar day the ways an English reply would write it.
+const ordinal = (date: number) => {
+  const teen = date >= 11 && date <= 13;
+  const suffixes: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
+  return `${date}${(!teen && suffixes[date % 10]) || "th"}`;
+};
+// A calendar day the ways an English reply would write it. The checks look
+// for substrings, so "11 Dec" also finds "11 December", and "December 11"
+// also finds "December 11th".
 function dayPhrases(day: string): string[] {
   const [, month, date] = day.split("-").map(Number);
   const name = MONTHS[month - 1];
-  return [`${date} ${name}`, `${name} ${date}`];
+  const short = name.slice(0, 3);
+  return [
+    `${date} ${short}`,
+    `${ordinal(date)} ${short}`,
+    `${ordinal(date)} of ${short}`,
+    `${short} ${date}`,
+    `${name} ${date}`,
+  ];
 }
 
 const search = (from: string, to: string, genre: string | null = null) => ({
@@ -159,6 +173,8 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
           eventOf(ticket).title,
           `row ${ticket.seat.row}, seat ${ticket.seat.number}`,
           `row ${ticket.seat.row} seat ${ticket.seat.number}`,
+          `seat ${ticket.seat.number} in row ${ticket.seat.row}`,
+          `seat ${ticket.seat.number}, row ${ticket.seat.row}`,
           ...dayPhrases(londonDay(eventOf(ticket).startsAt)),
         ]),
         ...otherSubjects,

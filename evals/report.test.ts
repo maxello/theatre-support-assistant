@@ -196,6 +196,15 @@ describe("renderMarkdown", () => {
     expect(markdown).toMatch(reason);
   });
 
+  it("shows a cost cap below a cent, the same everywhere", () => {
+    const markdown = renderMarkdown(
+      { ...META, maxCostUsd: 0.002 },
+      runOf([good, notRun], { kind: "cost_cap" }),
+    );
+    expect(markdown).toContain("cost cap of $0.0020 was reached");
+    expect(markdown).not.toMatch(/\$0\.00(?!\d)/);
+  });
+
   it("shows failed checks with expected and received, escaped", () => {
     const markdown = renderMarkdown(META, runOf([failed]));
     expect(markdown).toContain("one of: a \\| b");

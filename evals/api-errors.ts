@@ -23,11 +23,33 @@ export function recordApiErrors(model: ChatModel): RecordingModel {
   return {
     model: {
       async stream(request, options) {
+        // The SDK's stream wraps an error thrown by a callback in a bare
+        // AnthropicError, as it does a dropped connection, so our own bugs are
+        // noticed here, where they are thrown.
+        let callbackFailed = false;
+        const watched =
+          <T>(callback: (value: T) => void) =>
+          (value: T) => {
+            try {
+              callback(value);
+            } catch (error) {
+              callbackFailed = true;
+              throw error;
+            }
+          };
         try {
-          return await model.stream(request, options);
+          return await model.stream(request, {
+            ...options,
+            onTextDelta: watched(options.onTextDelta),
+            onUsage: options.onUsage && watched(options.onUsage),
+          });
         } catch (error) {
           // After an abort the error is runAgent's own deadline, not the API's.
-          if (error instanceof AnthropicError && !options.signal.aborted) {
+          if (
+            error instanceof AnthropicError &&
+            !options.signal.aborted &&
+            !callbackFailed
+          ) {
             first ??= {
               // The SDK's classes leave `name` as "Error".
               name: error.constructor.name,
