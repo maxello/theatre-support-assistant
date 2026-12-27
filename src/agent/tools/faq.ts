@@ -60,12 +60,6 @@ export function sanitizeFaqQuery(query: string): string {
 // No dates: part of the cached prefix.
 const SEARCH_FAQ_DESCRIPTION = `Searches the theatre's house rules and visitor information and returns up to ${FAQ_TOP_K} matching passages, best match first, each with its id, section path and text. Use it for questions about policies and services: ticket returns, late arrival, the cloakroom, parking, dress code, age limits, accessibility and similar. Do not use it for the playbill, the visitor's own tickets, seats, availability or prices: use search_events, get_my_tickets, get_seat_info and get_availability for those. Parameter: query is one self-contained question in English, whatever language the visitor writes in, naming the topic (for example "Can I return a ticket I cannot use?", not "and that one?"). An empty result means the house rules do not cover the question.`;
 
-// Appended by the core after the tool results when there are citable chunks
-// (Decision log "Bot mistakes of the eval baseline"; SPEC §6.4 item 2). It
-// must agree with the Language rules of the prompt and leaves out the
-// disclaimer's English wording, which the model could copy.
-const SEARCH_FAQ_NOTE = `Note: when your reply is in a language other than English and relies on these results, end it with the disclaimer that the Language rules describe, written in the reply language, unless one of your earlier replies in this conversation already has it, in any language. Never write the disclaimer in English in a reply in another language. Write no disclaimer in an English reply or in a reply that says the house rules do not cover the question.`;
-
 export function createFaqTools(data: FaqData): AnyAgentTool[] {
   return [
     defineTool({
@@ -84,7 +78,6 @@ export function createFaqTools(data: FaqData): AnyAgentTool[] {
           sectionPath: hit.sectionPath.join(" > "),
           quote: hit.text,
         })),
-      resultNote: SEARCH_FAQ_NOTE,
       forModel: {
         schema: SearchFaqModelView,
         view: (output: z.output<typeof SearchFaqOutput>) => ({

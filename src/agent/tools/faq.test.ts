@@ -302,43 +302,10 @@ describe("search_faq citations (US-11b)", () => {
   });
 });
 
-// Decision log "Bot mistakes of the eval baseline" (5) (SPEC §6.4 item 2):
-// the fixed note the core appends after the results when there are citable
-// chunks. Key phrases only.
+// Decision log "Bot mistakes: the disclaimer note goes" (1): the disclaimer
+// rule is in the prompt only.
 describe("search_faq result note", () => {
-  const tool = toolOf(fakeData());
-  const note = (tool.resultNote ?? "").toLowerCase();
-
-  it("FN1: declares the note: the disclaimer once, in the reply language, on a non-English reply that relies on the results", () => {
-    expect(tool.resultNote).toBeDefined();
-    expect(note).toMatch(
-      /in a language other than english and relies on these results, end it with the disclaimer[^.]*written in the reply language, unless one of your earlier replies in this conversation already has it, in any language/,
-    );
-    expect(note).not.toMatch(/[0-9]/);
-  });
-
-  it("FN2: none in an English reply or in one that says the rules do not cover the question", () => {
-    expect(note).toMatch(
-      /no disclaimer in an english reply or in a reply that says the house rules do not cover the question/,
-    );
-  });
-
-  it("FN3: does not repeat the English wording of the disclaimer", () => {
-    expect(tool.resultNote).toBeDefined();
-    for (const words of [
-      "officially supported",
-      "imprecise",
-      "english source",
-      "important conditions",
-    ]) {
-      expect(note, words).not.toContain(words);
-    }
-  });
-
-  // Decision log "Bot mistakes: first runs after the fix" (3).
-  it("FN4: never in English in a reply in another language", () => {
-    expect(note).toContain(
-      "never write the disclaimer in english in a reply in another language.",
-    );
+  it("FN1: declares none", () => {
+    expect(toolOf(fakeData()).resultNote).toBeUndefined();
   });
 });

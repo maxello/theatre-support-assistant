@@ -28,12 +28,11 @@
 // emitted after its cards, right before `done`; any other id, or a broken
 // marker, flags the reply `unsourced`. A fallback has neither.
 //
-// Result notes (Decision log "Playbill lead-in reminder", "Bot mistakes of
-// the eval baseline"): a tool may declare one fixed note. A tool-results
-// message with a successful call of that tool that produced at least one card
-// or one citable chunk gets the note once, after the tool_result blocks and
-// before the reply language reminder, which stays last. Never stored; the
-// system prompt and tool definitions are unchanged.
+// Result notes (Decision log "Playbill lead-in reminder"): a tool may declare
+// one fixed note. A tool-results message with a successful call of that tool
+// that produced at least one card gets the note once, after the tool_result
+// blocks and before the reply language reminder, which stays last. Never
+// stored; the system prompt and tool definitions are unchanged.
 //
 // Turn data (US-15a; SPEC §6.3): a tool with effects gets the conversation,
 // the client message id, the visitor's message and the call's ordinal among
@@ -458,8 +457,7 @@ export async function runAgent(
     record: ToolCallRecord;
     cards: CardEvent[];
     sources: StoredCitation[];
-    // The tool's result note, when this call succeeded with a card
-    // or a citable chunk.
+    // The tool's result note, when this call succeeded with cards.
     note: string | null;
     // A turn-ending call that succeeded: what it stored, and the turn it
     // was given (US-16a).
@@ -508,9 +506,9 @@ export async function runAgent(
         },
         cards: error ? [] : cards,
         sources: error ? [] : sources,
-        // This call's own cards and chunks, before the turn-level dedup.
+        // This call's own cards, before the turn-level dedup.
         note:
-          !error && (cards.length > 0 || sources.length > 0)
+          !error && cards.length > 0
             ? (toolsByName.get(block.name)?.resultNote ?? null)
             : null,
       };

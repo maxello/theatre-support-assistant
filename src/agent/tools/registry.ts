@@ -86,9 +86,8 @@ export interface AgentTool<I extends z.ZodType, O extends z.ZodType> {
   // (US-7a), validated with `schema`; cards still use the full output.
   forModel?: { schema: z.ZodType; view(output: z.output<O>): unknown };
   // A fixed text the core appends after the tool results when a successful
-  // call of this tool produced at least one card or one citable chunk
-  // (Decision log "Playbill lead-in reminder", "Bot mistakes of the eval
-  // baseline"). Never stored; not part of the tool definition.
+  // call of this tool produced at least one card (Decision log "Playbill
+  // lead-in reminder"). Never stored; not part of the tool definition.
   resultNote?: string;
   // A fixed text the core sends instead of any fallback when a call of this
   // tool succeeded in the turn (US-15a): its effect stands, so the visitor
