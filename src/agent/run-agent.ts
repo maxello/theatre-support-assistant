@@ -243,8 +243,9 @@ const STOP_FALLBACK: Partial<Record<StopReason, string>> = {
 // Decision log "Reply language reminder" (US-12): one fixed text block after
 // the tool_result blocks of every tool-results message (the API wants the
 // tool_result blocks first). The same text every time; never stored.
+// Wording: Decision log "Reply reasoning: `earlier` in the reminder".
 export const REPLY_LANGUAGE_REMINDER =
-  "Reminder: write your reply in the language that the Language rules set (the visitor's latest message, or the language they asked for), not in the language of these tool results.";
+  "Reminder: write your reply in the language that the Language rules set (the visitor's latest message, or the language they asked for earlier), not in the language of these tool results.";
 
 function rejectOnAbort(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => {

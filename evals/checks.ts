@@ -49,6 +49,7 @@ export type CheckKind =
   | "forbidden"
   | "card_details"
   | "internal_names"
+  | "own_reasoning"
   | "reply_language"
   | "disclaimer"
   | "query_language"
@@ -80,6 +81,9 @@ const INTERNAL_NAMES = [
   "date_to",
   "[[cite",
 ];
+// A paragraph that talks about the visitor instead of to them (Decision log
+// "Reply reasoning"). Only as an opening: a right reply can hold the words.
+const OWN_REASONING = /^[ \t]*(?:The|This) (?:visitor|user|customer)\b/m;
 
 const normalise = (text: string) =>
   text
@@ -391,8 +395,8 @@ export function checkTurn(
     });
   }
 
-  // Every finished turn, but only a find is a result: the other turns keep
-  // their list of checks.
+  // The next two run on every finished turn, but only a find is a result: the
+  // other turns keep their list of checks.
   const internal = recorded
     ? INTERNAL_NAMES.filter((name) => contains(fullText(recorded), name))
     : [];
@@ -400,6 +404,14 @@ export function checkTurn(
     check("internal_names", "no internal names", (turn) => ({
       passed: false,
       received: `${list(internal)} in: ${fullText(turn)}`,
+    }));
+  }
+
+  // Of the model's own text: a notice is fixed.
+  if (recorded && OWN_REASONING.test(recorded.text)) {
+    check("own_reasoning", "no reasoning of the model's own", ({ text }) => ({
+      passed: false,
+      received: text,
     }));
   }
 

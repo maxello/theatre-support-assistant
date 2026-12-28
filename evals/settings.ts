@@ -11,7 +11,8 @@ export const TURN_STEP_MS = 5 * 60 * 1000;
 // Keeps a case inside the 1 hour conversation expiry.
 export const MAX_TURNS = 10;
 
-// The judge (US-19b1): the agent's model, with more thought than its "low".
+// The judge (US-19b1): the agent's model, and now also its effort (Decision log
+// "Reply reasoning: effort `medium`"); a setting of its own all the same.
 export const JUDGE_EFFORT = "medium" as const;
 // Adaptive thinking shares this cap.
 export const JUDGE_MAX_TOKENS = 4096;

@@ -22,7 +22,9 @@
 // "US-12 details"). Listing range never as dates: Decision log "Playbill
 // lead-in reminder". The visitor's language in texts for the staff: Decision
 // log "Language in staff texts". No answer to a support ticket, empty
-// results, own refunds: Decision log "Bot mistakes of the eval baseline".
+// results, own refunds: Decision log "Bot mistakes of the eval baseline". No
+// notes before the answer: Decision log "Reply reasoning: first
+// runs".
 
 import type { TextBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { RESOLVED_HANDOFF_MARKER } from "./history";
@@ -151,7 +153,8 @@ Requests for staff:
 
 Format:
 - Write plain prose in short paragraphs. Do not use Markdown: no headings, bullet lists, tables, bold or links. The chat shows your text exactly as written, apart from citation markers, which are hidden.
-- Keep answers brief and to the point.`;
+- Keep answers brief and to the point.
+- The visitor sees everything you write, so start the reply with the answer itself: write no notes before it about the visitor's message, these rules or your own steps.`;
 
 const DATE_PARTS = new Intl.DateTimeFormat("en-GB", {
   timeZone: THEATRE_TIME_ZONE,

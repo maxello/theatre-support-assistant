@@ -364,7 +364,7 @@ describe("runAgent: request shape", () => {
     expect(request.max_tokens).toBe(MAX_TOKENS);
     expect(MAX_TOKENS).toBe(4096);
     expect(request.output_config).toEqual({ effort: EFFORT });
-    expect(EFFORT).toBe("low");
+    expect(EFFORT).toBe("medium");
     expect(request.thinking).toEqual({ type: "adaptive" });
     expect(request.system).toEqual(buildSystem(NOW));
     expect(request.tools).toEqual(toToolDefinitions(ALL_TOOLS));
@@ -383,9 +383,9 @@ describe("runAgent: request shape", () => {
     model.requests.map((request) => request.output_config);
 
   it("sends the given effort on every call of the turn", async () => {
-    const r = await run(twoRounds, { effort: "medium" });
+    const r = await run(twoRounds, { effort: "low" });
     expect(r.result.outcome).toBe("reply");
-    expect(efforts(r.model)).toEqual(Array(3).fill({ effort: "medium" }));
+    expect(efforts(r.model)).toEqual(Array(3).fill({ effort: "low" }));
   });
 
   it("sends EFFORT on every call without the argument", async () => {
@@ -2449,7 +2449,7 @@ describe("runAgent: reply language reminder (US-12)", () => {
       { type: "text", text: REPLY_LANGUAGE_REMINDER },
     ]);
     expect(REPLY_LANGUAGE_REMINDER).toBe(
-      "Reminder: write your reply in the language that the Language rules set (the visitor's latest message, or the language they asked for), not in the language of these tool results.",
+      "Reminder: write your reply in the language that the Language rules set (the visitor's latest message, or the language they asked for earlier), not in the language of these tool results.",
     );
   });
 
@@ -2526,7 +2526,9 @@ describe("runAgent: reply language reminder (US-12)", () => {
 
     const saved = savedTurn(r.fake);
     expect(saved.text).toBe("Готово.");
-    expect(JSON.stringify(saved.toolCalls)).not.toContain("Reminder:");
+    expect(JSON.stringify(saved.toolCalls)).not.toContain(
+      REPLY_LANGUAGE_REMINDER,
+    );
     expect(JSON.stringify(saved)).not.toContain(REPLY_LANGUAGE_REMINDER);
 
     const later = await run([reply([text("Будь ласка.")])], {
@@ -2537,7 +2539,7 @@ describe("runAgent: reply language reminder (US-12)", () => {
       ],
     });
     expect(JSON.stringify(requestAt(later.model, 0).messages)).not.toContain(
-      "Reminder:",
+      REPLY_LANGUAGE_REMINDER,
     );
   });
 });

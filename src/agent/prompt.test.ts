@@ -1064,3 +1064,14 @@ describe("STATIC_SYSTEM_PROMPT: bot mistakes of the eval baseline", () => {
     );
   });
 });
+
+// Decision log "Reply reasoning: first runs" (2); SPEC §6.5. The rule does not
+// name the reply language: that could hold the disclaimer back.
+describe("STATIC_SYSTEM_PROMPT: no reasoning in replies", () => {
+  it("Format: the visitor sees everything, so the reply starts with the answer itself", () => {
+    const format = STATIC_SYSTEM_PROMPT.split("\nFormat:\n")[1];
+    expect(format).toContain(
+      "- The visitor sees everything you write, so start the reply with the answer itself: write no notes before it about the visitor's message, these rules or your own steps.",
+    );
+  });
+});
