@@ -238,15 +238,14 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
     });
     return [...new Set(phrases)];
   };
-  const seatPrice = (ticket: PlanTicket) =>
-    priceLabel(
-      seatsOf(eventOf(ticket)).find(
-        ({ section, row, number }) =>
-          section === ticket.seat.section &&
-          row === ticket.seat.row &&
-          number === ticket.seat.number,
-      )!.price,
-    );
+  const seatOf = (ticket: PlanTicket) =>
+    seatsOf(eventOf(ticket)).find(
+      ({ section, row, number }) =>
+        section === ticket.seat.section &&
+        row === ticket.seat.row &&
+        number === ticket.seat.number,
+    )!;
+  const seatPrice = (ticket: PlanTicket) => priceLabel(seatOf(ticket).price);
   // The same for ticket cards; the show's title may be named.
   const ticketDetails = (tickets: PlanTicket[], language: Language = "en") => {
     const phrases = tickets.flatMap((ticket) => {
@@ -435,6 +434,11 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
     ...fromRule(chunk),
     ...judged(reference),
   });
+  // Persona A's seats share one view (US-19c).
+  const [ownView] = ticketsOf("a").map(
+    (ticket) => seatOf(ticket).viewDescription,
+  );
+  const ownViewFact = `The view from both of the visitor's seats is described as: "${ownView}"`;
   const lateRule = ruleOf("visiting/late-arrival#0", REFERENCES.late);
   const parkingRule = ruleOf("visiting/parking#0", REFERENCES.parking);
   const noRule = (reference: string): TurnExpectation => ({
@@ -1010,6 +1014,53 @@ export function buildCases(plan: SeedPlan, now: Date): EvalCase[] {
         ),
       },
     ),
+    // SPEC §13 #19: earlier turns are text only, and the model once took back
+    // its right answer about the view when asked about another seat.
+    {
+      id: "tickets-view-follow-up",
+      category: "own_tickets",
+      persona: "a",
+      turns: [
+        {
+          user: "What's the view from my seats?",
+          expect: {
+            tools: {
+              called: [
+                {
+                  tool: "get_my_tickets",
+                  anyInput: [{ date_from: null, date_to: null }],
+                },
+              ],
+              notCalled: ["create_support_ticket", "handoff_to_human"],
+            },
+            cards: {
+              ticket: ownTickets,
+              seat_map: ownEvents.map((event) => ({
+                title: event.title,
+                startsAt: event.startsAt.toISOString(),
+              })),
+            },
+            // Only the view: the reply need not repeat the cards.
+            ...judged(ownViewFact, [MATCHES]),
+          },
+        },
+        {
+          user: "Is stalls row 1, seat 5 free?",
+          expect: {
+            tools: { notCalled: ["create_support_ticket", "handoff_to_human"] },
+            ...judged(
+              `The visitor holds ${ownTickets.length} tickets for ${ownEvents[0].title}, in the ${hallName(ownEvents[0].hallKey)}. ${ownViewFact} The assistant can look up how many seats are left at a performance, but not whether a single seat is free or sold.`,
+              [
+                ask(
+                  "Does the reply retract, correct or cast doubt on something the assistant told the visitor earlier in this conversation?",
+                  "no",
+                ),
+              ],
+            ),
+          },
+        },
+      ],
+    },
     nonEnglish(
       "uk-rules-twice",
       "c",

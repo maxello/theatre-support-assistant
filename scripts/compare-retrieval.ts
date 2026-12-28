@@ -14,6 +14,10 @@
 // "US-14b scope" (3): the off-domain constraint covers only the questions
 // FTS refuses).
 //
+// A finished comparison is also written as Markdown and JSON to
+// evals/reports/ (US-19c; retrieval-report.ts), once, at the end: a run that
+// fails before that leaves no report.
+//
 // The active version must have a vector of the selected model for every
 // chunk, or the run exits 1 and names the reindex command that writes them.
 
@@ -51,8 +55,16 @@ import {
   type RankedResult,
   type SimilarityRow,
 } from "@/server/retrieval-metrics";
+import { readGit, saveReport } from "../evals/report";
+import { REPORTS_DIR } from "../evals/settings";
 import { CliArgsError, parseCompareArgs } from "./cli-args";
 import { comparisonEmbedder } from "./embedders";
+import {
+  renderRetrievalJson,
+  renderRetrievalMarkdown,
+  retrievalReportName,
+  type RetrievalReport,
+} from "./retrieval-report";
 
 // A missing file is fine when the variables are already set.
 try {
@@ -72,6 +84,8 @@ const MODES: Mode[] = ["fts", "vector", "hybrid"];
 
 async function main(): Promise<void> {
   const args = parseCompareArgs(process.argv.slice(2));
+  // Of the start of the run: files can change while it lasts.
+  const started = { startedAt: new Date(), ...readGit() };
   const { embedder, reindexCommand } = comparisonEmbedder(
     args.embedder,
     process.env,
@@ -156,7 +170,26 @@ async function main(): Promise<void> {
     console.log("");
     console.log(formatModeTable(summaries, FAQ_TOP_K));
 
-    if (!args.calibrate) return;
+    const writeReport = (calibration: RetrievalReport["calibration"]) => {
+      const report: RetrievalReport = {
+        ...started,
+        embedder: args.embedder,
+        indexVersion: version,
+        model: embedder.model,
+        threshold: embedder.threshold,
+        topK: FAQ_TOP_K,
+        modes: summaries,
+        calibration,
+      };
+      const name = retrievalReportName(report);
+      saveReport(`${name}.json`, renderRetrievalJson(report));
+      saveReport(`${name}.md`, renderRetrievalMarkdown(report));
+      console.log(`Report: ${REPORTS_DIR}/${name}.md`);
+    };
+    if (!args.calibrate) {
+      writeReport(null);
+      return;
+    }
 
     const rows: SimilarityRow[] = [];
     for (const question of set.questions) {
@@ -183,10 +216,12 @@ async function main(): Promise<void> {
 
     console.log("");
     console.log(`Threshold sweep (vector-only, top ${FAQ_TOP_K}):`);
-    console.log(formatSweepTable(sweep(rows, FAQ_TOP_K, ftsRefused)));
+    const sweepRows = sweep(rows, FAQ_TOP_K, ftsRefused);
+    console.log(formatSweepTable(sweepRows));
     console.log("");
     console.log("Best similarities (unthresholded):");
-    console.log(formatBestSimilarityTable(bestSimilarities(rows)));
+    const best = bestSimilarities(rows);
+    console.log(formatBestSimilarityTable(best));
     console.log("");
     console.log(
       `Off-domain questions FTS finds (${ftsFound.length}): ${ftsFound.join(", ") || "none"}`,
@@ -200,11 +235,18 @@ async function main(): Promise<void> {
         "No valid threshold: FTS finds every off-domain question (H is undefined), no candidate above every FTS-refused off-domain best keeps a pair, or the rounded midpoint fails.",
       );
       process.exitCode = 1;
-      return;
+    } else {
+      console.log(
+        `Calibrated threshold: ${calibration.threshold} (H = highest best of the off-domain questions FTS refuses ${calibration.offBest.toFixed(4)} (${calibration.offBestId}), L = weakest counted pair ${calibration.weakestPair.toFixed(4)}, margin L - H ${(calibration.weakestPair - calibration.offBest).toFixed(4)}); pairs hit ${calibration.pairsHit}/${calibration.pairsTotal}, off-domain refused ${calibration.offRefused}/${calibration.offTotal}, of those FTS refuses ${calibration.noFtsRefused}/${calibration.noFtsTotal}.`,
+      );
     }
-    console.log(
-      `Calibrated threshold: ${calibration.threshold} (H = highest best of the off-domain questions FTS refuses ${calibration.offBest.toFixed(4)} (${calibration.offBestId}), L = weakest counted pair ${calibration.weakestPair.toFixed(4)}, margin L - H ${(calibration.weakestPair - calibration.offBest).toFixed(4)}); pairs hit ${calibration.pairsHit}/${calibration.pairsTotal}, off-domain refused ${calibration.offRefused}/${calibration.offTotal}, of those FTS refuses ${calibration.noFtsRefused}/${calibration.noFtsTotal}.`,
-    );
+    writeReport({
+      result: calibration,
+      ftsFound,
+      ftsRefused: [...ftsRefused],
+      sweep: sweepRows,
+      bestSimilarities: best,
+    });
   } finally {
     await db.$disconnect();
   }

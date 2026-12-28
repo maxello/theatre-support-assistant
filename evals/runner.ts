@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { StoredCard } from "@/agent/events";
 import type { ChatModel } from "@/agent/model/types";
 import { runAgent, type AgentUsage } from "@/agent/run-agent";
+import type { Effort } from "@/agent/settings";
 import { costMicros } from "@/server/limits/cost";
 import {
   isRepeatingError,
@@ -84,6 +85,8 @@ export interface RunOptions {
   model: ChatModel;
   now: Date;
   maxCostUsd: number;
+  // The agent's effort, never the judge's; the core's EFFORT by default.
+  effort?: Effort;
   onCaseDone?: (result: CaseResult) => void;
 }
 
@@ -130,7 +133,11 @@ async function runTurn(
   environment: EvalEnvironment,
   model: ChatModel,
   opened: OpenedCase,
-  { user, turnNow }: { user: string; turnNow: Date },
+  {
+    user,
+    turnNow,
+    effort,
+  }: { user: string; turnNow: Date; effort: Effort | undefined },
   calls: AgentUsage[],
 ): Promise<RecordedTurn> {
   const { conversationId, userId } = opened;
@@ -153,6 +160,7 @@ async function runTurn(
       clientMessageId,
       now: turnNow,
       model,
+      effort,
     },
     {
       store: environment.store,
@@ -209,7 +217,7 @@ async function runCase(
         environment,
         recording.model,
         opened,
-        { user: turn.user, turnNow },
+        { user: turn.user, turnNow, effort: options.effort },
         agentCalls,
       );
       recorded.push(done);

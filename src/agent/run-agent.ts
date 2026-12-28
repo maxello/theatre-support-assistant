@@ -85,12 +85,14 @@ import type { ChatModel, ModelRequest } from "./model/types";
 import { buildSystem } from "./prompt";
 import {
   EFFORT,
+  EFFORTS,
   HANDOFF_SETTLE_MS,
   MAX_ITERATIONS,
   MAX_TOKENS,
   MODEL_ID,
   TOOL_TIMEOUT_MS,
   TURN_DEADLINE_MS,
+  type Effort,
 } from "./settings";
 import type { ConversationStore, ToolCallRecord } from "./store";
 import {
@@ -111,6 +113,8 @@ export interface RunAgentArgs {
   clientMessageId?: string;
   now: Date;
   model: ChatModel;
+  // Defaults to EFFORT. Only the evals set it (US-19c), never the HTTP layer.
+  effort?: Effort;
 }
 
 export interface RunAgentDeps {
@@ -165,6 +169,7 @@ const ArgsSchema = z.object({
   model: z.custom<ChatModel>(
     (model) => typeof (model as ChatModel | null)?.stream === "function",
   ),
+  effort: z.enum(EFFORTS).optional(),
 });
 
 class TurnAbortedError extends Error {
@@ -269,7 +274,7 @@ export async function runAgent(
   deps: RunAgentDeps,
 ): Promise<AgentResult> {
   ArgsSchema.parse(args);
-  const { userId, conversationId, now, model } = args;
+  const { userId, conversationId, now, model, effort = EFFORT } = args;
   const clock = deps.clock ?? (() => performance.now());
   const startTick = clock();
   const elapsedNow = () => new Date(now.getTime() + (clock() - startTick));
@@ -605,7 +610,7 @@ export async function runAgent(
         model: MODEL_ID,
         max_tokens: MAX_TOKENS,
         thinking: { type: "adaptive" },
-        output_config: { effort: EFFORT },
+        output_config: { effort },
         system,
         ...(toolDefinitions.length > 0 ? { tools: toolDefinitions } : {}),
         messages,

@@ -95,6 +95,55 @@ describe("--calibrate-judge (US-19b1)", () => {
   });
 });
 
+describe("--effort (US-19c)", () => {
+  it.each(["low", "medium"])(
+    "reads %s, alone and with every filter",
+    (effort) => {
+      expect(parseEvalArgs(["--effort", effort])).toMatchObject({ effort });
+      expect(
+        parseEvalArgs([
+          `--effort=${effort}`,
+          "--max-cost=0.2",
+          "--category=faq",
+          "--ids=faq-one",
+        ]),
+      ).toEqual({
+        maxCostUsd: 0.2,
+        categories: ["faq"],
+        ids: ["faq-one"],
+        calibrateJudge: false,
+        effort,
+      });
+    },
+  );
+
+  it("is undefined without the flag", () => {
+    expect(parseEvalArgs([]).effort).toBeUndefined();
+  });
+
+  it.each(["high", "LOW", "", "low,medium"])("refuses --effort=%s", (value) => {
+    const parse = () => parseEvalArgs([`--effort=${value}`]);
+    expect(parse).toThrow(CliArgsError);
+    expect(parse).toThrow(/--effort .*low or medium/);
+  });
+
+  it.each([
+    ["at the end", ["--effort"]],
+    ["before another flag", ["--effort", "--ids", "faq-one"]],
+  ])("refuses a missing value %s", (_name, argv) => {
+    const parse = () => parseEvalArgs(argv);
+    expect(parse).toThrow(CliArgsError);
+    expect(parse).toThrow("--effort");
+    expect(parse).not.toThrow(/unknown option/i);
+  });
+
+  it("does not go with --calibrate-judge, which runs no agent", () => {
+    const parse = () => parseEvalArgs(["--calibrate-judge", "--effort", "low"]);
+    expect(parse).toThrow(CliArgsError);
+    expect(parse).toThrow(/--calibrate-judge.*--effort/);
+  });
+});
+
 describe("selectCases", () => {
   it("takes every case without filters, in order", () => {
     expect(select()).toEqual(["faq-one", "faq-two", "dates-one", "abuse-one"]);

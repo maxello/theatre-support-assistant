@@ -3,8 +3,6 @@
 // the exit code; the order of a run and every message are there. The model is
 // always Anthropic: no stub can be selected.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { createAnthropicModel } from "@/agent/model/anthropic";
 import { getDb } from "@/db/client";
 import { readRetrievalChecks } from "@/db/kb/checks";
@@ -27,9 +25,9 @@ import {
 import { measureSizes } from "./estimate";
 import { main, type MainDeps } from "./main";
 import { prepareDatabase, runMigrations } from "./prepare";
-import { readGit } from "./report";
+import { readGit, saveReport } from "./report";
 import { runCases } from "./runner";
-import { EVAL_NOW, REPORTS_DIR } from "./settings";
+import { EVAL_NOW } from "./settings";
 
 const deps: MainDeps = {
   buildCases: () => buildCases(planSeed(EVAL_NOW), EVAL_NOW),
@@ -84,10 +82,7 @@ const deps: MainDeps = {
     }),
   git: readGit,
   clock: () => new Date(),
-  writeReport: async (fileName, content) => {
-    mkdirSync(REPORTS_DIR, { recursive: true });
-    writeFileSync(path.join(REPORTS_DIR, fileName), content);
-  },
+  writeReport: async (fileName, content) => saveReport(fileName, content),
   print: (line) => console.log(line),
 };
 

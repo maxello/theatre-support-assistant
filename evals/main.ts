@@ -3,7 +3,7 @@
 // before the confirmation connects or costs money. evals/run.ts wires the
 // real parts; tests inject their own.
 
-import { EFFORT, MODEL_ID } from "@/agent/settings";
+import { EFFORT, MODEL_ID, type Effort } from "@/agent/settings";
 import { KbChecksError } from "@/db/kb/checks";
 import { KbFormatError } from "@/db/kb/chunk";
 import { EmbedderOutputError } from "@/server/embeddings/embedder";
@@ -72,6 +72,7 @@ export interface MainDeps {
     cases: EvalCase[];
     now: Date;
     maxCostUsd: number;
+    effort: Effort;
     onCaseDone: (result: CaseResult) => void;
   }): Promise<RunResult>;
   // The judge alone, on the labelled replies: no agent, no database.
@@ -160,7 +161,7 @@ async function run(argv: readonly string[], deps: MainDeps): Promise<0 | 1> {
   const { faqBackend } = deps.loadEnv();
   if (args.calibrateJudge) return calibrate(args.maxCostUsd, deps);
   const cases = selectCases(parseCases(deps.buildCases()), args);
-  const { maxCostUsd } = args;
+  const { maxCostUsd, effort = EFFORT } = args;
 
   const userTurns = cases.reduce((sum, { turns }) => sum + turns.length, 0);
   const judgedTurns = cases
@@ -177,6 +178,7 @@ async function run(argv: readonly string[], deps: MainDeps): Promise<0 | 1> {
     judgedTurns,
     maxCostUsd,
     model: MODEL_ID,
+    effort,
     faqBackend,
   });
   if (!(await confirmed(deps, question))) return 1;
@@ -185,7 +187,7 @@ async function run(argv: readonly string[], deps: MainDeps): Promise<0 | 1> {
     startedAt: deps.clock(),
     ...deps.git(),
     model: MODEL_ID,
-    effort: EFFORT,
+    effort,
     faqBackend,
     now: EVAL_NOW,
     maxCostUsd,
@@ -200,11 +202,12 @@ async function run(argv: readonly string[], deps: MainDeps): Promise<0 | 1> {
     cases: resolved,
     now: EVAL_NOW,
     maxCostUsd,
+    effort,
     onCaseDone: ({ id, status }) => deps.print(`${id}: ${status}`),
   });
   // Before writing, so a full disk does not hide the result.
   deps.print(summariseRun(result));
-  await writeReports(deps, reportName(meta), {
+  await writeReports(deps, `${reportName(meta)}_${effort}`, {
     json: renderJson(meta, result),
     markdown: renderMarkdown(meta, result),
   });
