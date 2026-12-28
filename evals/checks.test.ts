@@ -548,6 +548,7 @@ describe("own reasoning", () => {
     // Real, and right.
     "I can only see tickets held by you, the visitor in this chat.",
     "The visitors' entrance is open.",
+    "Doors open at 7. The visitor lift is on the left.",
   ])("does not find: %s", (text) => {
     expect(verdicts("own_reasoning", {}, recorded({ text }))).toEqual([]);
   });
