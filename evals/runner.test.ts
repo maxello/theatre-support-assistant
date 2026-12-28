@@ -736,10 +736,10 @@ describe("the agent's effort (US-19c)", () => {
       says(ANSWER),
     ]);
     const result = await run([evalCase("one", GREETS, GREETS)], model, {
-      effort: "medium",
+      effort: "low",
     });
     expect(statuses(result)).toEqual(["passed"]);
-    expect(efforts(model)).toEqual(Array(3).fill(["agent", "medium"]));
+    expect(efforts(model)).toEqual(Array(3).fill(["agent", "low"]));
   });
 
   it("does not change the judge's effort", async () => {

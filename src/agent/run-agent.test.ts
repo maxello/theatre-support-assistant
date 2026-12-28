@@ -383,9 +383,9 @@ describe("runAgent: request shape", () => {
     model.requests.map((request) => request.output_config);
 
   it("sends the given effort on every call of the turn", async () => {
-    const r = await run(twoRounds, { effort: "medium" });
+    const r = await run(twoRounds, { effort: "low" });
     expect(r.result.outcome).toBe("reply");
-    expect(efforts(r.model)).toEqual(Array(3).fill({ effort: "medium" }));
+    expect(efforts(r.model)).toEqual(Array(3).fill({ effort: "low" }));
   });
 
   it("sends EFFORT on every call without the argument", async () => {
