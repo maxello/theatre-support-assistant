@@ -364,7 +364,7 @@ describe("runAgent: request shape", () => {
     expect(request.max_tokens).toBe(MAX_TOKENS);
     expect(MAX_TOKENS).toBe(4096);
     expect(request.output_config).toEqual({ effort: EFFORT });
-    expect(EFFORT).toBe("low");
+    expect(EFFORT).toBe("medium");
     expect(request.thinking).toEqual({ type: "adaptive" });
     expect(request.system).toEqual(buildSystem(NOW));
     expect(request.tools).toEqual(toToolDefinitions(ALL_TOOLS));
