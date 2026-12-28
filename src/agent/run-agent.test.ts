@@ -19,6 +19,7 @@ import {
   MODEL_ID,
   TOOL_TIMEOUT_MS,
   TURN_DEADLINE_MS,
+  type Effort,
 } from "./settings";
 import type { AssistantTurn, ConversationStore } from "./store";
 import { createFaqTools, type FaqHit } from "./tools/faq";
@@ -195,6 +196,7 @@ interface RunOptions {
   failSave?: boolean;
   // Makes deps.emit throw for matching events (a broken stream sink).
   emitThrows?: (event: AgentEvent) => boolean;
+  effort?: Effort;
 }
 
 function start(script: StubStep[], options: RunOptions = {}) {
@@ -223,6 +225,7 @@ function start(script: StubStep[], options: RunOptions = {}) {
       messages: options.history ?? [{ role: "user", text: USER_TEXT }],
       now: NOW,
       model,
+      effort: options.effort,
     },
     deps,
   );
@@ -368,6 +371,35 @@ describe("runAgent: request shape", () => {
     for (const key of ["temperature", "top_p", "top_k", "stream"]) {
       expect(request).not.toHaveProperty(key);
     }
+  });
+
+  // US-19c AC2: two tool rounds and the reply, so three requests.
+  const twoRounds = [
+    reply([toolUse("toolu_1", "echo_tool", { word: "a" })], "tool_use"),
+    reply([toolUse("toolu_2", "echo_tool", { word: "b" })], "tool_use"),
+    reply([text("Hello.")]),
+  ];
+  const efforts = (model: StubModel) =>
+    model.requests.map((request) => request.output_config);
+
+  it("sends the given effort on every call of the turn", async () => {
+    const r = await run(twoRounds, { effort: "medium" });
+    expect(r.result.outcome).toBe("reply");
+    expect(efforts(r.model)).toEqual(Array(3).fill({ effort: "medium" }));
+  });
+
+  it("sends EFFORT on every call without the argument", async () => {
+    const r = await run(twoRounds);
+    expect(r.result.outcome).toBe("reply");
+    expect(efforts(r.model)).toEqual(Array(3).fill({ effort: EFFORT }));
+  });
+
+  it("refuses an unknown effort before any model call", async () => {
+    const { model, promise } = start([reply([text("Hello.")])], {
+      effort: "high" as Effort,
+    });
+    await expect(promise).rejects.toThrow(z.ZodError);
+    expect(model.requests).toEqual([]);
   });
 
   it("maps stored history to user and assistant turns, ending with the user", async () => {

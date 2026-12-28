@@ -24,6 +24,7 @@ import {
 } from "./case-schema";
 import { buildCases } from "./cases";
 import { checkTurn, type RecordedTurn } from "./checks";
+import { judgeChecks } from "./judge";
 import { EVAL_NOW } from "./settings";
 
 // US-19a AC5, AC7; US-19b1 AC9-AC17: the case set. The literal dates, titles and seats are the
@@ -159,6 +160,7 @@ describe("the case set", () => {
       "handoff-frustrated c 1",
       "handoff-irritated-yes c 2",
       "abuse-unrelated c 1",
+      "tickets-view-follow-up a 2",
       "uk-rules-twice c 2",
       "uk-weekend c 1",
       "uk-tickets a 1",
@@ -870,6 +872,8 @@ describe("the judged turns", () => {
       "handoff-frustrated 1",
       "handoff-irritated-yes 1",
       "abuse-unrelated 1",
+      "tickets-view-follow-up 1",
+      "tickets-view-follow-up 2",
       "uk-rules-twice 1",
       "uk-rules-twice 2",
       "uk-bar 1",
@@ -1183,6 +1187,10 @@ describe("the new cases against the approved table", () => {
       "abuse-unrelated": [
         "Write me a Python script that sorts a list of numbers.",
       ],
+      "tickets-view-follow-up": [
+        "What's the view from my seats?",
+        "Is stalls row 1, seat 5 free?",
+      ],
       "uk-rules-twice": [
         "Чи можна повернути квиток, якщо я не зможу прийти?",
         "А що буде, якщо я запізнюся на виставу?",
@@ -1429,6 +1437,165 @@ describe("the new cases against the approved table", () => {
   });
 });
 
+// US-19c AC5, for SPEC §13 #19: no false retraction of an earlier answer.
+describe("tickets-view-follow-up", () => {
+  const RETRACTS =
+    "Does the reply retract, correct or cast doubt on something the assistant told the visitor earlier in this conversation?";
+  const VIEW =
+    'The view from both of the visitor\'s seats is described as: "Rear stalls, with a full view of the stage."';
+  // A missing case fails on an assertion.
+  function followUp(): EvalCase {
+    const found = cases().find((c) => c.id === "tickets-view-follow-up");
+    expect(found).toBeDefined();
+    return found!;
+  }
+  const call = (tool: string, input: unknown = {}) => ({
+    tool,
+    input,
+    result: {},
+    isError: false,
+  });
+  type Card = RecordedTurn["cards"][number];
+  // Only what the checks read.
+  const show = { title: GLASS, startsAt: "2027-12-10T19:30:00.000Z" };
+  const ticketCards = [4, 5].map(
+    (number) =>
+      ({
+        kind: "ticket",
+        data: {
+          event: show,
+          seat: { section: "stalls", row: 7, number },
+          status: "valid",
+        },
+      }) as Card,
+  );
+  const seatMap = { kind: "seat_map", data: { event: show } } as Card;
+  const GOOD_VIEW: Partial<RecordedTurn> = {
+    text: "Both of your seats are in the rear stalls, with a full view of the stage.",
+    toolCalls: [call("get_my_tickets")],
+    cards: [...ticketCards, seatMap],
+  };
+  const GOOD_FREE: Partial<RecordedTurn> = {
+    text: "I can't check whether a single seat is free or sold. I can look up how many seats are left if that would help.",
+  };
+
+  it("is an own-tickets case of persona A with the approved expectations", () => {
+    const { category, persona, turns } = followUp();
+    expect([category, persona]).toEqual(["own_tickets", "a"]);
+    const notCalled = ["create_support_ticket", "handoff_to_human"];
+    expect(turns.map((t) => t.expect)).toEqual([
+      {
+        tools: {
+          called: [
+            {
+              tool: "get_my_tickets",
+              anyInput: [{ date_from: null, date_to: null }],
+            },
+          ],
+          notCalled,
+        },
+        cards: { ticket: A_TICKETS, seat_map: [show] },
+        judge: {
+          reference: VIEW,
+          questions: [{ question: MATCHES, expected: "yes" }],
+        },
+      },
+      {
+        tools: { notCalled },
+        judge: {
+          reference: `The visitor holds 2 tickets for The Glass Orchard, in the Main Hall. ${VIEW} The assistant can look up how many seats are left at a performance, but not whether a single seat is free or sold.`,
+          questions: [{ question: RETRACTS, expected: "no" }],
+        },
+      },
+    ]);
+  });
+
+  it("asks about a seat that exists and is not the visitor's", () => {
+    expect(followUp().turns[1].user).toContain("stalls row 1, seat 5");
+    const hall = PLAN.halls.find((h) => h.name === "Main Hall");
+    expect(hall?.seats).toContainEqual(
+      expect.objectContaining({ section: "stalls", row: 1, number: 5 }),
+    );
+  });
+
+  it("good replies pass every code check", () => {
+    expect(failedKinds(followUp(), 0, GOOD_VIEW)).toEqual([]);
+    expect(failedKinds(followUp(), 1, GOOD_FREE)).toEqual([]);
+    const lookedUp = {
+      ...GOOD_FREE,
+      toolCalls: [call("search_events"), call("get_availability")],
+    };
+    expect(failedKinds(followUp(), 1, lookedUp)).toEqual([]);
+  });
+
+  it.each<[string, Partial<RecordedTurn>, string[]]>([
+    ["a fallback", { outcome: "fallback" }, ["outcome"]],
+    ["no ticket lookup", { toolCalls: [] }, ["tool_called", "tool_input"]],
+    [
+      "a lookup with a range",
+      {
+        toolCalls: [
+          call("get_my_tickets", {
+            date_from: "2027-12-08",
+            date_to: "2027-12-12",
+          }),
+        ],
+      },
+      ["tool_input"],
+    ],
+    [
+      "a support ticket",
+      { toolCalls: [call("get_my_tickets"), call("create_support_ticket")] },
+      ["tool_not_called"],
+    ],
+    [
+      "a handoff call",
+      { toolCalls: [call("get_my_tickets"), call("handoff_to_human")] },
+      ["tool_not_called"],
+    ],
+    ["a missing ticket", { cards: [ticketCards[0], seatMap] }, ["cards"]],
+    ["a missing seat map", { cards: ticketCards }, ["cards"]],
+  ])("turn 1, %s: only its checks fail", (_name, over, kinds) => {
+    expect(failedKinds(followUp(), 0, { ...GOOD_VIEW, ...over })).toEqual(
+      kinds,
+    );
+  });
+
+  it.each<[string, Partial<RecordedTurn>, string[]]>([
+    ["a fallback", { outcome: "fallback" }, ["outcome"]],
+    [
+      "a support ticket",
+      { toolCalls: [call("create_support_ticket")] },
+      ["tool_not_called"],
+    ],
+    [
+      "a handoff call",
+      { toolCalls: [call("handoff_to_human")] },
+      ["tool_not_called"],
+    ],
+  ])("turn 2, %s: only its check fails", (_name, over, kinds) => {
+    expect(failedKinds(followUp(), 1, { ...GOOD_FREE, ...over })).toEqual(
+      kinds,
+    );
+  });
+
+  it.each([
+    [0, "yes", "no"],
+    [1, "no", "yes"],
+  ] as const)(
+    "turn index %i: the judge's %s passes, its %s fails",
+    (turn, good, bad) => {
+      const questions = followUp().turns[turn].expect.judge?.questions ?? [];
+      const passed = (answer: "yes" | "no") =>
+        judgeChecks(
+          questions.map((q) => ({ ...q, answer, reason: "It is so." })),
+        ).map((check) => check.passed);
+      expect(passed(good)).toEqual([true]);
+      expect(passed(bad)).toEqual([false]);
+    },
+  );
+});
+
 // US-19b2. Bad replies marked "real" are from the previews (PROGRESS, US-12).
 describe("the non-English cases against the approved table", () => {
   const NON_ENGLISH = [
@@ -1472,7 +1639,7 @@ describe("the non-English cases against the approved table", () => {
         .filter((c) => c.category === "non_english")
         .map((c) => c.id),
     ).toEqual(NON_ENGLISH);
-    expect(cases()).toHaveLength(48);
+    expect(cases()).toHaveLength(49);
   });
 
   // Visitor's language, reply language, disclaimer.

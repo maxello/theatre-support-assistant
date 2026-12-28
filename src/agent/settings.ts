@@ -4,6 +4,9 @@
 
 // Model and request.
 export const MODEL_ID = "claude-haiku-5-5";
+// What a caller of the core may ask for; the chat uses EFFORT (US-19c).
+export const EFFORTS = ["low", "medium"] as const;
+export type Effort = (typeof EFFORTS)[number];
 export const EFFORT = "low" as const;
 // Adaptive thinking is on by default on Haiku 5.5 and shares this cap.
 export const MAX_TOKENS = 4096;

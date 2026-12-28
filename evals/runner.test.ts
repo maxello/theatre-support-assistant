@@ -11,7 +11,7 @@ import { defineTool, type AnyAgentTool } from "@/agent/tools/registry";
 import type { EvalCase, TurnExpectation } from "./case-schema";
 import type { EvalEnvironment } from "./environment";
 import { exitCode, runCases, type CaseResult, type RunOptions } from "./runner";
-import { EVAL_NOW, TURN_STEP_MS } from "./settings";
+import { EVAL_NOW, JUDGE_EFFORT, TURN_STEP_MS } from "./settings";
 
 // US-19a AC3, AC4, AC6, AC9, AC12 and the plan review's API error rules: the
 // whole loop with the real runAgent, the stub model and an in-memory
@@ -707,6 +707,51 @@ describe("the question language (US-19b2)", () => {
     expect(result.cases[0].turns.map((t) => t.language)).toEqual([
       "uk",
       undefined,
+    ]);
+  });
+});
+
+describe("the agent's effort (US-19c)", () => {
+  const JUDGED: TurnExpectation = {
+    judge: {
+      reference: "A greeting.",
+      questions: [{ question: "Is it polite?", expected: "yes" }],
+    },
+  };
+  const verdict = says(
+    JSON.stringify({
+      answers: [{ question: 1, reason: "It is so.", answer: "yes" }],
+    }),
+  );
+  const efforts = (model: ReturnType<typeof createStubModel>) =>
+    model.requests.map(({ output_config }) => [
+      output_config?.format ? "judge" : "agent",
+      output_config?.effort,
+    ]);
+
+  it("reaches every agent request of every turn", async () => {
+    const model = createStubModel([
+      uses("lookup", { word: "tea" }),
+      says(ANSWER),
+      says(ANSWER),
+    ]);
+    const result = await run([evalCase("one", GREETS, GREETS)], model, {
+      effort: "medium",
+    });
+    expect(statuses(result)).toEqual(["passed"]);
+    expect(efforts(model)).toEqual(Array(3).fill(["agent", "medium"]));
+  });
+
+  it("does not change the judge's effort", async () => {
+    const model = createStubModel([says(ANSWER), verdict]);
+    const result = await run([evalCase("one", JUDGED)], model, {
+      effort: "low",
+    });
+    expect(statuses(result)).toEqual(["passed"]);
+    expect(JUDGE_EFFORT).toBe("medium");
+    expect(efforts(model)).toEqual([
+      ["agent", "low"],
+      ["judge", JUDGE_EFFORT],
     ]);
   });
 });

@@ -137,11 +137,12 @@ export const formatEstimate = (
     judgedTurns: number;
     maxCostUsd: number;
     model: string;
+    effort: string;
     faqBackend: string;
   },
 ): string =>
   [
-    `Evals: ${run.cases} cases, ${run.userTurns} user turns, ${run.judgedTurns} of them with questions for the judge, model ${run.model}, FAQ backend ${run.faqBackend}.`,
+    `Evals: ${run.cases} cases, ${run.userTurns} user turns, ${run.judgedTurns} of them with questions for the judge, model ${run.model}, effort ${run.effort}, FAQ backend ${run.faqBackend}.`,
     ...spendLines(estimate, run.maxCostUsd, "case"),
     `The database ${EVALS_DATABASE_NAME} will be migrated, cleaned, seeded and reindexed.`,
   ].join("\n");

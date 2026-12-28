@@ -2,13 +2,15 @@
 // JSON; a failed text check quotes the reply it judged in the Markdown too.
 
 import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import type { ApiErrorRecord } from "./api-errors";
 import { CATEGORIES } from "./case-schema";
 import { formatUsd } from "./estimate";
 import { LANGUAGE_NAMES, LANGUAGES } from "./language";
 import { computeMetrics, formatRate } from "./metrics";
 import type { CaseResult, CaseStatus, RunResult, StopReason } from "./runner";
-import { JUDGE_EFFORT } from "./settings";
+import { JUDGE_EFFORT, REPORTS_DIR } from "./settings";
 
 export interface ReportMeta {
   startedAt: Date;
@@ -219,6 +221,12 @@ export function renderMarkdown(meta: ReportMeta, run: RunResult): string {
 
 export const renderJson = (meta: ReportMeta, run: RunResult): string =>
   `${JSON.stringify({ ...meta, metrics: computeMetrics(run.cases), ...run }, null, 2)}\n`;
+
+// Shared with `npm run retrieval:compare`.
+export function saveReport(fileName: string, content: string): void {
+  mkdirSync(REPORTS_DIR, { recursive: true });
+  writeFileSync(path.join(REPORTS_DIR, fileName), content);
+}
 
 // The current commit, for the report; no git is no error.
 export function readGit(): Pick<ReportMeta, "commit" | "dirty"> {

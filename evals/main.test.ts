@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EFFORT } from "@/agent/settings";
 import { FaqBackendConfigError } from "@/server/faq-backend";
 import type { CalibrationResult } from "./calibration";
 import type { EvalCase, SeededIds } from "./case-schema";
@@ -414,5 +415,48 @@ describe("--calibrate-judge (US-19b1)", () => {
     expect(run.code).toBe(1);
     expect(run.printed).toContain("DbError P1001");
     expect(run.printed).not.toContain("zz-");
+  });
+});
+
+describe("--effort (US-19c)", () => {
+  it.each([
+    ["medium", ["--effort", "medium"]],
+    ["low", ["--effort", "low"]],
+    [EFFORT, []],
+  ])(
+    "%s with %j: the run, the confirmation and both reports",
+    async (effort, argv) => {
+      const run = await start(argv);
+      expect(run.code).toBe(0);
+      expect(run.runs[0]).toMatchObject({ effort });
+      expect(run.messages[0]).toContain(`effort ${effort}`);
+      const [json, markdown] = [...run.files.keys()].sort();
+      expect(JSON.parse(run.files.get(json)!).effort).toBe(effort);
+      expect(run.files.get(markdown)).toContain(
+        `Model: claude-haiku-5-5, effort ${effort}\n`,
+      );
+    },
+  );
+
+  it("two runs of one second with different efforts keep both reports", async () => {
+    const low = await start(["--effort", "low"]);
+    const medium = await start(["--effort", "medium"]);
+    expect(low.files.size).toBe(2);
+    const names = new Set([...low.files.keys(), ...medium.files.keys()]);
+    expect(names.size).toBe(4);
+  });
+
+  it.each([
+    ["a bad value", ["--effort", "high"], "low or medium"],
+    [
+      "with --calibrate-judge",
+      ["--calibrate-judge", "--effort", "low"],
+      "--calibrate-judge",
+    ],
+  ])("%s: refused before anything", async (_name, argv, named) => {
+    const run = await start(argv);
+    expect(run.steps).toEqual([]);
+    expect(run.code).toBe(1);
+    expect(run.printed).toContain(named);
   });
 });

@@ -74,6 +74,7 @@ describe("the judge in the estimate (US-19b1)", () => {
       judgedTurns: 7,
       maxCostUsd: 0.5,
       model: "claude-haiku-5-5",
+      effort: "low",
       faqBackend: "fts",
     });
     expect(text).toMatch(/7 .*judge/);
@@ -95,6 +96,7 @@ describe("formatEstimate", () => {
         judgedTurns: 0,
         maxCostUsd: 0.3,
         model: "claude-haiku-5-5",
+        effort: "low",
         faqBackend: "hybrid",
       },
     );
@@ -111,4 +113,17 @@ describe("formatEstimate", () => {
       expect(text).toContain(part);
     }
   });
+});
+
+it("the confirmation names the agent's effort (US-19c)", () => {
+  const text = formatEstimate(estimateRun({ ...FTS, judgedTurns: 7 }), {
+    cases: 17,
+    userTurns: 19,
+    judgedTurns: 7,
+    maxCostUsd: 0.5,
+    model: "claude-haiku-5-5",
+    effort: "medium",
+    faqBackend: "fts",
+  });
+  expect(text).toContain("effort medium");
 });

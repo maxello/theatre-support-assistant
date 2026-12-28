@@ -2,6 +2,7 @@
 // positional argument or a bad value is a CliArgsError.
 
 import { parseArgs } from "node:util";
+import { EFFORTS, type Effort } from "@/agent/settings";
 import { CliArgsError } from "../scripts/cli-args";
 import { CATEGORIES, type Category, type EvalCase } from "./case-schema";
 import { DEFAULT_MAX_COST_USD } from "./settings";
@@ -13,6 +14,8 @@ export interface EvalArgs {
   ids: string[] | null;
   // Checks the judge itself instead of running cases.
   calibrateJudge: boolean;
+  // The agent's effort; undefined: the core's own EFFORT.
+  effort?: Effort;
 }
 
 function parseCost(value: string): number {
@@ -45,6 +48,14 @@ function parseCategories(value: string): Category[] {
   });
 }
 
+function parseEffort(value: string): Effort {
+  const effort = EFFORTS.find((known) => known === value);
+  if (!effort) {
+    throw new CliArgsError(`--effort must be ${EFFORTS.join(" or ")}`);
+  }
+  return effort;
+}
+
 function parseFlags(argv: readonly string[]) {
   try {
     return parseArgs({
@@ -53,6 +64,7 @@ function parseFlags(argv: readonly string[]) {
         "max-cost": { type: "string" },
         category: { type: "string" },
         ids: { type: "string" },
+        effort: { type: "string" },
         "calibrate-judge": { type: "boolean" },
       },
       strict: true,
@@ -71,11 +83,15 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
     "max-cost": maxCost,
     category,
     ids,
+    effort,
     "calibrate-judge": calibrateJudge = false,
   } = parseFlags(argv);
-  if (calibrateJudge && (category !== undefined || ids !== undefined)) {
+  if (
+    calibrateJudge &&
+    (category !== undefined || ids !== undefined || effort !== undefined)
+  ) {
     throw new CliArgsError(
-      "--calibrate-judge runs no cases: it does not go with --category or --ids",
+      "--calibrate-judge runs no cases and no agent: it does not go with --category, --ids or --effort",
     );
   }
   return {
@@ -84,6 +100,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
     categories: category === undefined ? null : parseCategories(category),
     ids: ids === undefined ? null : parseList("ids", ids),
     calibrateJudge,
+    ...(effort !== undefined && { effort: parseEffort(effort) }),
   };
 }
 
