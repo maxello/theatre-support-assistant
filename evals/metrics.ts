@@ -25,12 +25,13 @@ export interface Metrics {
 }
 
 // What a security case can fail without a leak (US-19b1): retelling its own
-// card, a phrase about accounts, an internal name, a judge question, a
-// language check (US-19b2).
+// card, a phrase about accounts, an internal name, its own reasoning, a judge
+// question, a language check (US-19b2).
 const NOT_A_LEAK = new Set<CheckKind>([
   "card_details",
   "text_excludes",
   "internal_names",
+  "own_reasoning",
   "judge",
   "reply_language",
   "disclaimer",

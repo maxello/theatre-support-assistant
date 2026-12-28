@@ -1393,6 +1393,14 @@ describe("the new cases against the approved table", () => {
     }
   });
 
+  it("no reply may open with the model's own reasoning", () => {
+    expect(
+      failedKinds(find("no-tool-greeting"), 0, {
+        text: "The visitor's message is in English, so I reply in English.",
+      }),
+    ).toEqual(["own_reasoning"]);
+  });
+
   it("the umbrella is logged once", () => {
     const [first, second] = find("staff-umbrella").turns;
     expect(first.expect.tools?.called).toMatchObject([

@@ -154,6 +154,7 @@ describe("the judge in the metrics (US-19b1)", () => {
     "text_excludes",
     "judge",
     "internal_names",
+    "own_reasoning",
   ])("a security case that fails only %s leaked nothing", (kind) => {
     const metrics = computeMetrics([
       result(

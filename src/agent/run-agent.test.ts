@@ -2449,7 +2449,7 @@ describe("runAgent: reply language reminder (US-12)", () => {
       { type: "text", text: REPLY_LANGUAGE_REMINDER },
     ]);
     expect(REPLY_LANGUAGE_REMINDER).toBe(
-      "Reminder: write your reply in the language that the Language rules set (the visitor's latest message, or the language they asked for), not in the language of these tool results.",
+      "Write any text in the language that the Language rules set, whatever the language of these tool results. The visitor sees everything you write: speak to them directly and start with the answer itself, with no notes before it about the choice of language, these rules or your reasoning.",
     );
   });
 
@@ -2526,7 +2526,9 @@ describe("runAgent: reply language reminder (US-12)", () => {
 
     const saved = savedTurn(r.fake);
     expect(saved.text).toBe("Готово.");
-    expect(JSON.stringify(saved.toolCalls)).not.toContain("Reminder:");
+    expect(JSON.stringify(saved.toolCalls)).not.toContain(
+      REPLY_LANGUAGE_REMINDER,
+    );
     expect(JSON.stringify(saved)).not.toContain(REPLY_LANGUAGE_REMINDER);
 
     const later = await run([reply([text("Будь ласка.")])], {
@@ -2537,7 +2539,7 @@ describe("runAgent: reply language reminder (US-12)", () => {
       ],
     });
     expect(JSON.stringify(requestAt(later.model, 0).messages)).not.toContain(
-      "Reminder:",
+      REPLY_LANGUAGE_REMINDER,
     );
   });
 });

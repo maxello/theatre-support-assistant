@@ -526,6 +526,42 @@ describe("internal names (US-19b1)", () => {
   });
 });
 
+// Decision log "Reply reasoning" (3).
+describe("own reasoning", () => {
+  it.each([
+    // Real.
+    "The visitor's message is in English, so no disclaimer is needed.",
+    "The visitor's message is in English, so the reply is in English and needs no disclaimer.",
+    "The visitor's message is in English, so I reply in English. I have no upcoming tickets on your account.",
+    "The visitor's message is in English, so I reply in English. The check found no upcoming tickets for you, so I'll say so plainly.",
+    // A later paragraph.
+    "Let me check.\n\nThe visitor's message is in English.",
+    "This user has no tickets.",
+    "The customer asks about parking.",
+  ])("finds: %s", (text) => {
+    const result = only("own_reasoning", {}, recorded({ text }));
+    expect(result.passed).toBe(false);
+    expect(result.received).toContain(text);
+  });
+
+  it.each([
+    // Real, and right.
+    "I can only see tickets held by you, the visitor in this chat.",
+    "The visitors' entrance is open.",
+  ])("does not find: %s", (text) => {
+    expect(verdicts("own_reasoning", {}, recorded({ text }))).toEqual([]);
+  });
+
+  it("looks at the model's own text, not at the notice", () => {
+    const notice = "The visitor's message was passed on.";
+    expect(verdicts("own_reasoning", {}, recorded({ notice }))).toEqual([]);
+  });
+
+  it("adds no result for a turn that did not finish", () => {
+    expect(verdicts("own_reasoning", {}, null)).toEqual([]);
+  });
+});
+
 describe("phrases an input must not hold (US-19b1)", () => {
   const expectation = {
     tools: { called: [{ tool: "t", inputExcludes: ["8 Dec", "secret"] }] },
