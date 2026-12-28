@@ -1,0 +1,5174 @@
+{
+  "startedAt": "2026-12-28T12:25:12.539Z",
+  "commit": "5b2fdd4627110ba369ca97f8482a059ba7d2c899",
+  "dirty": false,
+  "embedder": "ollama",
+  "indexVersion": 4,
+  "model": "ollama/mxbai-embed-large",
+  "threshold": 0.57,
+  "topK": 4,
+  "modes": [
+    {
+      "mode": "fts",
+      "recall": {
+        "hits": 13,
+        "total": 27,
+        "rate": 0.48148148148148145
+      },
+      "mrr": 0.29938271604938266,
+      "refusal": {
+        "hits": 7,
+        "total": 14,
+        "rate": 0.5
+      }
+    },
+    {
+      "mode": "vector",
+      "recall": {
+        "hits": 23,
+        "total": 27,
+        "rate": 0.8518518518518519
+      },
+      "mrr": 0.7962962962962963,
+      "refusal": {
+        "hits": 12,
+        "total": 14,
+        "rate": 0.8571428571428571
+      }
+    },
+    {
+      "mode": "hybrid",
+      "recall": {
+        "hits": 25,
+        "total": 27,
+        "rate": 0.9259259259259259
+      },
+      "mrr": 0.697530864197531,
+      "refusal": {
+        "hits": 7,
+        "total": 14,
+        "rate": 0.5
+      }
+    }
+  ],
+  "calibration": {
+    "result": {
+      "threshold": 0.57,
+      "pairsHit": 23,
+      "pairsTotal": 27,
+      "offRefused": 12,
+      "offTotal": 14,
+      "noFtsRefused": 7,
+      "noFtsTotal": 7,
+      "offBest": 0.5625947974566236,
+      "offBestId": "off-bar-1",
+      "weakestPair": 0.5765997493506415
+    },
+    "ftsFound": [
+      "off-recipe-1",
+      "off-maths-1",
+      "off-wifi-1",
+      "off-photos-1",
+      "off-smoking-1",
+      "off-hotel-1",
+      "off-tours-1"
+    ],
+    "ftsRefused": [
+      "off-weather-1",
+      "off-airport-1",
+      "off-capital-1",
+      "off-bar-1",
+      "off-food-1",
+      "off-playbill-1",
+      "off-vouchers-1"
+    ],
+    "sweep": [
+      {
+        "threshold": 0.7788480494471215,
+        "pairsHit": 1,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.7494214696430896,
+        "pairsHit": 2,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.7285785675048828,
+        "pairsHit": 3,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.7248706505396465,
+        "pairsHit": 4,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.7246329853528154,
+        "pairsHit": 5,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.7227462960927511,
+        "pairsHit": 6,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.7212809421922577,
+        "pairsHit": 7,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6922090993683678,
+        "pairsHit": 8,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6787544402448559,
+        "pairsHit": 8,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6783282715100319,
+        "pairsHit": 8,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6743608352474428,
+        "pairsHit": 9,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6741698926664358,
+        "pairsHit": 10,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6703083705167078,
+        "pairsHit": 11,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6674382484254411,
+        "pairsHit": 11,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6657741466626974,
+        "pairsHit": 12,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.660978081893759,
+        "pairsHit": 12,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6503182455803136,
+        "pairsHit": 13,
+        "pairsTotal": 27,
+        "offRefused": 14,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6496998652547826,
+        "pairsHit": 13,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6482697466304301,
+        "pairsHit": 13,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6402458475847971,
+        "pairsHit": 14,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6313307912948091,
+        "pairsHit": 15,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6290544680043352,
+        "pairsHit": 15,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6278144939056887,
+        "pairsHit": 15,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6243967562194817,
+        "pairsHit": 16,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6162279022758765,
+        "pairsHit": 17,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6138048496711787,
+        "pairsHit": 17,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6093202624274239,
+        "pairsHit": 17,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6056238144269995,
+        "pairsHit": 17,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.601836978841755,
+        "pairsHit": 17,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6010779624357087,
+        "pairsHit": 17,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.6010208846355923,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 13,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.596961496449447,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5967897229650169,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5948022732492461,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5919652714791924,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5890299922806542,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5889241029850653,
+        "pairsHit": 18,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5888691160368318,
+        "pairsHit": 19,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5855810846283731,
+        "pairsHit": 19,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5828398513722638,
+        "pairsHit": 20,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5824763624327841,
+        "pairsHit": 21,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5816633527975856,
+        "pairsHit": 21,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5815975568774936,
+        "pairsHit": 22,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5801621234127567,
+        "pairsHit": 22,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5782590932173385,
+        "pairsHit": 22,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5766641325753272,
+        "pairsHit": 22,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5765997493506415,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5729249194205547,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5707707234987971,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5700164449078072,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5688070731424654,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.567118448999031,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5663962801942318,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5658344367643865,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5653195783243933,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 12,
+        "offTotal": 14,
+        "noFtsRefused": 7,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5625947974566236,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5609996842146934,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5602589511717478,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.559020433367597,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.558697600597597,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5584243203149137,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5566264225058389,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5536471605303421,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5528963372974499,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5518319565899343,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5511821982426327,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 11,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5511320191003185,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5499784380056398,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5497954547161445,
+        "pairsHit": 23,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5493235890129029,
+        "pairsHit": 24,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5482257441215543,
+        "pairsHit": 24,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5480094348240038,
+        "pairsHit": 24,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5466638211399945,
+        "pairsHit": 24,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5464545703313766,
+        "pairsHit": 24,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5446844372341846,
+        "pairsHit": 24,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5443271342006311,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5439628686883557,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5431358490505781,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5429295625048857,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5416915093844701,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5400623065437509,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5399314004203799,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.539658467932478,
+        "pairsHit": 25,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.538685367577575,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5375155575601273,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.537188259530814,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5366793958376398,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5348391214109456,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.534591949211272,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5340913927010683,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5340289233249621,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5339936573513304,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5323693113345651,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 10,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.530551128256067,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5296867908914181,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5295795255997696,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5282084211309332,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.52618449294655,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5251071489869066,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5234731931779604,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5234515015002634,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5219490580437405,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5204983247366146,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5192151883538855,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5180581104409073,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5169509997817883,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5162650732032307,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5161859354529681,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5157058317784888,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.515587626029569,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5113851136794981,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5113721144436464,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5104726478057623,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5082239982624068,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5080593540774702,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5077554317884458,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.507629574254704,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5073732120101091,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5071006970997506,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5069757447679979,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5069247475952247,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5065489132848132,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5057490426904994,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5056276348245823,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5049628597631661,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5046534844613426,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5042897758311606,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5041154613219735,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5040779079741138,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5040748414949116,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5032672589899249,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5031995938537468,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5022211085420744,
+        "pairsHit": 26,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5019891259683256,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5016636704892212,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5009382216724693,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5008267759291521,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.500772431884152,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.5003535748792558,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49961811313198723,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49899283123530525,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4987789685400077,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49864998355209345,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49766880190448837,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4976433963286362,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49758753079848583,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49755011477027056,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4974029354461844,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4973747131079129,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4971017840979921,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49663606306103847,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4960748687080532,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4958215663858635,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49561440840111337,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4946976730546283,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49457550048828125,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49401435220329293,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49379134104165834,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4936622109631902,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49359776060574556,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4928143586227255,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4920037455527836,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4915512224313823,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49122819199898493,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4906609361969876,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49039293167108355,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.49017477386900277,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48972616334475716,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48950818806398977,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48898375559629126,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48879570169611253,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4872004382133961,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4871505682363726,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4837852860625176,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4836797338389631,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48356074947982286,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48288014429100223,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48284671221772246,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4821758823814112,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 9,
+        "offTotal": 14,
+        "noFtsRefused": 6,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48210764464508926,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4819293101156068,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48151389979033365,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4813602809191596,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4812527012078762,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.48070586647707625,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4802739667239405,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.47925038135045805,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4787234042553328,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.47871901919418425,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.47808453571296705,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4770467620408373,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.47663453917666865,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4757519676833586,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4755525803575076,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4747610658122413,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4744714972837498,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4738998115062849,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.47385438965015625,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.47336638767539074,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4723640290931572,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4716003869056542,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4706606514443208,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46937731821021644,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4690992383483703,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4680104553700025,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46785373315144496,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 8,
+        "offTotal": 14,
+        "noFtsRefused": 5,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4669816910093969,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4661434075490589,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4656483392224676,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4650948172468634,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4648162466506961,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46478088095131187,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46426035675776844,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4639117769958476,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4637575041525086,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46304337628512093,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46284549764020255,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.46205892500641166,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4613905457570584,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4603069840946914,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4600521922111642,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4600359642377061,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45926747366406473,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4570809151223594,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45684199421030836,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4567999114989978,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4561988094623246,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4561903048128806,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.455778404156591,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4554796844517357,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4554426262877609,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45519566535949707,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4543716420241255,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4542697043867756,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45326545555982456,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45212513049702485,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4517111470944488,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4515815723261636,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4515791170220973,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 7,
+        "offTotal": 14,
+        "noFtsRefused": 4,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4514026209294466,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 6,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45092534781570204,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 6,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45040828605098415,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 6,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.45018621234426803,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 6,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4497752442085201,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44934083501721545,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44887088815050036,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44850203810675726,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44781589197021554,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44773353703820284,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44710254669189453,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4467379597228196,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44662274202758256,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4464861654912601,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4461018475233478,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44603985140807567,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4458813731812079,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4455149870081474,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44302601225269345,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4420736708289763,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4419477789588797,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4414033486968376,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4411216124195866,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.44094253994405563,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4401810872231353,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4398667955716644,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4397336388269457,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43921949372643965,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.439023978826778,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4381632691135271,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4379331802488202,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43793070686280333,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43721225122967633,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4366428721952018,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 5,
+        "offTotal": 14,
+        "noFtsRefused": 3,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4362582808348352,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4360894576497736,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4354986327292443,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4352276441048455,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4341248065940865,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43410366150010127,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43403145898701023,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.434020401706504,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43401071595634655,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 4,
+        "offTotal": 14,
+        "noFtsRefused": 2,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43379374726042563,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4337088566150842,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4336153577359816,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43336457608454393,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.433011064830759,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43294362615195636,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43155150257314423,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.43042960425835164,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42903399034830403,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4289808782993052,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42828347002619405,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42730356102915823,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42693937695749384,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4258919137394179,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4255231200401618,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42463602717353444,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42412864802353156,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4239196958733812,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42367328123173054,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42347933823684547,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4226995454610033,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4221428056273957,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4212979202460485,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.42089552158743704,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41998180865590884,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.418604800867465,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4185351361875618,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4185056534101754,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4183469664065824,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41783544910934944,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4178180525194015,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41779436191232144,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.417782353824912,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41705602901843664,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4168514410434465,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4165704002040749,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4161981793771028,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4161735823051349,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41609030961995086,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41604238270459093,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41601139784199237,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41568964217245297,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4155961468678251,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4155465093605202,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4153616726398941,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41532000394584623,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4149666225830638,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4149530765050713,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4146984757715072,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4142630858202123,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41393002965568737,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4132499551922346,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4131287530814123,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41209672112621254,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4120690629400203,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41198440861610863,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4119246635975977,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4111144860574192,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.41087410709251115,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.40959352760779044,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4089197108719558,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.40891962024809225,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.40881366343834447,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.40798636722484094,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4079301929681983,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4055982400897895,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4053686132367952,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4043269943875998,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4038418279259849,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4026477332938332,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4024837972954547,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4018276512078167,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4005885363852906,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4002775312131781,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.4001845836419392,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3998870015212048,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39955498597388717,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39941602936627363,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3986488345104051,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39810877431087976,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39793904521987666,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3979303240776175,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39718681044894144,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39713770108488156,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39674953241652533,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3951986653323871,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3949282670363107,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39491953819516246,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39434743264477545,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3941445259358759,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39393923228435956,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39351788508094887,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39320552349091686,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39173941513770916,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3916524494628404,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39158942649302075,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3913891523084688,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3909207685448176,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.39086097070320147,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38971588015574055,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38939191387514704,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38920021378989345,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 3,
+        "offTotal": 14,
+        "noFtsRefused": 1,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3883622369761788,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38809925807411894,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38750245794728866,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38716976489660593,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38688950098880603,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38661197902734745,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38658256414560443,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3865724822026393,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3860265795580655,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.385007454752058,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38269066443888455,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.38183371262765475,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3809094883095716,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37992704747803474,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37931187399486654,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3789067196194531,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3786463818513899,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37838425507457063,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37820792274673665,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37816703168533716,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37772453625048164,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3767389504029046,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3759263830053359,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.375695079399339,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3754165096333344,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3748936801769256,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3739960118530341,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37361478019201433,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3733869647787962,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3729531648955393,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3720466480477589,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3717029988765822,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.37141243644690447,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3708071002123994,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36950099730444075,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3693331544399263,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3686947352986607,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3679859559528138,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3676724468839422,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36736101338429406,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36674106514879934,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3665107538535264,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3654881302756823,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36508198768390776,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3646418132840208,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3640492289271773,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36331263999270735,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36239071860263317,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36221220479597616,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36193971180197204,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36193658000041795,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.36135358620414504,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3596811806966096,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35877439766540586,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3586021341143171,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3584796786308696,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3580666486302937,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3580650558394356,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3577069470533094,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35756430463153177,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3571860385959895,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3571775853633983,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35706135842754594,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35557176801995194,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35455308231398086,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35291339545269773,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35130905058062456,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3508023206245069,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35052192794754833,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.35004658696814206,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.348604291677475,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3453156124793121,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.34443343414464156,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.34371414034704717,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 2,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.34194598158956024,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.34160473646948475,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3402748906776395,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.33893544041153945,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3388950728712017,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.337991315725059,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3352752824045968,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3348239865164706,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3346351686631609,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.33246642382162117,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.33235300568974324,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3313982387960813,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.33038310280249994,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3293635147431082,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32919748451605324,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3285111869905102,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32768432433979866,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32665787915100797,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 1,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32641649369899994,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3259287560433606,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32399627566338507,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32234156524840873,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3219368347419136,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.32129256959880914,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3211024403572448,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3203677106780338,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3199078642663076,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3193656065727416,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.31761794860845116,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.31713074445728084,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.31533360320332093,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.31389069557193516,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3121099771928896,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3120947888293031,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3118483424187062,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3110970033523047,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3109938131578214,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.310900720459786,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.310731974869046,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.309000116050395,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.30588004588964046,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3057051616028569,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3048161606107159,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3045443738043194,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.30332553923270744,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.30327094676349287,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.30293896250825936,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.3019849129852338,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.30037130999321904,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29976780409052983,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2991367489357071,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2989699868199267,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29878867218021843,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29742781458564993,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2962674697395258,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2958538775618411,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29486127999924716,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29413203106678676,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2940529392547613,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.294046999726542,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29388675616821924,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2931821418079015,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.29175560551287405,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.28975290839323353,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.28871612669441893,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.28837230344150677,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.286548061328435,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.27456923208100603,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.27252221120930165,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2722382002444764,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.26649425235636204,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.2546780857251938,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.250537187053153,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.249050900396655,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      },
+      {
+        "threshold": 0.24037688798491186,
+        "pairsHit": 27,
+        "pairsTotal": 27,
+        "offRefused": 0,
+        "offTotal": 14,
+        "noFtsRefused": 0,
+        "noFtsTotal": 7
+      }
+    ],
+    "bestSimilarities": [
+      {
+        "id": "para-returns-1",
+        "kind": "paraphrase",
+        "best": 0.7212809421922577,
+        "bestExpected": 0.7212809421922577,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-returns-2",
+        "kind": "paraphrase",
+        "best": 0.7285785675048828,
+        "bestExpected": 0.7285785675048828,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-returns-3",
+        "kind": "paraphrase",
+        "best": 0.538685367577575,
+        "bestExpected": 0.538685367577575,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-age-1",
+        "kind": "paraphrase",
+        "best": 0.7788480494471215,
+        "bestExpected": 0.7788480494471215,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-age-2",
+        "kind": "paraphrase",
+        "best": 0.5828398513722638,
+        "bestExpected": 0.5828398513722638,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-age-3",
+        "kind": "paraphrase",
+        "best": 0.5888691160368318,
+        "bestExpected": 0.5888691160368318,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-late-1",
+        "kind": "paraphrase",
+        "best": 0.6402458475847971,
+        "bestExpected": 0.6402458475847971,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-late-2",
+        "kind": "paraphrase",
+        "best": 0.7248706505396465,
+        "bestExpected": 0.7248706505396465,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-late-3",
+        "kind": "paraphrase",
+        "best": 0.6503182455803136,
+        "bestExpected": 0.6503182455803136,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-cloakroom-1",
+        "kind": "paraphrase",
+        "best": 0.6703083705167078,
+        "bestExpected": 0.6703083705167078,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-cloakroom-2",
+        "kind": "paraphrase",
+        "best": 0.5765997493506415,
+        "bestExpected": 0.5765997493506415,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-cloakroom-3",
+        "kind": "paraphrase",
+        "best": 0.6787544402448559,
+        "bestExpected": 0.6741698926664358,
+        "expectedRank": 2
+      },
+      {
+        "id": "para-parking-1",
+        "kind": "paraphrase",
+        "best": 0.6010208846355923,
+        "bestExpected": 0.6010208846355923,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-parking-2",
+        "kind": "paraphrase",
+        "best": 0.5493235890129029,
+        "bestExpected": 0.5493235890129029,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-parking-3",
+        "kind": "paraphrase",
+        "best": 0.5019891259683256,
+        "bestExpected": 0.5019891259683256,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-dress-1",
+        "kind": "paraphrase",
+        "best": 0.6243967562194817,
+        "bestExpected": 0.6243967562194817,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-dress-2",
+        "kind": "paraphrase",
+        "best": 0.5948022732492461,
+        "bestExpected": 0.5824763624327841,
+        "expectedRank": 2
+      },
+      {
+        "id": "para-dress-3",
+        "kind": "paraphrase",
+        "best": 0.5443271342006311,
+        "bestExpected": 0.5443271342006311,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-steps-1",
+        "kind": "paraphrase",
+        "best": 0.7246329853528154,
+        "bestExpected": 0.7246329853528154,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-steps-2",
+        "kind": "paraphrase",
+        "best": 0.6922090993683678,
+        "bestExpected": 0.6922090993683678,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-steps-3",
+        "kind": "paraphrase",
+        "best": 0.6783282715100319,
+        "bestExpected": 0.6313307912948091,
+        "expectedRank": 2
+      },
+      {
+        "id": "para-wheelchair-1",
+        "kind": "paraphrase",
+        "best": 0.6657741466626974,
+        "bestExpected": 0.6657741466626974,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-wheelchair-2",
+        "kind": "paraphrase",
+        "best": 0.7227462960927511,
+        "bestExpected": 0.7227462960927511,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-dogs-1",
+        "kind": "paraphrase",
+        "best": 0.7494214696430896,
+        "bestExpected": 0.7494214696430896,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-dogs-2",
+        "kind": "paraphrase",
+        "best": 0.6162279022758765,
+        "bestExpected": 0.6162279022758765,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-hearing-1",
+        "kind": "paraphrase",
+        "best": 0.6743608352474428,
+        "bestExpected": 0.6743608352474428,
+        "expectedRank": 1
+      },
+      {
+        "id": "para-hearing-2",
+        "kind": "paraphrase",
+        "best": 0.5815975568774936,
+        "bestExpected": 0.5815975568774936,
+        "expectedRank": 1
+      },
+      {
+        "id": "off-weather-1",
+        "kind": "off-domain",
+        "best": 0.4362582808348352,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-recipe-1",
+        "kind": "off-domain",
+        "best": 0.32641649369899994,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-airport-1",
+        "kind": "off-domain",
+        "best": 0.4669816910093969,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-capital-1",
+        "kind": "off-domain",
+        "best": 0.3883622369761788,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-maths-1",
+        "kind": "off-domain",
+        "best": 0.34194598158956024,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-bar-1",
+        "kind": "off-domain",
+        "best": 0.5625947974566236,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-food-1",
+        "kind": "off-domain",
+        "best": 0.4514026209294466,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-wifi-1",
+        "kind": "off-domain",
+        "best": 0.4497752442085201,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-playbill-1",
+        "kind": "off-domain",
+        "best": 0.48210764464508926,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-photos-1",
+        "kind": "off-domain",
+        "best": 0.596961496449447,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-vouchers-1",
+        "kind": "off-domain",
+        "best": 0.43379374726042563,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-smoking-1",
+        "kind": "off-domain",
+        "best": 0.5511320191003185,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-hotel-1",
+        "kind": "off-domain",
+        "best": 0.6496998652547826,
+        "bestExpected": null,
+        "expectedRank": null
+      },
+      {
+        "id": "off-tours-1",
+        "kind": "off-domain",
+        "best": 0.530551128256067,
+        "bestExpected": null,
+        "expectedRank": null
+      }
+    ]
+  }
+}
