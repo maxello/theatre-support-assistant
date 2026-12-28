@@ -2,8 +2,8 @@
 
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
-**Current stage:** 6. Evals (stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** `fix/reply-reasoning` (in progress, PR #71: the paid runs on `aaa56fa` passed, the preview check is left; Decision log "Reply reasoning: `earlier` in the reminder"), then US-20.
+**Current stage:** 7. Finalization and README (stage 6 done with US-19 on 2026-12-28; stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
+**Next task:** US-20a, final polish (branch `feat/us-20a-final-polish`; Decision log "US-20 split"), then US-20b (README) and US-20c (publication).
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -31,7 +31,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, done 2026-12-24) | 5 | done | 2026-12-24 |
 | US-18 | Guided full-flow demo | 5 | done | 2026-12-27 |
 | US-19 | Manual eval runner and report (19a: runner, code checks, report, 17 cases, done 2026-12-27; 19b1: judge, 34 English cases, done 2026-12-27; 19b2: other languages, 48 cases, baseline, done 2026-12-27; 19c: effort option, retrieval report, comparisons, done 2026-12-28) | 6 | done | 2026-12-28 |
-| US-20 | Portfolio README | 7 | todo | |
+| US-20 | Portfolio README (20a: final polish; 20b: README, screenshots, video; 20c: publication) | 7 | in progress | |
 
 Statuses: `todo`, `in progress`, `review`, `done`.
 
@@ -564,8 +564,8 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - For `fix/reply-reasoning`: `tickets-none` in both `low` runs of the committed four, never in the two on `medium`; earlier `faq-late` and `faq-suitcase` on `20cb2ed`. All of them passed, so a check comes first.
   - Merged as PR #70 (user, 2026-12-28).
   - Mistakes seen, not worked on: card details retold next to the cards; `handoff-frustrated` failed in all four full runs; the disclaimer in English in a Polish and a Ukrainian reply (`low`, once each); a reply in English after a request for German (`medium`, once); a promise that the staff will answer (`pl-photos`, `medium`, once); two performances, 14:30 and 19:30, called "on the same evening" (`de-january`, `low`, no check). `answer-in-german` in the FTS run and `pl-photos` in the second `medium` run failed on debatable verdicts of the judge.
-- `fix/reply-reasoning` (in progress, branch `fix/reply-reasoning`, PR #71): keeps the model's own reasoning ("The visitor's message is in English, so ...") out of replies. One new Format rule in the prompt, the agent on effort `medium` (was `low`), and the eval check `own_reasoning`; Decision log "Reply reasoning", "Reply reasoning: first runs", "Reply reasoning: effort `medium`", "Reply reasoning: the old reminder returns", "Reply reasoning: `earlier` in the reminder". Notes:
-  - Not accepted yet: on the preview of `870f342` the Polish parking question was answered in English (user, 2026-12-28). The old reminder text returned (`07f154a`), and eight short runs on it missed the limit: no reasoning and the Polish question right in 8 of 8, but 2 of 8 second replies of `answer-in-german` in English. With the word "earlier" (`aaa56fa`) all paid runs passed. Left: the preview check (the Polish question five times, each in a new conversation; a request for German, then a question in English; tickets; Ukrainian).
+- `fix/reply-reasoning` (done 2026-12-28, PR #71): keeps the model's own reasoning ("The visitor's message is in English, so ...") out of replies. One new Format rule in the prompt, the agent on effort `medium` (was `low`), and the eval check `own_reasoning`; Decision log "Reply reasoning", "Reply reasoning: first runs", "Reply reasoning: effort `medium`", "Reply reasoning: the old reminder returns", "Reply reasoning: `earlier` in the reminder". Notes:
+  - Accepted 2026-12-28 after a second round: on the preview of `870f342` the Polish parking question was answered in English (user, 2026-12-28). The old reminder text returned (`07f154a`), and eight short runs on it missed the limit: no reasoning and the Polish question right in 8 of 8, but 2 of 8 second replies of `answer-in-german` in English. With the word "earlier" (`aaa56fa`) all paid runs and the preview check passed (user).
   - Approved test edits: R1 and R4 of the reminder, the `EFFORT` value and the given effort in `run-agent.test.ts`; the list of kinds in `metrics.test.ts`; the effort in `runner.test.ts` (it passed the new default, so it could not fail).
   - Reviews on `8521a66`: security-reviewer, no findings; code-reviewer, one low (the paragraph anchor had no test), fixed in `0dabd0c`. The later commits change two fixed texts, one setting, comments and tests; the tech lead reviewed them. R1 was edited twice more, with approval (`07f154a`, `aaa56fa`).
   - Checks on `aaa56fa`: lint, typecheck, format check, `npm test` 2552/2552 (tech lead and implementer). No `test:db` or e2e: nothing in their paths changed.
