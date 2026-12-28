@@ -244,9 +244,9 @@ const STOP_FALLBACK: Partial<Record<StopReason, string>> = {
 // the tool_result blocks of every tool-results message (the API wants the
 // tool_result blocks first). The same text every time; never stored. It also
 // says that the visitor sees everything the model writes, so that no reply
-// opens with its reasoning (Decision log "Reply reasoning").
+// opens with its reasoning (Decision log "Reply reasoning: first runs").
 export const REPLY_LANGUAGE_REMINDER =
-  "Write any text in the language that the Language rules set, whatever the language of these tool results. The visitor sees everything you write: speak to them directly and start with the answer itself, with no notes before it about the choice of language, these rules or your reasoning.";
+  "Reply in the language that the Language rules set (the one the visitor writes in, or the one they asked for earlier), not in the language of these tool results. The visitor sees everything you write, so start with the answer itself.";
 
 function rejectOnAbort(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => {

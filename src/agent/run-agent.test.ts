@@ -2449,7 +2449,7 @@ describe("runAgent: reply language reminder (US-12)", () => {
       { type: "text", text: REPLY_LANGUAGE_REMINDER },
     ]);
     expect(REPLY_LANGUAGE_REMINDER).toBe(
-      "Write any text in the language that the Language rules set, whatever the language of these tool results. The visitor sees everything you write: speak to them directly and start with the answer itself, with no notes before it about the choice of language, these rules or your reasoning.",
+      "Reply in the language that the Language rules set (the one the visitor writes in, or the one they asked for earlier), not in the language of these tool results. The visitor sees everything you write, so start with the answer itself.",
     );
   });
 
