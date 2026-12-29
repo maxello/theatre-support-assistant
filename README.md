@@ -135,3 +135,7 @@ These steps have not been tested from scratch on a clean machine.
 | `npm run reindex` | Updates the house-rule index | **Yes** with `FAQ_BACKEND=hybrid` |
 | `npm run retrieval:compare` | Compares the search modes | **Yes** with `--embedder=openai` |
 | `npm run evals` | Runs the evals; shows the estimated cost and asks first. Needs its own database, set up in `.env.evals` (see [.env.example](.env.example)). | **Yes** |
+
+---
+
+© 2026 maxello. All rights reserved.
