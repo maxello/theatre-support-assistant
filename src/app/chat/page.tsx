@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
@@ -10,6 +11,10 @@ import { getSession } from "@/server/session";
 import { ChatScreen } from "@/ui/chat-screen";
 import { HeaderBand } from "@/ui/header-band";
 import { SignOutButton } from "@/ui/sign-out-button";
+
+export const metadata: Metadata = {
+  title: "Chat · Theatre Support Assistant",
+};
 
 // The chat (SPEC §9.2 screen 2; Decision log "Chat page behaviour"):
 // customer session only; opens with the latest conversation of (session
@@ -34,8 +39,12 @@ export default async function ChatPage() {
   return (
     <div className="flex h-dvh flex-col">
       <HeaderBand label="Signed in as" name={session.displayName}>
-        <Link href="/">Switch persona</Link>
-        <SignOutButton role="customer" label="Sign out" />
+        {/* The two actions wrap under the name together; the sign-out alert
+            wraps inside. */}
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+          <Link href="/">Switch persona</Link>
+          <SignOutButton role="customer" label="Sign out" />
+        </div>
       </HeaderBand>
       <main className="flex min-h-0 flex-1 flex-col">
         <h1 className="sr-only">Chat with the box office</h1>

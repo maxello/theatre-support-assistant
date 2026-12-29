@@ -242,7 +242,9 @@
 
   @container (min-width: 480px) {
     .hdr {
-      grid-template-columns: minmax(0, 1fr) auto;
+      /* The title's longest word sets its column's minimum, so a long day
+         label wraps instead. */
+      grid-template-columns: minmax(min-content, 1fr) auto;
       column-gap: 28px;
       align-items: start;
     }
@@ -250,6 +252,7 @@
     .hdr-r {
       justify-items: end;
       text-align: right;
+      text-wrap: balance;
     }
   }
 
@@ -724,6 +727,19 @@
       position: sticky;
       top: calc(var(--band) + 1.5rem);
       max-height: calc(100dvh - var(--band) - 1.5rem);
+    }
+  }
+
+  /* A low window (DESIGN.md §5.15): the header band and the composer are not
+     sticky, so the queue column ignores the band. The panel reads the scroll
+     padding (syncScrollPadding); no other screen does. */
+  @media (max-height: 479.98px) {
+    :root {
+      --operator-low-padding: 1rem;
+    }
+
+    .operator-queue {
+      --band: 0px;
     }
   }
 

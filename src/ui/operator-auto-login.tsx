@@ -31,9 +31,7 @@ export function OperatorAutoLogin() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-7 pb-8">
       <h1 className="sr-only">Operator panel</h1>
-      <p role="status" className="sr-only">
-        {alert === null ? "Signing in as the operator." : ""}
-      </p>
+      <p role="status">{alert === null ? "Signing in as the operator." : ""}</p>
       {alert !== null && (
         <div className="space-y-3">
           <p role="alert">{alert}</p>

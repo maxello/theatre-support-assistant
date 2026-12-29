@@ -2054,3 +2054,55 @@ test("US-17b: the seat details' error frame draws both lines inside its box", as
   await expect(text).toBeVisible();
   expect(await text.locator("..").evaluate(frameLines)).toEqual(FRAME_INSIDE);
 });
+
+// US-20a final polish (plan F3). The show is renamed in the reply, because
+// persona A's show depends on the day and only a long word reaches the button.
+test("US-20: the dialog's title never runs into 'Close map', which moves under it only when needed", async ({
+  page,
+}) => {
+  const m = { ...expectedMap(), title: "The Cartographer's Daughter" };
+  const seedTitle = JSON.stringify(expectedMap().title);
+  await page.route("**/api/chat", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({
+      response,
+      body: body.replaceAll(seedTitle, JSON.stringify(m.title)),
+    });
+  });
+  await openChatAs(page, "Emma Carter");
+  await askForTickets(page);
+  await mapCard(page, m)
+    .getByRole("button", { name: "Expand map", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: m.title, exact: true });
+  await expect(dialog).toBeVisible();
+
+  const boxes = async () => {
+    const text = await dialog
+      .getByRole("heading", { level: 2 })
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const { left, right, top, bottom } = range.getBoundingClientRect();
+        return { left, right, top, bottom };
+      });
+    const button = (await dialog
+      .getByRole("button", { name: "Close map", exact: true })
+      .boundingBox())!;
+    return { text, button };
+  };
+  for (const width of [320, 330, 340, 375, 768]) {
+    await page.setViewportSize({ width, height: 640 });
+    const { text, button } = await boxes();
+    const apart =
+      text.right <= button.x ||
+      text.bottom <= button.y ||
+      text.top >= button.y + button.height;
+    expect.soft(apart, `apart at ${width}px`).toBe(true);
+    // At 340px the title, the gap and the button still do not fit in a row.
+    if (width >= 375) {
+      expect.soft(button.y, `one row at ${width}px`).toBeLessThan(text.bottom);
+    }
+  }
+});

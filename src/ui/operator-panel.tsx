@@ -82,6 +82,8 @@ const BANNER =
 // scroll padding and the sticky queue column's top (--operator-band), the
 // composer's the bottom scroll padding, so a focused or scrolled-to element
 // is never under either. Measured, since the band wraps on narrow screens.
+// In a window lower than 480px neither is sticky, and globals.css sets
+// --operator-low-padding, which takes the place of both paddings.
 function syncScrollPadding(
   band: HTMLElement | null,
   composer: HTMLElement | null,
@@ -92,8 +94,8 @@ function syncScrollPadding(
   const bandHeight = band?.getBoundingClientRect().height ?? 0;
   const composerHeight = composer?.getBoundingClientRect().height ?? 0;
   root.setProperty("--operator-band", `${bandHeight}px`);
-  root.scrollPaddingTop = `${Math.ceil(bandHeight)}px`;
-  root.scrollPaddingBottom = `${Math.ceil(composerHeight)}px`;
+  root.scrollPaddingTop = `var(--operator-low-padding, ${Math.ceil(bandHeight)}px)`;
+  root.scrollPaddingBottom = `var(--operator-low-padding, ${Math.ceil(composerHeight)}px)`;
 }
 
 function clearScrollPadding() {

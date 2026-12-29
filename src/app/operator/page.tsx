@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import {
@@ -11,6 +12,10 @@ import { getSession } from "@/server/session";
 import { OperatorAutoLogin } from "@/ui/operator-auto-login";
 import { OperatorPanel } from "@/ui/operator-panel";
 import type { TicketPaneState } from "@/ui/operator-ticket";
+
+export const metadata: Metadata = {
+  title: "Operator panel · Theatre Support Assistant",
+};
 
 // The operator panel (SPEC §3.4, §9.2 screen 4; Decision log "US-17b
 // details", "US-17b plan answers"): operator session only. Without one,

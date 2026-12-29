@@ -153,8 +153,10 @@ export function SeatMapDialog({
     >
       <div className="seat-map-frame">
         <div className="seat-map-sheet">
-          <div className="flex items-center justify-between gap-3.5 px-4 pt-3 pb-2">
-            <div className="grid min-w-0 gap-1">
+          {/* "Close map" moves under the title only when the title's longest
+              word and the button do not fit in one row. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2 px-4 pt-3 pb-2">
+            <div className="grid min-w-0 grow basis-[min-content] gap-1">
               <p className="text-label text-paper-muted uppercase">
                 {data.hall.name}
               </p>

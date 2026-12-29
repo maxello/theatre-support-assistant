@@ -1,6 +1,6 @@
 // The operator panel's header band (US-17b; DESIGN.md §5.15 "Header band";
 // Decision log "US-17b preview fixes" (6)): the chat's header band,
-// sticky at the top, with "Operator" above the session's name,
+// sticky at the top (not in a window lower than 480px), with "Operator" above the session's name,
 // the "Updated at HH:MM" status, "Refresh" as an icon button and the chat's
 // "Sign out" for the operator only. The time is always visible and moves with
 // every successful poll or refresh; only a refresh is announced, through a
@@ -51,7 +51,7 @@ export function OperatorHeader({
       ref={ref}
       label="Operator"
       name={displayName}
-      className="sticky top-0 z-10"
+      className="sticky top-0 z-10 [@media(max-height:479.98px)]:static"
     >
       <p role="status" className="sr-only">
         {updatedAt ? updatedText(updatedAt) : ""}

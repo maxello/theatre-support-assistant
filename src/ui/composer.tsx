@@ -9,6 +9,7 @@
 // operator panel (Decision log "US-17b preview fixes" (1), (4)).
 
 import {
+  useEffect,
   useLayoutEffect,
   type ChangeEvent,
   type FormEvent,
@@ -102,6 +103,22 @@ export function Composer({
   useLayoutEffect(() => {
     if (inputRef.current) fitInput(inputRef.current);
   }, [value, inputRef]);
+
+  // The text wraps differently at another width (a rotated phone, a resized
+  // window). Only the width counts: fitInput itself changes the height.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    let width = input.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const next = input.getBoundingClientRect().width;
+      if (next === width) return;
+      width = next;
+      fitInput(input);
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, [inputRef]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
