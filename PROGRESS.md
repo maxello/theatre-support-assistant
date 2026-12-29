@@ -595,10 +595,14 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Before the merge, on GitHub (user):
     - [ ] The README shows a video player and the video plays; the coloured diagram is readable.
 - For US-20c (publication):
-  - [ ] The user decides whether their email may stay visible in the commit history (before the repository goes public).
-  - [ ] The user decides on a licence: there is no licence file.
-  - [ ] Last check of the demo limits, with the two notes marked for a recheck before the public link (IPv6 /64 rotation, the global deletes on every chat request).
-  - [ ] The repository is public, then the ruleset for `main` (see "Before stage 1").
+  - Branch `docs/us-20c-publication`; Decision log "US-20c publication".
+  - [x] The email and the real name stay in the commit history (user, 2026-12-29).
+  - [x] No open licence; the README ends with the copyright line (user, 2026-12-29).
+  - [x] Last check of the demo limits (2026-12-29): IPv6 /64 rotation and the global deletes, no code change.
+  - [x] Secret scan (2026-12-29, gitleaks 8.30.1 on a mirror clone, up to `0f931af`): the history of all branches and PRs, the PR texts and comments and the two Actions logs, no leaks; a planted fake key was found. A second search for key shapes and database URLs found only made-up values in tests.
+  - [ ] Before the switch, in Vercel (user): Git Fork Protection is on; no `DEMO_*` variable in Production loosens the limits.
+  - [ ] The repository is public, with secret scanning and push protection on.
+  - [ ] Then the ruleset for `main` (see "Before stage 1"): a PR with 0 approvals, the Vercel status required, no force push, no deletion, an empty bypass list.
   - [ ] Signed out of GitHub: the README opens and the video plays (while the repository is private, the attachment gives a 404 without a sign-in).
   - [ ] README, video and diagram on a real phone and in GitHub's dark theme.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
