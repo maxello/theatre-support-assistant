@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "./fixtures";
 import { STUB_LEAD_IN, STUB_TRIGGER } from "../src/agent/model/stub";
 import { cardDayLabel } from "../src/agent/tools/labels";
@@ -263,3 +264,143 @@ test("US-6: on a wide screen the card header has two columns", async ({
   expect(Math.abs(when!.y - hall!.y)).toBeLessThanOrEqual(1);
   expect(when!.x).toBeGreaterThan(hall!.x + hall!.width);
 });
+
+// US-20a final polish (plan F4): the shared card header (DESIGN.md §5.1)
+// with the longest day label and a long word in the title. The cards are
+// answered here, because the seed's shows are at most a few weeks ahead.
+const LONG_TITLE = "The Cartographer's Daughter";
+
+// The last Wednesday of September next year: "Wednesday 2x
+// September <year>", the longest label. 18:30 UTC is 19:30 in London.
+function longestLabelStart(): Date {
+  const start = new Date(
+    Date.UTC(new Date().getUTCFullYear() + 1, 8, 30, 18, 30),
+  );
+  while (start.getUTCDay() !== 3) start.setUTCDate(start.getUTCDate() - 1);
+  return start;
+}
+
+function longLabelCards() {
+  const startsAt = longestLabelStart().toISOString();
+  const hall = planSeed(new Date(process.env.E2E_SEED_NOW!)).halls[0];
+  const place = { key: hall.key, name: hall.name };
+  const [own] = hall.seats;
+  const id = randomUUID();
+  return {
+    event: {
+      eventId: id,
+      title: LONG_TITLE,
+      genre: "Drama",
+      hall: place,
+      description: "A daughter retraces her father's last map.",
+      startsAt,
+      priceFromPence: 2200,
+    },
+    ticket: {
+      ticketId: randomUUID(),
+      status: "valid",
+      event: {
+        id,
+        title: LONG_TITLE,
+        startsAt,
+        genre: "Drama",
+        status: "scheduled",
+      },
+      hall: place,
+      seat: {
+        section: own.section,
+        row: own.row,
+        number: own.number,
+        priceZone: own.priceZone,
+        pricePence: 2200,
+      },
+      holderName: "Emma Carter",
+    },
+    seat_map: {
+      event: { id, title: LONG_TITLE, startsAt },
+      hall: { ...place, layout: hall.layout },
+      seats: hall.seats.map((s) => ({
+        section: s.section,
+        row: s.row,
+        number: s.number,
+        x: s.x,
+        y: s.y,
+        angle: s.angle,
+        isWheelchair: s.isWheelchair,
+        state: s === own ? "yours" : "available",
+      })),
+    },
+  };
+}
+
+for (const kind of ["event", "ticket", "seat_map"] as const) {
+  test(`US-20: on a wide ${kind} card a long day label does not break or push out the title`, async ({
+    page,
+  }) => {
+    await page.route("**/api/chat", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/x-ndjson",
+        body: [
+          { type: "text_delta", text: "Here it is." },
+          { type: "card", kind, data: longLabelCards()[kind] },
+          { type: "done", messageId: randomUUID(), unsourced: false },
+        ]
+          .map((event) => `${JSON.stringify(event)}\n`)
+          .join(""),
+      }),
+    );
+    await openChatAsEmma(page);
+    await composer(page).fill("Show me");
+    await sendButton(page).click();
+    const heading = messages(page)
+      .last()
+      .getByRole("heading", { level: 2, name: LONG_TITLE, exact: true });
+    await expect(heading).toBeVisible();
+
+    // Card widths 480, 520, 568, 608 and 672 (its cap). At 480px the event
+    // card is still one column: its container query leaves out the card's
+    // padding. 520px is its narrowest width with two columns.
+    for (const width of [512, 552, 600, 640, 1100]) {
+      await page.setViewportSize({ width, height: 800 });
+      const header = await heading.evaluate((el) => {
+        const text = el.firstChild as Text;
+        const rect = (from: number, to: number) => {
+          const range = document.createRange();
+          range.setStart(text, from);
+          range.setEnd(text, to);
+          return range;
+        };
+        // Words drawn on more than one line.
+        const broken: string[] = [];
+        let at = 0;
+        for (const word of text.data.split(" ")) {
+          const lines = new Set(
+            [...rect(at, at + word.length).getClientRects()].map((r) =>
+              Math.round(r.top),
+            ),
+          );
+          if (lines.size > 1) broken.push(word);
+          at += word.length + 1;
+        }
+        const hdr = el.closest(".hdr")!;
+        const when = [...hdr.querySelectorAll("p")]
+          .find((p) => /curtain up/i.test(p.textContent))!
+          .parentElement!.getBoundingClientRect();
+        const title = rect(0, text.length).getBoundingClientRect();
+        return {
+          broken,
+          // Beside the when group, or above it (one column).
+          clear: title.right <= when.left || title.bottom <= when.top,
+          whenRight: when.right,
+          hdrRight: hdr.getBoundingClientRect().right,
+        };
+      });
+      expect.soft(header.broken, `broken at ${width}px`).toEqual([]);
+      expect.soft(header.clear, `title clear at ${width}px`).toBe(true);
+      expect
+        .soft(header.whenRight, `label right at ${width}px`)
+        .toBeLessThanOrEqual(header.hdrRight + 1);
+    }
+  });
+}

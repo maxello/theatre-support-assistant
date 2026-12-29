@@ -25,7 +25,10 @@ export function EventCard({ data, now }: EventCardProps) {
         <div className="hdr-l">
           <p className={label}>{view.label}</p>
           <p className="font-script text-script text-gold">Now showing</p>
-          <h2 id={titleId} className="text-display wrap-anywhere hyphens-auto">
+          <h2
+            id={titleId}
+            className="text-display wrap-anywhere hyphens-auto @min-[480px]:wrap-break-word @min-[480px]:hyphens-manual"
+          >
             {data.title}
           </h2>
         </div>

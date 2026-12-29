@@ -2863,3 +2863,122 @@ test("US-17c: when that new reply fails the draft stays, and 'Try again' sends i
   expect(bodies[2].clientMessageId).not.toBe(bodies[0].clientMessageId);
   expect(bodies[3].clientMessageId).toBe(bodies[2].clientMessageId);
 });
+
+// US-20a final polish (plan F2, F9).
+
+// The share of a grid of points inside the element that hit the element
+// itself: 1 when nothing covers it and all of it is in the window.
+const uncovered = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
+  const hits = steps.flatMap((x) =>
+    steps.map((y) => {
+      const hit = document.elementFromPoint(
+        box.left + box.width * x,
+        box.top + box.height * y,
+      );
+      return hit !== null && el.contains(hit);
+    }),
+  );
+  return hits.filter(Boolean).length / hits.length;
+};
+
+// 320 x 256 is a 1280 x 1024 window at 400% zoom (WCAG 1.4.10, 2.4.11).
+test("US-20: in a 320x256 window the bands do not cover the focused actions and tool calls", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 320, height: 256 });
+
+  await backToQueue(panel).focus();
+  const summary = details(panel).first().locator("summary");
+  for (const target of [markInProgress(panel), resolveButton(panel), summary]) {
+    await panel.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+    expect.soft(await target.evaluate(uncovered)).toBe(1);
+  }
+});
+
+test("US-20: in a 320x400 window with a six-line draft 'Resolve' is not covered", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 320, height: 400 });
+  await replyField(panel).fill(
+    Array.from({ length: 6 }, (_, i) => `Line ${i + 1}`).join("\n"),
+  );
+
+  await markInProgress(panel).focus();
+  await panel.keyboard.press("Tab");
+  await expect(resolveButton(panel)).toBeFocused();
+  expect(await resolveButton(panel).evaluate(uncovered)).toBe(1);
+});
+
+test("US-20: the bands are pinned in a window 480px high and scroll with the page below that", async ({
+  context,
+}) => {
+  const { chat, panel } = await handOffAndOpenPanel(context);
+  const SCROLL = 200;
+  const bands = async (height: number) => {
+    await panel.setViewportSize({ width: 360, height });
+    await panel.evaluate((y) => window.scrollTo(0, y), SCROLL);
+    expect(await panel.evaluate(() => window.scrollY)).toBe(SCROLL);
+    const band = await header(panel).boundingBox();
+    const reply = await composer(panel).boundingBox();
+    return { top: band!.y, bottom: reply!.y + reply!.height };
+  };
+  const pinned = await bands(480);
+  expect(Math.abs(pinned.top)).toBeLessThanOrEqual(1);
+  expect(Math.abs(pinned.bottom - 480)).toBeLessThanOrEqual(1);
+
+  const low = await bands(479);
+  expect.soft(Math.abs(low.top + SCROLL)).toBeLessThanOrEqual(1);
+  expect.soft(low.bottom).toBeGreaterThan(480);
+
+  // The page's scroll padding no longer makes room for the bands; the
+  // chat and the login screen have none of their own.
+  const padding = (page: Page) =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return [style.scrollPaddingTop, style.scrollPaddingBottom];
+    });
+  expect.soft(await padding(panel)).toEqual(["16px", "16px"]);
+  await chat.setViewportSize({ width: 360, height: 479 });
+  expect.soft(await padding(chat)).toEqual(["auto", "auto"]);
+  await chat.goto("/");
+  await expect(chat.getByRole("heading", { level: 1 })).toBeVisible();
+  expect.soft(await padding(chat)).toEqual(["auto", "auto"]);
+});
+
+test("US-20: from lg in a low window the queue sticks 24px from the top of the window", async ({
+  context,
+}) => {
+  const { panel } = await handOffAndOpenPanel(context);
+  await panel.setViewportSize({ width: 1280, height: 479 });
+  await panel.evaluate(() => window.scrollTo(0, 250));
+  expect(await panel.evaluate(() => window.scrollY)).toBe(250);
+  const box = await queue(panel).boundingBox();
+  expect(Math.abs(box!.y - 24)).toBeLessThanOrEqual(1);
+});
+
+test("US-20: while the operator is signed in from a ticket link, the page says so visibly", async ({
+  page,
+}) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/demo-login", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto(`/operator?ticket=${randomUUID()}`);
+  const sentence = statusWith(page, "Signing in as the operator.");
+  await expect(sentence).toHaveCount(1);
+  // toBeVisible() also passes for visually hidden text, whose box is 1px.
+  const box = await sentence.boundingBox();
+  expect.soft(box!.height).toBeGreaterThanOrEqual(16);
+  expect.soft(box!.width).toBeGreaterThanOrEqual(100);
+
+  release();
+  await expect(title(page)).toHaveText(NOT_FOUND);
+  await expect(sentence).toHaveCount(0);
+});

@@ -200,8 +200,9 @@ function Reply({
     <Composer
       ref={composerRef}
       // Below lg the band spans the window, as in the chat: the negative
-      // margins cancel the side padding of main.
-      className="sticky bottom-0 z-10 mt-auto max-lg:-mx-4"
+      // margins cancel the side padding of main. In a window lower than 480px
+      // it is not pinned: with the header band it would cover the ticket.
+      className="sticky bottom-0 z-10 mt-auto max-lg:-mx-4 [@media(max-height:479.98px)]:static"
       wide
       inputId={OPERATOR_FOCUS_IDS.reply}
       inputRef={inputRef}

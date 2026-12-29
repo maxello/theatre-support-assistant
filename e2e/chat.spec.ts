@@ -1059,3 +1059,129 @@ test("US-5: when the page-data request after browser back fails, a full page loa
   await expect(sendButton(page)).toBeEnabled();
   expect(aborted).toBe(1);
 });
+
+// US-20a final polish (plan F1, F5, F6, F7).
+
+// The share of a grid of points inside the element that hit the element
+// itself: 1 when nothing covers it and all of it is in the window.
+const uncovered = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  const steps = [0.1, 0.3, 0.5, 0.7, 0.9];
+  const hits = steps.flatMap((x) =>
+    steps.map((y) => {
+      const hit = document.elementFromPoint(
+        box.left + box.width * x,
+        box.top + box.height * y,
+      );
+      return hit !== null && el.contains(hit);
+    }),
+  );
+  return hits.filter(Boolean).length / hits.length;
+};
+
+const pageFits = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth <=
+      document.documentElement.clientWidth,
+  );
+
+// 320 x 256 is a 1280 x 1024 window at 400% zoom (WCAG 1.4.10).
+test("US-20: in a 320x256 window the log keeps 160px and a focused chip is not covered", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await openChatAs(page, "Emma Carter");
+  await expect(chips(page)).toHaveCount(4);
+
+  const log = await conversation(page).boundingBox();
+  expect.soft(log!.height).toBeGreaterThanOrEqual(160);
+
+  await signOutButton(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(conversation(page)).toBeFocused();
+  for (const chip of await chips(page).all()) {
+    await page.keyboard.press("Tab");
+    await expect(chip).toBeFocused();
+    expect.soft(await chip.evaluate(uncovered)).toBe(1);
+  }
+  await page.keyboard.press("Tab");
+  await expect(composer(page)).toBeFocused();
+  expect.soft(await composer(page).evaluate(uncovered)).toBe(1);
+});
+
+test("US-20: the login screen, the chat and the operator panel have their own tab titles", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect.soft(page).toHaveTitle("Theatre Support Assistant");
+  await signInAs(page, "Emma Carter");
+  await expect.soft(page).toHaveTitle("Chat · Theatre Support Assistant");
+  await switchPersona(page);
+  await page
+    .getByRole("button", { name: "Sign in as operator", exact: true })
+    .click();
+  await expect(page).toHaveURL("/operator");
+  await expect
+    .soft(page)
+    .toHaveTitle("Operator panel · Theatre Support Assistant");
+});
+
+test("US-20: the message field fits its text again when the window's width changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 740, height: 700 });
+  await openChatAs(page, "Emma Carter");
+  // Three lines at 740px, more at 420px, and never more than six.
+  await composer(page).fill("Can I bring a coat to my seat? ".repeat(6).trim());
+  const size = () =>
+    composer(page).evaluate((el) => ({
+      client: el.clientHeight,
+      hidden: el.scrollHeight - el.clientHeight,
+    }));
+  const wide = await size();
+  expect(wide.hidden).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 420, height: 700 });
+  await expect.poll(async () => (await size()).hidden).toBeLessThanOrEqual(0);
+  expect((await size()).client).toBeGreaterThan(wide.client);
+
+  await page.setViewportSize({ width: 740, height: 700 });
+  await expect.poll(async () => (await size()).client).toBe(wide.client);
+});
+
+test("US-20: 'Switch persona' and 'Sign out' share a row at every phone width", async ({
+  page,
+}) => {
+  await openChatAs(page, "Emma Carter");
+  for (const width of [320, 375, 430, 480]) {
+    await page.setViewportSize({ width, height: 740 });
+    const link = await switchPersonaLink(page).boundingBox();
+    const button = await signOutButton(page).boundingBox();
+    const middle = (box: typeof link) => box!.y + box!.height / 2;
+    expect
+      .soft(Math.abs(middle(link) - middle(button)), `at ${width}px`)
+      .toBeLessThanOrEqual(1);
+  }
+});
+
+test("US-20: at 320px a failed sign-out shows its alert with no horizontal scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route("**/api/logout", (route) =>
+    route.fulfill({ status: 500, json: { error: "Something went wrong" } }),
+  );
+  await openChatAs(page, "Emma Carter");
+  await signOutButton(page).click();
+
+  const alert = page.getByRole("banner").getByRole("alert");
+  await expect(alert).toHaveText("Something went wrong. Please try again.");
+  await expect.soft(alert).toBeInViewport({ ratio: 1 });
+  const button = (await signOutButton(page).boundingBox())!;
+  const message = (await alert.boundingBox())!;
+  expect
+    .soft(message.y, "alert below the button")
+    .toBeGreaterThanOrEqual(button.y + button.height);
+  expect.soft(await pageFits(page), "no horizontal scroll").toBe(true);
+});
