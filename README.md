@@ -2,7 +2,7 @@
 
 An AI support assistant for a small theatre, with a panel for the staff who take over when the assistant should not answer alone. This is a portfolio project: The Candlewick Theatre, its shows and its guests are fictional. Try it at **[theatre-support-assistant.vercel.app](https://theatre-support-assistant.vercel.app)**; there is no registration and no password.
 
-<!-- Demo video: put the link to the uploaded MP4 on its own line here. -->
+https://github.com/user-attachments/assets/5dc4c533-2f53-4960-aa7d-88992636b56f
 
 ## What it does
 
