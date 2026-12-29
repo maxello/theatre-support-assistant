@@ -1,7 +1,13 @@
 ---
 config:
-  theme: neutral
+  theme: base
   themeVariables:
+    background: "#1c0d12"
+    primaryColor: "#1c0d12"
+    primaryBorderColor: "#c9b9a3"
+    primaryTextColor: "#f3e9d7"
+    lineColor: "#c9b9a3"
+    edgeLabelBackground: "#1c0d12"
     fontFamily: "Arial, Helvetica, sans-serif"
     fontSize: 21px
   flowchart:
@@ -11,6 +17,7 @@ config:
     wrappingWidth: 260
 ---
 %% Source of docs/images/architecture.png (rendered with Mermaid 13.0.0).
+%% Colours: DESIGN.md §2 (curtain, crimson, paper, paper-muted, gold).
 flowchart TD
   B["Browser"]
   H["HTTP layer"]
@@ -30,3 +37,9 @@ flowchart TD
   T --> D
   R --> E
   R --> D
+  classDef own fill:#7a0e16,stroke:#c9b9a3,color:#f3e9d7
+  classDef external fill:#1c0d12,stroke:#c9b9a3,color:#f3e9d7
+  classDef database fill:#1c0d12,stroke:#d4a84b,color:#d4a84b
+  class H,A,T,R own
+  class B,M,E external
+  class D database
