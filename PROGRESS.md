@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 7. Finalization and README (stage 6 done with US-19 on 2026-12-28; stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-20b, the README (Decision log "US-20 split"), after the US-20a PR and its preview checks; then US-20c (publication).
+**Next task:** US-20b, the README (branch `docs/us-20b-readme`; Decision log "US-20b scope"), then US-20c (publication).
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -574,18 +574,18 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - For US-20: quote the full run on `aaa56fa`; the report of `ba3d478` (44 of 49, the dropped second text) was removed from git; the `5b2fdd4` reports compare the efforts with the old reminder and without the Format rule.
   - Known limits: now and then the disclaimer in English in a reply in another language (3 of 40); `own_reasoning` finds only a paragraph that opens with "The/This visitor, user or customer", so read the replies too; now and then an English word in a reply in another language ("full refund" in Ukrainian, not found by the check); "usually at the interval" for "may be the interval".
   - Seen on `0dabd0c`, not worked on: `faq-children` answered "Yes, a four-year-old can attend" and then that children under 5 are not admitted, and the judge passed it.
-- US-20a (done 2026-12-29, branch `feat/us-20a-final-polish`, `eaf042e`): an audit of every screen against WCAG 2.2 AA (contrast, focus, reflow, target size, text spacing), then the approved fixes F1-F7 and F9. Decision log "US-20a audit"; DESIGN.md §5.1, §5.6, §5.8, §5.11, §5.15. Notes:
+- US-20a (done 2026-12-29, PR #72, branch `feat/us-20a-final-polish`, `eaf042e`): an audit of every screen against WCAG 2.2 AA (contrast, focus, reflow, target size, text spacing), then the approved fixes F1-F7 and F9. Decision log "US-20a audit"; DESIGN.md §5.1, §5.6, §5.8, §5.11, §5.15. Notes:
   - Fixed: the chat log keeps 160px in a low window; the panel's bands are not sticky below 480px of height; "Close map" wraps under the title; no split words in card titles from 480px; tab titles; the message field refits when its width changes; the chat header's actions wrap together; the auto sign-in text is visible.
   - Tests: 14 new e2e tests, no existing test changed.
   - Reviews: security-reviewer, no findings; code-reviewer, one low, accepted as a known limit (user, 2026-12-29): in a low window, typing in a draft of several lines moves the chat page once by about 33px in Firefox, and "Send" can be cut by up to 10px. Reproduced by the tech lead on a separate page with the real `fitInput`, not in the app; not seen in Chromium; Safari not checked.
   - Checks: lint, typecheck, format check, `npm test` 2552/2552 (tech lead and implementer); full e2e 235/235 before the last change to one new test, then `chat.spec.ts` 34/34 (implementer). No `test:db`: nothing in its paths changed.
   - Not covered by the audit: Safari past the login screen, screen-reader output, a real phone, "Sign out" before hydration.
-  - Checks on the PR preview:
-    - [ ] Phone in landscape, chat: the log is visible, a long message can be typed, "Send" can be reached.
-    - [ ] Phone in landscape, panel: the bands scroll with the page, a reply is sent.
-    - [ ] Turning the phone with a draft: the whole text is visible.
-    - [ ] "Expand map" in portrait: the title and "Close map" do not overlap.
-    - [ ] From the chat to the panel: the sign-in text shows, the two tabs have different titles.
+  - Post-merge checks, on production with a real phone (user, 2026-12-29: everything works; the phone is not signed in to Vercel, so not on the preview):
+    - [x] Phone in landscape, chat: the log is visible, a long message can be typed, "Send" can be reached.
+    - [x] Phone in landscape, panel: the bands scroll with the page, a reply is sent.
+    - [x] Turning the phone with a draft: the whole text is visible.
+    - [x] "Expand map" in portrait: the title and "Close map" do not overlap.
+    - [x] From the chat to the panel: the sign-in text shows, the two tabs have different titles.
     - [ ] The same in Safari on an iPhone (optional).
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
