@@ -1,0 +1,32 @@
+---
+config:
+  theme: neutral
+  themeVariables:
+    fontFamily: "Arial, Helvetica, sans-serif"
+    fontSize: 21px
+  flowchart:
+    nodeSpacing: 36
+    rankSpacing: 44
+    padding: 12
+    wrappingWidth: 260
+---
+%% Source of docs/images/architecture.png (rendered with Mermaid 13.0.0).
+flowchart TD
+  B["Browser"]
+  H["HTTP layer"]
+  A["Agent core"]
+  M["Claude Haiku 5.5"]
+  T["Tools"]
+  R["Retrieval"]
+  E["OpenAI embeddings"]
+  D[("Neon Postgres")]
+  B -->|"session cookie"| H
+  H -->|"reply stream"| B
+  H -->|"user id"| A
+  H -->|"operator, limits"| D
+  A <--> M
+  A --> T
+  T --> R
+  T --> D
+  R --> E
+  R --> D

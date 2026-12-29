@@ -44,27 +44,9 @@ Real replies from the live demo. Select an image to see it in full size.
 
 ## Architecture
 
-```mermaid
-flowchart TD
-  B["Browser: chat and operator panel"]
-  H["HTTP layer (Next.js route handlers): session, demo limits, validation"]
-  A["Agent core (plain TypeScript, no Next.js imports): model loop, timeouts"]
-  T["Tools: playbill, tickets, seats, house rules, support tickets, handoff"]
-  M["Claude Haiku 5.5"]
-  R["Retrieval: full-text and vector search"]
-  E["OpenAI embeddings"]
-  D[("Neon Postgres with pgvector")]
-  B -->|"HTTPS, session cookie"| H
-  H -->|"streamed reply, cards, quotes"| B
-  H -->|"user id from the session"| A
-  H -->|"operator APIs, limit counters"| D
-  A <--> M
-  A --> T
-  T --> D
-  T --> R
-  R --> D
-  R --> E
-```
+<a href="docs/images/architecture.png"><img src="docs/images/architecture.png" width="480" alt="Architecture diagram. The browser sends a session cookie to the HTTP layer, which passes the user id to the agent core and streams the reply back. The agent core calls Claude Haiku 5.5 and the tools; the tools use Neon Postgres directly or through retrieval, which also calls OpenAI embeddings."></a>
+
+[Diagram source](docs/architecture.mmd)
 
 - **HTTP layer.** Reads the session, applies the demo limits, starts the agent and streams its reply.
 - **Agent core.** Calls the model, runs the tools it asks for and repeats, at most six model calls per message. A lint rule stops it importing Next.js or the limits code.
