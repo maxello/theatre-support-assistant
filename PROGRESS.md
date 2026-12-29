@@ -2,8 +2,8 @@
 
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
-**Current stage:** 7. Finalization and README (stage 6 done with US-19 on 2026-12-28; stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-20c, publication (checklist in the notes, "For US-20c").
+**Current stage:** 7. Finalization and README, done with US-20 on 2026-12-29 (stage 6 done with US-19 on 2026-12-28; stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
+**Next task:** none planned; US-20 was the last story.
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -31,7 +31,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, done 2026-12-24) | 5 | done | 2026-12-24 |
 | US-18 | Guided full-flow demo | 5 | done | 2026-12-27 |
 | US-19 | Manual eval runner and report (19a: runner, code checks, report, 17 cases, done 2026-12-27; 19b1: judge, 34 English cases, done 2026-12-27; 19b2: other languages, 48 cases, baseline, done 2026-12-27; 19c: effort option, retrieval report, comparisons, done 2026-12-28) | 6 | done | 2026-12-28 |
-| US-20 | Portfolio README (20a: final polish, done 2026-12-29; 20b: README, screenshots, video, done 2026-12-29; 20c: publication) | 7 | in progress | |
+| US-20 | Portfolio README (20a: final polish, done 2026-12-29; 20b: README, screenshots, video, done 2026-12-29; 20c: publication, done 2026-12-29) | 7 | done | 2026-12-29 |
 
 Statuses: `todo`, `in progress`, `review`, `done`.
 
@@ -45,7 +45,7 @@ Statuses: `todo`, `in progress`, `review`, `done`.
 - [x] Neon branch `preview` (child of `production`) and Vercel env vars per environment (2026-12-03) (US-3b, Decision log "Deployments and Neon branches"): Production gets `production` URLs and `CRON_SECRET`; Preview gets `preview` URLs. GitHub repository secret `CRON_SECRET` and variable for the production URL (cron fallback). The user sets these up; values never enter the repo or a session.
 - [x] Anthropic Console workspaces `theatre-demo` and `theatre-evals` (2026-12-04), Monthly spend limit $1 each, with $5 of credit on the account. Use workspace-scoped keys only (one per place: Vercel production, Vercel preview, local dev, evals); never the default workspace (its spend limit does not cover all usage). Prompt caches are isolated per workspace. Revisit the demo limit before the demo is shared (US-9 adds the daily $1 budget in code, which is above this monthly cap; US-20).
   - [x] Raise the `theatre-demo` monthly spend limit to $5 (done 2026-12-13) (Decision log "Demo budget", 2026-12-13; the in-code daily budget is $0.15). `theatre-evals` stays as it is.
-- [ ] When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
+- [x] (Done 2026-12-29, see "For US-20c".) When the repository goes public (at the latest with US-20): add a GitHub ruleset for `main` (changes only through a PR, the Vercel deployment status required). Until then the private repo on the free plan has no branch protection or rulesets (API: 403 "Upgrade to GitHub Pro or make this repository public", checked 2026-12-03): the merge button stays enabled while Vercel is still deploying, so merge only after the Vercel preview is green, and nothing on GitHub blocks a direct push to `main`.
 - [x] Open questions needed in stage 1 (SPEC §13): #3, #10, #15 resolved 2026-12-02 (Decision log).
 - [x] Stop hook scoped to changes made in the current turn (PR #6, 2026-12-02). Restart running sessions so they pick up the new `UserPromptSubmit` hook.
 - [x] CLAUDE.md hygiene after the scaffold: pinned versions, Prisma 7 config, Stop hook behaviour.
@@ -593,18 +593,18 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - Reviews: security-reviewer, no findings; code-reviewer, four low, all resolved (the last one was the missing video).
   - Checks: the eval numbers were recomputed from the committed JSON reports; the README links were checked by the implementer's script; `src/agent`, `kb`, `src/server` and `prisma` are unchanged since the quoted run on `aaa56fa`.
   - Before the merge, on GitHub (user):
-    - [ ] The README shows a video player and the video plays; the coloured diagram is readable.
-- For US-20c (publication):
+    - [x] The README shows a video player and the video plays; the coloured diagram is readable (2026-12-29, after the merge).
+- US-20c (publication, done 2026-12-29, PR #74):
   - Branch `docs/us-20c-publication`; Decision log "US-20c publication".
   - [x] The email and the real name stay in the commit history (user, 2026-12-29).
   - [x] No open licence; the README ends with the copyright line (user, 2026-12-29).
   - [x] Last check of the demo limits (2026-12-29): IPv6 /64 rotation and the global deletes, no code change.
   - [x] Secret scan (2026-12-29, gitleaks 8.30.1 on a mirror clone, up to `0f931af`): the history of all branches and PRs, the PR texts and comments and the two Actions logs, no leaks; a planted fake key was found. A second search for key shapes and database URLs found only made-up values in tests.
-  - [ ] Before the switch, in Vercel (user): Git Fork Protection is on; no `DEMO_*` variable in Production loosens the limits.
-  - [ ] The repository is public, with secret scanning and push protection on.
-  - [ ] Then the ruleset for `main` (see "Before stage 1"): a PR with 0 approvals, the Vercel status required, no force push, no deletion, an empty bypass list.
-  - [ ] Signed out of GitHub: the README opens and the video plays (while the repository is private, the attachment gives a 404 without a sign-in).
-  - [ ] README, video and diagram on a real phone and in GitHub's dark theme.
+  - [x] Before the switch, in Vercel (user, 2026-12-29): Git Fork Protection is on; no `DEMO_*` variable in Production loosens the limits.
+  - [x] The repository is public, with secret scanning and push protection on (2026-12-29, checked through the API; 0 alerts).
+  - [x] Then the ruleset for `main` (see "Before stage 1"): a PR with 0 approvals, the Vercel status required, no force push, no deletion, an empty bypass list (2026-12-29, settings checked through the API). GitHub also set `require_extra_approval_for_unattributed_changes`; if a PR ever asks for an approval, look there first.
+  - [x] Signed out of GitHub (2026-12-29): the repository page opens with the video player, and the video file and the README images load (HTTP requests without a sign-in).
+  - [x] README, video and diagram on a real phone (user, 2026-12-29). The diagram has its own opaque dark background, so GitHub's theme does not change it; the rest of the page was not checked in the dark theme.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
 - `chore/slow-network-timeouts` (2026-12-14): `testTimeout: 11_000` in the `db` Vitest project only (`vitest.config.mts`) and `expect: { timeout: 11_000 }` in `playwright.config.ts`; hookTimeout, the Playwright test timeout, `unit` and the 10 s scroll poll in `seat-map.spec.ts` unchanged (user approved). Measured on the home network (two `test:db` runs, two e2e runs, no slow window, ~90 ms per DB query; TCP 5432 was reachable, see chore (1)): worst test on the default timeout "delete rules" in `schema.db.test.ts` 2233 ms (about 20 sequential queries); worst e2e `expect` 2335 ms (`event-cards.spec.ts:84`), nine more at 1.8 s; slowest e2e test 6.0 s. 11 s covers the US-9a slow windows (up to 4.7x). Most DB files already set 120 s locally, so the `db` value affects only `schema.db.test.ts`. The e2e run found the seat map dialog race (see `fix/seat-map-shared-selection`).
