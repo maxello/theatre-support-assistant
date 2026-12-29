@@ -3,7 +3,7 @@
 Status of the work against `SPEC.md`. Updated by the tech-lead session after each accepted story.
 
 **Current stage:** 7. Finalization and README (stage 6 done with US-19 on 2026-12-28; stage 5 done with US-18 on 2026-12-27; stage 4 done with US-14 on 2026-12-20; stage 3 done with US-10; stage 2 done with US-21b; stage 1.5 done 2026-12-03; stage 1 pending the US-3b post-merge checks below)
-**Next task:** US-20b, the README (Decision log "US-20 split"), after the US-20a PR and its preview checks; then US-20c (publication).
+**Next task:** US-20c, publication (checklist in the notes, "For US-20c").
 **Stage 1 order:** scaffold → `e2e` skill → US-3a → US-1 → US-2 → US-3b
 
 ## Stories
@@ -31,7 +31,7 @@ Status of the work against `SPEC.md`. Updated by the tech-lead session after eac
 | US-17 | Operator panel (17a: `operator_id`, seed samples, operator APIs, resolve, history, prompt rule, done 2026-12-21; prototype artifact, done 2026-12-22; 17b: panel UI, `?ticket=` auto demo-login, done 2026-12-23; 17c: polling, done 2026-12-24) | 5 | done | 2026-12-24 |
 | US-18 | Guided full-flow demo | 5 | done | 2026-12-27 |
 | US-19 | Manual eval runner and report (19a: runner, code checks, report, 17 cases, done 2026-12-27; 19b1: judge, 34 English cases, done 2026-12-27; 19b2: other languages, 48 cases, baseline, done 2026-12-27; 19c: effort option, retrieval report, comparisons, done 2026-12-28) | 6 | done | 2026-12-28 |
-| US-20 | Portfolio README (20a: final polish, done 2026-12-29; 20b: README, screenshots, video; 20c: publication) | 7 | in progress | |
+| US-20 | Portfolio README (20a: final polish, done 2026-12-29; 20b: README, screenshots, video, done 2026-12-29; 20c: publication) | 7 | in progress | |
 
 Statuses: `todo`, `in progress`, `review`, `done`.
 
@@ -574,19 +574,33 @@ Statuses: `todo`, `in progress`, `review`, `done`.
   - For US-20: quote the full run on `aaa56fa`; the report of `ba3d478` (44 of 49, the dropped second text) was removed from git; the `5b2fdd4` reports compare the efforts with the old reminder and without the Format rule.
   - Known limits: now and then the disclaimer in English in a reply in another language (3 of 40); `own_reasoning` finds only a paragraph that opens with "The/This visitor, user or customer", so read the replies too; now and then an English word in a reply in another language ("full refund" in Ukrainian, not found by the check); "usually at the interval" for "may be the interval".
   - Seen on `0dabd0c`, not worked on: `faq-children` answered "Yes, a four-year-old can attend" and then that children under 5 are not admitted, and the judge passed it.
-- US-20a (done 2026-12-29, branch `feat/us-20a-final-polish`, `eaf042e`): an audit of every screen against WCAG 2.2 AA (contrast, focus, reflow, target size, text spacing), then the approved fixes F1-F7 and F9. Decision log "US-20a audit"; DESIGN.md §5.1, §5.6, §5.8, §5.11, §5.15. Notes:
+- US-20a (done 2026-12-29, PR #72, branch `feat/us-20a-final-polish`, `eaf042e`): an audit of every screen against WCAG 2.2 AA (contrast, focus, reflow, target size, text spacing), then the approved fixes F1-F7 and F9. Decision log "US-20a audit"; DESIGN.md §5.1, §5.6, §5.8, §5.11, §5.15. Notes:
   - Fixed: the chat log keeps 160px in a low window; the panel's bands are not sticky below 480px of height; "Close map" wraps under the title; no split words in card titles from 480px; tab titles; the message field refits when its width changes; the chat header's actions wrap together; the auto sign-in text is visible.
   - Tests: 14 new e2e tests, no existing test changed.
   - Reviews: security-reviewer, no findings; code-reviewer, one low, accepted as a known limit (user, 2026-12-29): in a low window, typing in a draft of several lines moves the chat page once by about 33px in Firefox, and "Send" can be cut by up to 10px. Reproduced by the tech lead on a separate page with the real `fitInput`, not in the app; not seen in Chromium; Safari not checked.
   - Checks: lint, typecheck, format check, `npm test` 2552/2552 (tech lead and implementer); full e2e 235/235 before the last change to one new test, then `chat.spec.ts` 34/34 (implementer). No `test:db`: nothing in its paths changed.
   - Not covered by the audit: Safari past the login screen, screen-reader output, a real phone, "Sign out" before hydration.
-  - Checks on the PR preview:
-    - [ ] Phone in landscape, chat: the log is visible, a long message can be typed, "Send" can be reached.
-    - [ ] Phone in landscape, panel: the bands scroll with the page, a reply is sent.
-    - [ ] Turning the phone with a draft: the whole text is visible.
-    - [ ] "Expand map" in portrait: the title and "Close map" do not overlap.
-    - [ ] From the chat to the panel: the sign-in text shows, the two tabs have different titles.
+  - Post-merge checks, on production with a real phone (user, 2026-12-29: everything works; the phone is not signed in to Vercel, so not on the preview):
+    - [x] Phone in landscape, chat: the log is visible, a long message can be typed, "Send" can be reached.
+    - [x] Phone in landscape, panel: the bands scroll with the page, a reply is sent.
+    - [x] Turning the phone with a draft: the whole text is visible.
+    - [x] "Expand map" in portrait: the title and "Close map" do not overlap.
+    - [x] From the chat to the panel: the sign-in text shows, the two tabs have different titles.
     - [ ] The same in Safari on an iPhone (optional).
+- US-20b (accepted 2026-12-29, PR #73, branch `docs/us-20b-readme`, `0fa1985`): the portfolio README with six screenshots, the architecture diagram and the demo video. Decision log "US-20b scope", "Polling reasons corrected", "README diagram as an image". Notes:
+  - Diagram: `docs/images/architecture.png` is rendered from `docs/architecture.mmd` in the DESIGN.md colours (crimson: our code; outlined: the browser and external services; gold: the database). A change of the diagram changes both files.
+  - Video: a GitHub attachment from a comment on PR #73 (keep that comment), 8.4 MB, recorded on production. It is 1:04 long, 4 seconds over the 30-60 s of the SPEC; accepted. The tech lead looked at 24 frames: every step of the script is there, nothing private; the sound was not checked.
+  - Reviews: security-reviewer, no findings; code-reviewer, four low, all resolved (the last one was the missing video).
+  - Checks: the eval numbers were recomputed from the committed JSON reports; the README links were checked by the implementer's script; `src/agent`, `kb`, `src/server` and `prisma` are unchanged since the quoted run on `aaa56fa`.
+  - Before the merge, on GitHub (user):
+    - [ ] The README shows a video player and the video plays; the coloured diagram is readable.
+- For US-20c (publication):
+  - [ ] The user decides whether their email may stay visible in the commit history (before the repository goes public).
+  - [ ] The user decides on a licence: there is no licence file.
+  - [ ] Last check of the demo limits, with the two notes marked for a recheck before the public link (IPv6 /64 rotation, the global deletes on every chat request).
+  - [ ] The repository is public, then the ruleset for `main` (see "Before stage 1").
+  - [ ] Signed out of GitHub: the README opens and the video plays (while the repository is private, the attachment gives a 404 without a sign-in).
+  - [ ] README, video and diagram on a real phone and in GitHub's dark theme.
 - `chore/clean-leftover-test-rows` (2026-12-13): `schema.db.test.ts` already cleaned in `afterEach`, but only by its own run tag (`us3a-<run>-`), as does `seed/apply.db.test.ts` (`us3a-seed-<id>`), so an interrupted run left halls, events, seats, tickets and users that no later run removed (a leftover "Test event" breaks the `event-cards` e2e). `clearLeftoverTestRows` in `src/db/test-global-setup.ts` deletes every `us3a-` tagged row in foreign-key order; the `db` and the e2e global setups call it after `clearUsageCounters`. No test file changed. Checks: lint, typecheck, format check, `npm test` (935); manual reproduction on `theatre_test`: a tagged hall, seat, event, user and ticket were removed and untagged rows stayed the same (cleanup run alone; this also showed `prisma db execute --stdin` runs several statements); `test:db` 217/218 (the known 5 s timeout in `schema.db.test.ts` "delete rules", next chore).
 - `fix/seat-map-shared-selection` (2026-12-14): `e2e/seat-map.spec.ts` "US-8c: the card and the dialog share one selection" failed in two full e2e runs (strict mode violation: two `.seat-details` in the card). Cause, a race in the test, not the app or the date: `dialog.close()` takes the dialog out of the accessibility tree at once, so `mapDialog(page, m)` count 0 passes, but the `<dialog>` (inside the card, with its own details panel) leaves the DOM only after its queued `close` event, and a single-element assertion on `panel(card)` throws on two matches without retrying. Mechanism proven in a scratch Playwright test; not reproduced in the app (10/10 single and 132/132 whole-file repeats passed; `planSeed` gives the same seats for 2026-12-13 and 12-14). Approved test edits: helper `expectMapClosed(page, m)` (role count 0, then `page.locator("dialog")` count 0; relies on the seat map's being the page's only `<dialog>`) replaces all 14 close waits; `expandMap` checks that locator has count 1. No app change. Checks: seat-map spec 44/44, a deliberate break still fails the old line 1423, lint, typecheck, format check, `npm test` (935). When another `<dialog>` appears (operator panel, stage 5), scope `expectMapClosed`.
 - `chore/slow-network-timeouts` (2026-12-14): `testTimeout: 11_000` in the `db` Vitest project only (`vitest.config.mts`) and `expect: { timeout: 11_000 }` in `playwright.config.ts`; hookTimeout, the Playwright test timeout, `unit` and the 10 s scroll poll in `seat-map.spec.ts` unchanged (user approved). Measured on the home network (two `test:db` runs, two e2e runs, no slow window, ~90 ms per DB query; TCP 5432 was reachable, see chore (1)): worst test on the default timeout "delete rules" in `schema.db.test.ts` 2233 ms (about 20 sequential queries); worst e2e `expect` 2335 ms (`event-cards.spec.ts:84`), nine more at 1.8 s; slowest e2e test 6.0 s. 11 s covers the US-9a slow windows (up to 4.7x). Most DB files already set 120 s locally, so the `db` value affects only `schema.db.test.ts`. The e2e run found the seat map dialog race (see `fix/seat-map-shared-selection`).
